@@ -1003,7 +1003,9 @@ function renderProfiles() {
   names.forEach((name) => {
     const option = document.createElement("option");
     option.value = name;
-    option.textContent = profileEnabled(name) ? name : `${name} (inactif)`;
+    const favorite = (profilesState.favorites || []).includes(name);
+    const label = favorite ? `★ ${name}` : name;
+    option.textContent = profileEnabled(name) ? label : `${label} (inactif)`;
     select.appendChild(option);
   });
   select.value = profilesState.current;
