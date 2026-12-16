@@ -93,7 +93,10 @@ Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
 
 - `Manual.html` : ouvre le manuel utilisateur dans le navigateur ;
 - `GalliJobs_Search_INSTALL.bat` / `.ps1` : installateur et gestionnaire
-  (installation, mise à jour, réparation, désinstallation).
+  (installation, mise à jour, réparation, désinstallation) ;
+- `GalliJobs_Search_UNINSTALL.bat` / `.ps1` : désinstallation complète
+  (icône rouge dans le menu Démarrer). Elle supprime le programme, les
+  raccourcis, les tâches planifiées et **toutes les données**, sans sauvegarde.
 
 ## Installation
 
@@ -112,9 +115,16 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
   **Oui** à la question d'import ou lancez l'installateur avec
   `-ImportData` (option `-NoData` pour forcer une installation propre).
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /
-  **Désinstaller**. Les données (profils, historiques, webhook, profils Edge
-  APEC/Jooble, cookie APEC de secours) sont conservées ; à la désinstallation,
-  elles peuvent être sauvegardées dans `Documents`.
+  **Désinstaller**. La désinstallation proposée par ce menu peut conserver une
+  sauvegarde des données (profils, historiques, webhook, profils Edge
+  APEC/Jooble, cookie APEC) dans `Documents`.
+- **Désinstallation complète** : menu Démarrer → **GalliJobs Search** →
+  **Desinstaller GalliJobs Search** (icône rouge), ou
+  `GalliJobs_Search_UNINSTALL.bat`. Elle supprime le programme, les raccourcis,
+  les tâches planifiées et **toutes les données**, sans sauvegarde. Si le
+  programme est installé dans son dossier source, une question supplémentaire
+  propose de supprimer aussi le code source et l'historique Git (par défaut,
+  le code est conservé).
 - Si Python 3.10+ est absent, l'installateur propose de l'installer avec
   `winget` ; sinon installez-le depuis python.org puis relancez.
 - Mise à jour d'une installation issue d'une archive ZIP : téléchargez la

@@ -11,6 +11,7 @@ param(
     [switch]$NoShortcuts,
     [switch]$NoLaunch,
     [switch]$PurgeData,
+    [switch]$RemoveSource,
     [switch]$SkipTasks,
     [switch]$NoPause,
     [switch]$Force,
@@ -402,6 +403,8 @@ function Copy-Application {
         "Manual.html",
         "GalliJobs_Search_INSTALL.bat",
         "GalliJobs_Search_INSTALL.ps1",
+        "GalliJobs_Search_UNINSTALL.bat",
+        "GalliJobs_Search_UNINSTALL.ps1",
         ".gitignore"
     )) {
         $from = Join-Path $Source $name
@@ -593,7 +596,8 @@ function New-Shortcut {
         [string]$Target,
         [string]$WorkingDirectory,
         [string]$Description,
-        [string]$Icon = ""
+        [string]$Icon = "",
+        [string]$Arguments = ""
     )
     $shell = New-Object -ComObject WScript.Shell
     try {
@@ -601,6 +605,9 @@ function New-Shortcut {
         $shortcut.TargetPath = $Target
         $shortcut.WorkingDirectory = $WorkingDirectory
         $shortcut.Description = $Description
+        if (-not [string]::IsNullOrWhiteSpace($Arguments)) {
+            $shortcut.Arguments = $Arguments
+        }
         if (-not [string]::IsNullOrWhiteSpace($Icon)) {
             $shortcut.IconLocation = $Icon
         }
@@ -620,12 +627,21 @@ function Get-AppIcon {
     return (Join-Path $env:SystemRoot "System32\shell32.dll,30")
 }
 
+function Get-UninstallIcon {
+    param([string]$AppDir)
+    $icon = Join-Path $AppDir "Img\GalliJobs_Uninstall.ico"
+    if (Test-Path -LiteralPath $icon) { return $icon }
+    # Repli : icone de corbeille de Windows.
+    return (Join-Path $env:SystemRoot "System32\shell32.dll,31")
+}
+
 function New-AppShortcuts {
     param([string]$Dir)
     $app = Join-Path $Dir "JobAggregator"
     $launcher = Join-Path $app "Demarrer_interface.bat"
     $manual = Join-Path $Dir "Manual.html"
     $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.bat"
+    $uninstaller = Join-Path $Dir "GalliJobs_Search_UNINSTALL.ps1"
     if (-not (Test-Path -LiteralPath $launcher)) { return }
 
     $icon = Get-AppIcon $app
@@ -638,6 +654,13 @@ function New-AppShortcuts {
     }
     if (Test-Path -LiteralPath $manager) {
         New-Shortcut (Join-Path $paths.StartFolder "Gerer l'installation.lnk") $manager $Dir "Mettre a jour, reparer ou desinstaller GalliJobs Search"
+    }
+    if (Test-Path -LiteralPath $uninstaller) {
+        $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+        if (-not (Test-Path -LiteralPath $powershell)) { $powershell = "powershell.exe" }
+        $uninstallIcon = Get-UninstallIcon $app
+        $uninstallArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$uninstaller`""
+        New-Shortcut (Join-Path $paths.StartFolder "Desinstaller GalliJobs Search.lnk") $powershell $Dir "Supprimer GalliJobs Search et toutes ses donnees" $uninstallIcon $uninstallArgs
     }
     Write-Ok "Raccourcis crees (Bureau et menu Demarrer)."
 }
@@ -932,7 +955,7 @@ function Uninstall-Installation {
     }
     if ($DryRun) {
         Write-Host "[simulation] Arret de l'interface, suppression des taches et raccourcis."
-        Write-Host "[simulation] Suppression du dossier (les donnees peuvent etre conservees)."
+        Write-Host "[simulation] Suppression du dossier et des donnees (selon -PurgeData / -RemoveSource)."
         return
     }
 
@@ -940,9 +963,19 @@ function Uninstall-Installation {
     if (-not $SkipTasks) { Remove-ScheduledTasks }
     if (-not $NoShortcuts) { Remove-AppShortcuts }
 
-    $sourceFull = [IO.Path]::GetFullPath($script:Root).TrimEnd('\')
     $destFull = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
-    $inPlace = ($destFull -eq $sourceFull)
+    $rootFull = [IO.Path]::GetFullPath($script:Root).TrimEnd('\')
+    $installMarker = Read-InstallMarker $Dir
+    $sourceDir = $rootFull
+    if ($installMarker -and $installMarker.source_dir) {
+        $sourceDir = [IO.Path]::GetFullPath([string]$installMarker.source_dir).TrimEnd('\')
+    }
+    # Installation "sur place" = le dossier installe est aussi le dossier source.
+    # On se fie au marqueur (source_dir) et non au dossier du script courant :
+    # sinon une installation normale lancee depuis son propre dossier serait
+    # consideree a tort comme sur place et ne serait jamais supprimee.
+    $inPlace = ($destFull -eq $sourceDir)
+    $removeFolder = (-not $inPlace) -or $RemoveSource
 
     $keepData = $true
     if ($PurgeData) {
@@ -951,7 +984,7 @@ function Uninstall-Installation {
         $keepData = Read-YesNo "Conserver une copie des donnees (profils, historiques, webhook, cookie) ?" $true
     }
 
-    if ($keepData -and -not $inPlace) {
+    if ($keepData -and $removeFolder) {
         $data = Join-Path $Dir "JobAggregator\data"
         if (Test-Path -LiteralPath $data) {
             $documents = [Environment]::GetFolderPath("MyDocuments")
@@ -968,21 +1001,54 @@ function Uninstall-Installation {
 
     Remove-RegistryInstall
 
-    if ($inPlace) {
+    if ($removeFolder) {
+        if (-not (Test-SafeTarget $Dir)) {
+            throw "Suppression refusee pour ce dossier : $Dir"
+        }
         $venv = Join-Path $Dir "JobAggregator\.venv"
         if (Test-Path -LiteralPath $venv) {
             Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction SilentlyContinue
         }
-        $marker = Get-MarkerPath $Dir
-        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
-        Write-Warn "Installation sur place : le code source et les donnees sont conserves."
-    } else {
-        if (-not (Test-SafeTarget $Dir)) {
-            throw "Suppression refusee pour ce dossier : $Dir"
+        # Windows ne supprime pas un dossier qui est le repertoire courant.
+        try {
+            Set-Location -LiteralPath $env:TEMP
+        } catch {
+            Set-Location -LiteralPath $env:SystemDrive
         }
         Write-Step "Suppression du dossier d'installation..."
-        Remove-Item -LiteralPath $Dir -Recurse -Force
-        Write-Ok ("Dossier supprime : " + $Dir)
+        try {
+            Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction Stop
+        } catch {
+            Start-Sleep -Seconds 1
+            Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath $Dir) {
+            Write-Warn ("Dossier partiellement supprime : " + $Dir)
+            Write-Warn "Fermez les programmes qui utilisent ce dossier, puis supprimez-le manuellement."
+        } else {
+            Write-Ok ("Dossier supprime : " + $Dir)
+        }
+    } else {
+        $venv = Join-Path $Dir "JobAggregator\.venv"
+        if (Test-Path -LiteralPath $venv) {
+            Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $markerPath = Get-MarkerPath $Dir
+        if (Test-Path -LiteralPath $markerPath) { Remove-Item -LiteralPath $markerPath -Force }
+        if ($PurgeData) {
+            Write-Step "Suppression des donnees et des fichiers generes..."
+            foreach ($relative in @("JobAggregator\data", "JobAggregator\logs")) {
+                $target = Join-Path $Dir $relative
+                if (Test-Path -LiteralPath $target) {
+                    Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
+            Get-ChildItem -LiteralPath (Join-Path $Dir "JobAggregator") -Filter "Collecte_*.bat" -File -ErrorAction SilentlyContinue |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+            Write-Warn "Installation sur place : code source conserve, donnees et environnement supprimes."
+        } else {
+            Write-Warn "Installation sur place : le code source et les donnees sont conserves."
+        }
     }
 
     Write-Title "Desinstallation terminee"
