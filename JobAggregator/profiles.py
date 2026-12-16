@@ -314,7 +314,7 @@ def ensure_collect_bats() -> list[str]:
 
 
 def _rename_collect_bat(old_slug: str, new_slug: str) -> str | None:
-    """Renomme Collecte_<ancien>.bat et met à jour le profil qu'il lance.
+    """Renomme Collecte_<ancien_slug>.bat et met à jour le profil qu'il lance.
 
     Renvoie le nouveau nom de fichier, ou None si le profil n'a pas de
     script de collecte (ou si la cible existe déjà).
@@ -339,7 +339,7 @@ def _rename_collect_bat(old_slug: str, new_slug: str) -> str | None:
 
 
 def _rename_collect_log(old_slug: str, new_slug: str) -> bool:
-    """Renomme logs/collecte_<ancien>.log pour garder la continuité du journal."""
+    """Renomme logs/collecte_<ancien_slug>.log pour garder la continuité du journal."""
     source = config.LOG_DIR / f"collecte_{old_slug}.log"
     if not source.is_file():
         return False
@@ -366,7 +366,7 @@ def rename_profile(name: str, new_name: str) -> dict:
     if old_slug not in profiles:
         raise ValueError("Profil introuvable.")
     if new_slug == old_slug:
-        raise ValueError("Le nouveau nom est identique à l'ancien.")
+        raise ValueError("Le nouveau nom est identique au nom actuel.")
     if new_slug in profiles:
         raise ValueError(f"Le profil « {new_slug} » existe déjà.")
 
