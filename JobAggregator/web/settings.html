@@ -271,12 +271,18 @@
           <h2>🧹 Filtre de pertinence</h2>
           <button type="button" id="generate-keywords">Générer les mots-clés</button>
         </div>
-        <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <p class="hint">
-          Inutile de recopier les termes de recherche dans cette liste. Une
-          offre est conservée si son titre contient un terme ou un mot-clé
-          autorisé, ou si sa description en contient deux.
+          Les termes de recherche renseignés plus haut sont envoyés aux sites
+          pour trouver des annonces ; les mots-clés autorisés filtrent ensuite
+          ces annonces. Ce champ ci-dessous permet donc d’affiner vos résultats
+          pour éliminer un maximum de bruit.
         </p>
+        <p class="hint">
+          Une offre est rejetée dès qu’un mot interdit apparaît dans son titre,
+          son entreprise ou sa description. Les listes sont normalisées
+          automatiquement (minuscules, sans accents).
+        </p>
+        <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <div class="grid">
           <label class="field">
             <span>Mots-clés autorisés supplémentaires (facultatif)</span>
@@ -287,11 +293,6 @@
             <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
           </label>
         </div>
-        <p class="hint">
-          Une offre est rejetée dès qu’un mot interdit apparaît dans son titre,
-          son entreprise ou sa description. Les listes sont normalisées
-          automatiquement (minuscules, sans accents).
-        </p>
       </section>
 
       <section class="card">
