@@ -172,10 +172,29 @@
             <label class="check"><input type="checkbox" name="site" value="artstation"> ArtStation Jobs</label>
           </div>
           <p class="hint">
-            France Travail nécessite les variables d'environnement
-            <code>FRANCE_TRAVAIL_CLIENT_ID</code> et
-            <code>FRANCE_TRAVAIL_CLIENT_SECRET</code>. ArtStation Jobs ne
-            nécessite aucune clé.
+            ArtStation Jobs ne nécessite aucune clé.
+          </p>
+        </fieldset>
+
+        <fieldset class="field sites-fieldset">
+          <legend>France Travail — identifiants API</legend>
+          <div class="grid">
+            <label class="field">
+              <span>Client ID</span>
+              <input id="france-travail-client-id" type="text" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Client Secret</span>
+              <input id="france-travail-client-secret" type="password" spellcheck="false" autocomplete="new-password">
+            </label>
+          </div>
+          <p class="hint">
+            Créez une application sur
+            <a href="https://francetravail.io/" target="_blank" rel="noopener noreferrer">francetravail.io</a>,
+            abonnez-la à l’API « Offres d’emploi v2 », puis collez ici le Client ID
+            et le Client Secret. Laissez le secret vide pour conserver celui déjà
+            enregistré. Ces identifiants restent locaux dans
+            <code>data/france_travail.json</code>.
           </p>
         </fieldset>
 

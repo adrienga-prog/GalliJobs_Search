@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -136,6 +138,59 @@ class SearchTermsSettingsTests(unittest.TestCase):
         self.assertEqual(config.SEARCH_TERMS, [])
 
 
+class FranceTravailCredentialsTests(unittest.TestCase):
+    """Identifiants France Travail : fichier local prioritaire sur l'environnement."""
+
+    def test_local_file_is_used_before_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "france_travail.json"
+            path.write_text(
+                json.dumps(
+                    {"client_id": "fichier-id", "client_secret": "fichier-secret"}
+                ),
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.object(
+                    config, "FRANCE_TRAVAIL_CREDENTIALS_FILE", path
+                ),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "FRANCE_TRAVAIL_CLIENT_ID": "env-id",
+                        "FRANCE_TRAVAIL_CLIENT_SECRET": "env-secret",
+                    },
+                ),
+            ):
+                credentials = config.france_travail_credentials()
+
+        self.assertEqual(
+            credentials,
+            {"client_id": "fichier-id", "client_secret": "fichier-secret"},
+        )
+
+    def test_environment_is_used_without_local_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "france_travail.json"
+            with (
+                mock.patch.object(
+                    config, "FRANCE_TRAVAIL_CREDENTIALS_FILE", path
+                ),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "FRANCE_TRAVAIL_CLIENT_ID": "env-id",
+                        "FRANCE_TRAVAIL_CLIENT_SECRET": "env-secret",
+                    },
+                ),
+            ):
+                credentials = config.france_travail_credentials()
+
+        self.assertEqual(
+            credentials, {"client_id": "env-id", "client_secret": "env-secret"}
+        )
+
+
 class GeoExclusionSettingsTests(unittest.TestCase):
     """Exclusions géographiques : valeurs autorisées et plafond de deux."""
 
@@ -246,6 +301,9 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
             "Utiliser les termes de recherche comme mots-clés autorisés", html
         )
         self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
+        self.assertIn('id="france-travail-client-id"', html)
+        self.assertIn('id="france-travail-client-secret"', html)
+        self.assertIn("France Travail — identifiants API", html)
         self.assertLess(
             html.index('id="terms"'), html.index('id="filter-with-search-terms"')
         )

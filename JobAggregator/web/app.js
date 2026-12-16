@@ -453,6 +453,14 @@ function fill(settings) {
   limitGeoExclusions();
   updateGeoExclusionAvailability();
 
+  const franceTravail = settings.france_travail || {};
+  $("france-travail-client-id").value = franceTravail.client_id || "";
+  const franceTravailSecret = $("france-travail-client-secret");
+  franceTravailSecret.value = "";
+  franceTravailSecret.placeholder = franceTravail.client_secret_configured
+    ? "Configuré — laisser vide pour conserver"
+    : "Client Secret";
+
   const filters = settings.filters;
   const useSearchTerms = filters.filter_with_search_terms !== false;
   $("filter-with-search-terms").checked = useSearchTerms;
@@ -527,6 +535,10 @@ function collect() {
         ...document.querySelectorAll('input[name="geo-exclusion"]:checked'),
       ].map((checkbox) => checkbox.value),
       international: isForeignSearchLocation($("location").value),
+    },
+    france_travail: {
+      client_id: $("france-travail-client-id").value.trim(),
+      client_secret: $("france-travail-client-secret").value.trim(),
     },
     filters: {
       filter_with_search_terms: $("filter-with-search-terms").checked,

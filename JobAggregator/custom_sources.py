@@ -2009,8 +2009,8 @@ def _france_travail_token() -> str:
     client_secret = str(config.FRANCE_TRAVAIL_CLIENT_SECRET or "").strip()
     if not client_id or not client_secret:
         logger.warning(
-            "France Travail : FRANCE_TRAVAIL_CLIENT_ID et "
-            "FRANCE_TRAVAIL_CLIENT_SECRET sont requis."
+            "France Travail : renseignez le Client ID et le Client Secret "
+            "dans la carte Recherche de l'interface."
         )
         return ""
 

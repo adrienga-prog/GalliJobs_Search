@@ -303,11 +303,15 @@ python -m pip install -r requirements.txt</code></pre>
         <code>JOOBLE_BROWSER_SILENT=0</code>, validez-la dans la fenêtre puis
         relancez. Les descriptions sont les extraits Jooble.</li>
         <li><strong>France Travail</strong> : API officielle « Offres d’emploi
-        v2 » avec OAuth2. Créez une application sur francetravail.io, abonnez-la
-        à l’API puis renseignez <code>FRANCE_TRAVAIL_CLIENT_ID</code> et
-        <code>FRANCE_TRAVAIL_CLIENT_SECRET</code> dans l’environnement. Sans
-        identifiants, la source est ignorée et le journal d’activité indique la
-        configuration manquante.</li>
+        v2 » avec OAuth2. Créez une application sur
+        <a href="https://francetravail.io/" target="_blank" rel="noopener noreferrer">francetravail.io</a>,
+        abonnez-la à l’API puis saisissez le <strong>Client ID</strong> et le
+        <strong>Client Secret</strong> dans la carte <strong>Recherche</strong>.
+        Ils sont stockés localement dans <code>data/france_travail.json</code> ;
+        les variables d’environnement <code>FRANCE_TRAVAIL_CLIENT_ID</code> et
+        <code>FRANCE_TRAVAIL_CLIENT_SECRET</code> restent acceptées en secours.
+        Sans identifiants, la source est ignorée et le journal d’activité
+        indique la configuration manquante.</li>
         <li><strong>ArtStation Jobs</strong> : API publique JSON, sans
         authentification. La recherche utilise le paramètre <code>query</code> et
         récupère le titre, la description, la société, le lieu, le télétravail,

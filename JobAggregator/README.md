@@ -348,9 +348,9 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
 - `FRANCE_TRAVAIL_CLIENT_ID`, `FRANCE_TRAVAIL_CLIENT_SECRET` : identifiants
-  OAuth2 de l'API « Offres d'emploi v2 » de France Travail. Créez une
-  application sur francetravail.io, abonnez-la à l'API, puis placez les deux
-  valeurs dans ces variables d'environnement. `FRANCE_TRAVAIL_SCOPE` vaut par
+  OAuth2 de l'API « Offres d'emploi v2 » de France Travail. Ils peuvent être
+  saisis dans la carte **Recherche** de l'interface (fichier local prioritaire)
+  ou fournis par ces variables d'environnement. `FRANCE_TRAVAIL_SCOPE` vaut par
   défaut `api_offresdemploiv2 o2dsoffre`. Sans identifiants, la source est
   ignorée avec un avertissement dans le journal d'activité.
 - `ARTSTATION_JOBS_URL`, `ARTSTATION_JOBS_REFERER` : API publique JSON
@@ -852,8 +852,13 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   validation Cloudflare. Aucune clé API n'est nécessaire. Les descriptions
   correspondent à l'extrait affiché par Jooble dans les résultats.
 - **France Travail (`francetravail`)** : API officielle « Offres d'emploi v2 »
-  avec OAuth2. Les identifiants se créent sur francetravail.io et se placent
-  dans `FRANCE_TRAVAIL_CLIENT_ID` et `FRANCE_TRAVAIL_CLIENT_SECRET`. La
+  avec OAuth2. Créez une application sur
+  [francetravail.io](https://francetravail.io/), abonnez-la à l'API, puis
+  saisissez le **Client ID** et le **Client Secret** dans la carte
+  **Recherche** de l'interface. Ils sont stockés localement dans
+  `data/france_travail.json` ; les variables d'environnement
+  `FRANCE_TRAVAIL_CLIENT_ID` et `FRANCE_TRAVAIL_CLIENT_SECRET` restent
+  acceptées en secours. La
   recherche utilise `motsCles`, trie par date et demande au plus 150 résultats
   par terme. Les champs `intitule`, `description`, `lieuTravail`, `entreprise`,
   `typeContrat`, `salaire` et `competences` sont convertis au schéma commun.

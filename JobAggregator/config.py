@@ -24,6 +24,8 @@ GEO_CACHE_FILE = DATA_DIR / "geo_cache.json"
 # Cookie APEC commun à tous les profils (comme les proxys) : il ne dépend pas
 # de la recherche et change souvent, inutile de le dupliquer par profil.
 APEC_COOKIE_FILE = DATA_DIR / "apec_cookie.txt"
+# Identifiants France Travail communs aux profils, saisis dans l'interface.
+FRANCE_TRAVAIL_CREDENTIALS_FILE = DATA_DIR / "france_travail.json"
 
 DEFAULT_PROFILE = "archviz"
 PROFILE_NAME = DEFAULT_PROFILE
@@ -226,13 +228,48 @@ JOOBLE_BROWSER_SILENT = True
 JOOBLE_BROWSER_TIMEOUT = 60
 
 # France Travail : API officielle « Offres d'emploi v2 » avec OAuth2
-# client credentials. Les identifiants se créent sur francetravail.io et se
-# placent dans les variables d'environnement FRANCE_TRAVAIL_CLIENT_ID et
-# FRANCE_TRAVAIL_CLIENT_SECRET.
-FRANCE_TRAVAIL_CLIENT_ID = os.environ.get("FRANCE_TRAVAIL_CLIENT_ID", "").strip()
-FRANCE_TRAVAIL_CLIENT_SECRET = os.environ.get(
-    "FRANCE_TRAVAIL_CLIENT_SECRET", ""
-).strip()
+# client credentials. Les identifiants se créent sur francetravail.io. Ils
+# peuvent être saisis dans l'interface (data/france_travail.json) ou fournis
+# par les variables d'environnement FRANCE_TRAVAIL_CLIENT_ID et
+# FRANCE_TRAVAIL_CLIENT_SECRET ; le fichier local est prioritaire.
+def _read_france_travail_file() -> dict[str, str]:
+    """Identifiants France Travail enregistrés depuis l'interface."""
+    try:
+        data = json.loads(
+            FRANCE_TRAVAIL_CREDENTIALS_FILE.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        "client_id": str(data.get("client_id") or "").strip(),
+        "client_secret": str(data.get("client_secret") or "").strip(),
+    }
+
+
+def france_travail_credentials() -> dict[str, str]:
+    """Identifiants effectifs (fichier local prioritaire, puis environnement)."""
+    local = _read_france_travail_file()
+    return {
+        "client_id": local.get("client_id")
+        or os.environ.get("FRANCE_TRAVAIL_CLIENT_ID", "").strip(),
+        "client_secret": local.get("client_secret")
+        or os.environ.get("FRANCE_TRAVAIL_CLIENT_SECRET", "").strip(),
+    }
+
+
+def reload_france_travail_credentials() -> None:
+    """Recharge les identifiants France Travail après une modification."""
+    global FRANCE_TRAVAIL_CLIENT_ID, FRANCE_TRAVAIL_CLIENT_SECRET
+    values = france_travail_credentials()
+    FRANCE_TRAVAIL_CLIENT_ID = values["client_id"]
+    FRANCE_TRAVAIL_CLIENT_SECRET = values["client_secret"]
+
+
+_france_travail_credentials = france_travail_credentials()
+FRANCE_TRAVAIL_CLIENT_ID = _france_travail_credentials["client_id"]
+FRANCE_TRAVAIL_CLIENT_SECRET = _france_travail_credentials["client_secret"]
 FRANCE_TRAVAIL_SCOPE = os.environ.get(
     "FRANCE_TRAVAIL_SCOPE", "api_offresdemploiv2 o2dsoffre"
 ).strip()
