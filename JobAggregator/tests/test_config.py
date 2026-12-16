@@ -322,7 +322,8 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertNotIn('id="profile-duplicate"', html)
         self.assertIn('aria-label="Ajouter un profil"', html)
         self.assertIn('id="schedule-current-frequency"', html)
-        self.assertIn("Ce réglage est propre au profil courant", html)
+        self.assertIn('id="schedule-current-profile"', html)
+        self.assertNotIn("Ce réglage est propre au profil courant", html)
         self.assertLess(
             html.index('id="schedule-next-run"'),
             html.index('id="schedule-interval"'),

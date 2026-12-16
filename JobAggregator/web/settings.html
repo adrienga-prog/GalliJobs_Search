@@ -83,7 +83,7 @@
       <section id="schedule-card" class="card">
         <h2>🗓️ Fréquence</h2>
         <label class="field schedule-frequency-label" id="schedule-frequency-label" for="schedule-interval">
-          <span>Fréquence de collecte (heures) - <strong><span id="schedule-current-frequency">—</span></strong></span>
+          <span>Fréquence de collecte (<span id="schedule-current-profile">—</span>) : <strong><span id="schedule-current-frequency">—</span></strong></span>
         </label>
         <p id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></p>
         <div class="grid planification-grid">
@@ -96,10 +96,6 @@
           <button id="run-now" class="primary" type="button">Lancer une recherche maintenant (ce profil uniquement)</button>
           <button id="run-all" type="button" disabled>Lancer une recherche maintenant (tous les profils)</button>
         </div>
-        <p class="hint">
-          Ce réglage est propre au profil courant. Démarre environ 1 min après
-          validation puis se répète 24/24.
-        </p>
       </section>
     </div>
 

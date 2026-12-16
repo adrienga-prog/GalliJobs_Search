@@ -213,13 +213,19 @@ function remainingLabel(iso, now = new Date()) {
 function formatFrequencyHours(hours) {
   const value = Number(hours);
   if (!Number.isFinite(value) || value <= 0) return "—";
-  return `${value}h`;
+  return `Toutes les ${value}h`;
 }
 
 function renderScheduleFrequency(schedule) {
+  const profile = $("schedule-current-profile");
+  if (profile) {
+    profile.textContent =
+      schedule?.profile || profilesState.current || "—";
+  }
   const element = $("schedule-current-frequency");
-  if (!element) return;
-  element.textContent = formatFrequencyHours(schedule?.interval_hours);
+  if (element) {
+    element.textContent = formatFrequencyHours(schedule?.interval_hours);
+  }
 }
 
 function renderScheduleBanner(schedule, configured = true) {
