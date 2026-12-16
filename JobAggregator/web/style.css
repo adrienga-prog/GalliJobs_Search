@@ -701,6 +701,16 @@ form { display: grid; gap: var(--space-card); }
   padding: var(--button-padding-compact);
 }
 
+.profile-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-card);
+  margin: 0 0 var(--space-card);
+}
+.profile-schedule > .profilebar { margin: 0; min-width: 0; }
+.profile-schedule > .card { min-width: 0; }
+
 .profilebar {
   display: flex;
   flex-wrap: wrap;
@@ -1304,6 +1314,7 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
 /* Seuil responsive : la valeur 900px reste fixe, les variables CSS ne sont pas admises dans les media queries. */
 @media (max-width: 900px) {
   .grid, .grid.three { grid-template-columns: var(--grid-one); }
+  .profile-schedule { grid-template-columns: 1fr; }
   /* En une seule colonne, le bloc de droite est empilé sous la textarea :
      l'offset d'alignement n'a plus lieu d'être. */
   .search-grid > .stack { padding-top: 0; }

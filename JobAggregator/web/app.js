@@ -1996,6 +1996,12 @@ document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
 $("settings").addEventListener("input", refreshSavedState);
 $("settings").addEventListener("change", refreshSavedState);
 
+const scheduleCard = $("schedule-card");
+if (scheduleCard) {
+  scheduleCard.addEventListener("input", refreshSavedState);
+  scheduleCard.addEventListener("change", refreshSavedState);
+}
+
 $("location").addEventListener("input", syncInternationalFromLocation);
 $("location").addEventListener("change", syncInternationalFromLocation);
 $("international").addEventListener("change", () => {
