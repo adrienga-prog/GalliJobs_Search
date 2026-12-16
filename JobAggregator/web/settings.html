@@ -69,7 +69,8 @@
       </div>
     </div>
 
-    <div class="profile-schedule">
+    <section class="card profile-schedule">
+      <h2>👤 Profil et fréquence</h2>
       <div class="profilebar">
         <label class="field inline">
           <span>Profil de recherche</span>
@@ -82,8 +83,7 @@
         <button type="button" id="profile-delete" class="danger">Supprimer</button>
       </div>
 
-      <section id="schedule-card" class="card">
-        <h2>🗓️ Fréquence</h2>
+      <div id="schedule-card" class="schedule-pane">
         <div class="grid planification-grid">
           <label class="field">
             <span>Fréquence de collecte (heures)</span>
@@ -99,8 +99,8 @@
         </p>
         <p id="schedule-current" class="hint" aria-live="polite" hidden></p>
         <p id="schedule-health" class="hint" aria-live="polite" hidden></p>
-      </section>
-    </div>
+      </div>
+    </section>
 
     <section id="run-panel" class="card run-panel" hidden>
       <div class="run-head">

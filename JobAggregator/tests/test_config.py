@@ -229,5 +229,15 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
         )
 
 
+class LayoutInterfaceTests(unittest.TestCase):
+    def test_profile_and_schedule_form_one_card(self) -> None:
+        html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
+        self.assertIn('<section class="card profile-schedule">', html)
+        self.assertIn('<div id="schedule-card" class="schedule-pane">', html)
+        self.assertLess(
+            html.index('class="profilebar"'), html.index('id="schedule-card"')
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
