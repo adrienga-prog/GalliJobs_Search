@@ -1,10 +1,13 @@
-"""custom_sources.py — sources françaises hors JobSpy.
+"""custom_sources.py — sources hors JobSpy.
 
 Sources prises en charge :
     - wttj           : Welcome to the Jungle (Algolia public) ;
     - profilculture  : Profil Culture (pages HTML + fiches) ;
     - afjv           : AFJV (flux RSS + fiches) ;
-    - apec           : APEC (API JSON rechercheOffre, cookie navigateur).
+    - apec           : APEC (API JSON rechercheOffre, cookie navigateur) ;
+    - jooble         : Jooble France (navigateur réel) ;
+    - francetravail  : France Travail (API Offres d'emploi v2, OAuth2) ;
+    - artstation     : ArtStation Jobs (API publique JSON).
 
 Chaque fonction renvoie un DataFrame avec les mêmes colonnes que JobSpy
 (ou un sous-ensemble : pandas complète les colonnes manquantes lors du
@@ -1821,6 +1824,396 @@ def _collect_jooble(
 
 
 
+# ---------------------------------------------------------------------------
+# ArtStation Jobs — API publique JSON
+# ---------------------------------------------------------------------------
+ARTSTATION_HEADERS = {
+    "Accept": "application/json",
+    "Referer": config.ARTSTATION_JOBS_REFERER,
+}
+_ARTSTATION_INTERVAL = {
+    "hour": "hourly",
+    "hourly": "hourly",
+    "day": "daily",
+    "daily": "daily",
+    "week": "weekly",
+    "weekly": "weekly",
+    "month": "monthly",
+    "monthly": "monthly",
+    "year": "yearly",
+    "yearly": "yearly",
+}
+
+
+def _artstation_salary(value: object) -> tuple[float | None, float | None, str | None, str | None]:
+    """Montants, devise et intervalle d'un salaire ArtStation."""
+    if not isinstance(value, dict):
+        return None, None, None, None
+    minimum = value.get("min_salary")
+    maximum = value.get("max_salary")
+    currency = str(value.get("currency") or "").strip() or None
+    period = str(value.get("period") or "").strip().lower()
+    interval = _ARTSTATION_INTERVAL.get(period)
+    return minimum, maximum, currency, interval
+
+
+def _artstation_row(job: dict) -> dict | None:
+    """Transforme une offre ArtStation en ligne du schéma commun."""
+    title = str(job.get("title") or "").strip()
+    hash_id = str(job.get("hash_id") or "").strip()
+    if not title or not hash_id:
+        return None
+
+    company_data = job.get("recruitment_company") or {}
+    company = str(
+        job.get("company_name")
+        or (company_data.get("name") if isinstance(company_data, dict) else "")
+        or ""
+    ).strip()
+
+    location_names: list[str] = []
+    localities = job.get("recruitment_localities") or []
+    if isinstance(localities, list):
+        for item in localities:
+            local = item.get("locality") if isinstance(item, dict) else None
+            if not isinstance(local, dict):
+                continue
+            name = str(
+                local.get("formatted_name")
+                or _format_location(
+                    local.get("city_name"),
+                    local.get("subdivision_1_name"),
+                    local.get("country_name"),
+                )
+                or ""
+            ).strip()
+            if name:
+                location_names.append(name)
+    location = ", ".join(dict.fromkeys(location_names)) or None
+
+    remote = bool(job.get("work_remotely"))
+    if remote and not location:
+        location = "Remote"
+
+    placement = job.get("listing_placement") or {}
+    posted_at = (
+        placement.get("posted_at")
+        if isinstance(placement, dict)
+        else None
+    ) or job.get("created_at")
+    description = _join_nonempty(
+        [
+            _clean_text(job.get("description")),
+            _clean_text(job.get("about")),
+            (
+                "Compétences : " + str(job.get("skills")).strip()
+                if str(job.get("skills") or "").strip()
+                else ""
+            ),
+        ]
+    )
+
+    minimum, maximum, currency, interval = _artstation_salary(
+        job.get("salary_range")
+    )
+    logo = company_data.get("logo_thumb_url") if isinstance(company_data, dict) else None
+    return {
+        "id": f"artstation:{hash_id}",
+        "site": "artstation",
+        "job_url": f"https://www.artstation.com/jobs/{hash_id}",
+        "job_url_direct": job.get("apply_link") or None,
+        "title": title,
+        "company": company or None,
+        "location": location,
+        "date_posted": _parse_iso_date(posted_at),
+        "job_type": _contract_job_type(job.get("job_type")),
+        "salary_source": "artstation" if minimum is not None or maximum is not None else None,
+        "interval": interval,
+        "min_amount": minimum,
+        "max_amount": maximum,
+        "currency": currency,
+        "is_remote": remote,
+        "description": description or None,
+        "company_logo": logo or None,
+        "company_url": str(job.get("company_url") or "").strip() or None,
+        "work_from_home_type": "Remote" if remote else None,
+    }
+
+
+def _collect_artstation(
+    search_term: str, results_wanted: int, fetch_descriptions: bool
+) -> pd.DataFrame:
+    """Collecte ArtStation Jobs, page par page, avec la recherche du site."""
+    wanted = max(int(results_wanted), 1)
+    per_page = 30
+    pages = min(10, max(1, (wanted + per_page - 1) // per_page))
+    rows: list[dict] = []
+    total_count = 0
+
+    for page in range(1, pages + 1):
+        params: dict[str, object] = {"page": page, "per_page": per_page}
+        if search_term.strip():
+            params["query"] = search_term.strip()
+        try:
+            response = _request(
+                config.ARTSTATION_JOBS_URL,
+                params=params,
+                headers=ARTSTATION_HEADERS,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning("ArtStation : collecte impossible (%s).", exc)
+            break
+
+        jobs = payload.get("data") or []
+        total_count = int(payload.get("total_count") or 0)
+        if not isinstance(jobs, list) or not jobs:
+            break
+
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
+            row = _artstation_row(job)
+            if row is None or not _keep_date(row["date_posted"]):
+                continue
+            rows.append(row)
+            if len(rows) >= wanted:
+                break
+
+        if len(rows) >= wanted or len(jobs) < per_page:
+            break
+        if total_count and page * per_page >= total_count:
+            break
+
+    logger.info(
+        "ArtStation : %s offre(s) retenue(s) pour %r (%s disponible(s)).",
+        len(rows),
+        search_term,
+        total_count or "?",
+    )
+    return _to_frame(rows[:wanted])
+
+
+# ---------------------------------------------------------------------------
+# France Travail — API Offres d'emploi v2 (OAuth2)
+# ---------------------------------------------------------------------------
+_FT_TOKEN_LOCK = threading.Lock()
+_FT_TOKEN: tuple[str, float] | None = None
+
+
+def _france_travail_token() -> str:
+    """Jeton OAuth2 France Travail, mis en cache jusqu'à expiration."""
+    global _FT_TOKEN
+    client_id = str(config.FRANCE_TRAVAIL_CLIENT_ID or "").strip()
+    client_secret = str(config.FRANCE_TRAVAIL_CLIENT_SECRET or "").strip()
+    if not client_id or not client_secret:
+        logger.warning(
+            "France Travail : FRANCE_TRAVAIL_CLIENT_ID et "
+            "FRANCE_TRAVAIL_CLIENT_SECRET sont requis."
+        )
+        return ""
+
+    with _FT_TOKEN_LOCK:
+        now = time.time()
+        if _FT_TOKEN and _FT_TOKEN[1] > now + 30:
+            return _FT_TOKEN[0]
+        try:
+            response = requests.post(
+                config.FRANCE_TRAVAIL_TOKEN_URL,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "scope": config.FRANCE_TRAVAIL_SCOPE,
+                },
+                timeout=20,
+            )
+        except requests.RequestException as exc:
+            logger.warning("France Travail : jeton indisponible (%s).", exc)
+            return ""
+
+        if response.status_code != 200:
+            logger.warning(
+                "France Travail : authentification refusée (HTTP %s).",
+                response.status_code,
+            )
+            return ""
+        try:
+            payload = response.json()
+            token = str(payload.get("access_token") or "").strip()
+            expires_in = int(payload.get("expires_in") or 0)
+        except (ValueError, TypeError, AttributeError):
+            logger.warning("France Travail : réponse d'authentification invalide.")
+            return ""
+        if not token:
+            logger.warning("France Travail : jeton absent de la réponse.")
+            return ""
+        _FT_TOKEN = (token, now + max(expires_in, 60))
+        return token
+
+
+def _france_travail_salary(value: object) -> tuple[str | None, str | None]:
+    """Texte et intervalle du salaire France Travail."""
+    if not isinstance(value, dict):
+        return None, None
+    text = str(value.get("libelle") or value.get("commentaire") or "").strip()
+    if not text:
+        return None, None
+    normalized = normalize_text(text)
+    interval = None
+    for marker, label in (
+        ("annuel", "yearly"),
+        ("annual", "yearly"),
+        ("mensuel", "monthly"),
+        ("monthly", "monthly"),
+        ("horaire", "hourly"),
+        ("hourly", "hourly"),
+        ("journalier", "daily"),
+        ("daily", "daily"),
+    ):
+        if marker in normalized:
+            interval = label
+            break
+    return text, interval
+
+
+def _france_travail_row(offer: dict) -> dict | None:
+    """Transforme une offre France Travail en ligne du schéma commun."""
+    title = str(offer.get("intitule") or "").strip()
+    offer_id = str(offer.get("id") or "").strip()
+    if not title or not offer_id:
+        return None
+
+    lieu = offer.get("lieuTravail") or {}
+    location = ""
+    if isinstance(lieu, dict):
+        location = str(
+            lieu.get("libelle")
+            or _format_location(
+                lieu.get("commune"),
+                lieu.get("codePostal"),
+                lieu.get("pays"),
+            )
+            or ""
+        ).strip()
+    entreprise = offer.get("entreprise") or {}
+    company = str(
+        entreprise.get("nom") if isinstance(entreprise, dict) else ""
+    ).strip()
+    contrat = str(
+        offer.get("typeContratLibelle") or offer.get("typeContrat") or ""
+    ).strip()
+    description = _clean_text(offer.get("description"))
+    competences = offer.get("competences") or []
+    if isinstance(competences, list):
+        lines = [
+            str(item.get("libelle") or "").strip()
+            for item in competences
+            if isinstance(item, dict) and str(item.get("libelle") or "").strip()
+        ]
+        if lines:
+            description = _join_nonempty(
+                [description, "Compétences : " + ", ".join(lines)]
+            )
+    salary_text, interval = _france_travail_salary(offer.get("salaire"))
+    if salary_text:
+        description = _join_nonempty([description, "Salaire : " + salary_text])
+
+    origine = offer.get("origineOffre") or {}
+    url = str(origine.get("urlOrigine") if isinstance(origine, dict) else "").strip()
+    if not url:
+        url = (
+            "https://candidat.francetravail.fr/offres/recherche/detail/"
+            + quote(offer_id, safe="")
+        )
+
+    remote, wfh = _remote_from_text(location, description)
+
+    return {
+        "id": f"francetravail:{offer_id}",
+        "site": "francetravail",
+        "job_url": url,
+        "job_url_direct": None,
+        "title": title,
+        "company": company or None,
+        "location": location or None,
+        "date_posted": _parse_iso_date(
+            offer.get("dateCreation") or offer.get("dateActualisation")
+        ),
+        "job_type": _contract_job_type(contrat),
+        "salary_source": "francetravail" if salary_text else None,
+        "interval": interval,
+        "min_amount": None,
+        "max_amount": None,
+        "currency": "EUR" if salary_text else None,
+        "is_remote": remote,
+        "description": description or None,
+        "company_logo": (
+            str(entreprise.get("logo") or "").strip() or None
+            if isinstance(entreprise, dict)
+            else None
+        ),
+        "company_url": None,
+        "work_from_home_type": wfh,
+    }
+
+
+def _collect_france_travail(
+    search_term: str, results_wanted: int, fetch_descriptions: bool
+) -> pd.DataFrame:
+    """Collecte France Travail pour un terme de recherche."""
+    token = _france_travail_token()
+    if not token:
+        return _empty()
+
+    limit = max(1, min(int(results_wanted), 150))
+    params = {
+        "motsCles": search_term.strip(),
+        "range": f"0-{limit - 1}",
+        "sort": "1",
+    }
+    headers = {
+        **HEADERS,
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+    }
+    try:
+        response = requests.get(
+            config.FRANCE_TRAVAIL_API_URL,
+            params=params,
+            headers=headers,
+            timeout=30,
+        )
+        if response.status_code == 204:
+            return _empty()
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("France Travail : collecte impossible (%s).", exc)
+        return _empty()
+
+    offers = payload.get("resultats") if isinstance(payload, dict) else None
+    if not isinstance(offers, list):
+        return _empty()
+
+    rows = []
+    for offer in offers:
+        if not isinstance(offer, dict):
+            continue
+        row = _france_travail_row(offer)
+        if row is None or not _keep_date(row["date_posted"]):
+            continue
+        rows.append(row)
+    logger.info(
+        "France Travail : %s offre(s) retenue(s) pour %r",
+        len(rows),
+        search_term,
+    )
+    return _to_frame(rows[:limit])
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 def collect(
@@ -1839,6 +2232,12 @@ def collect(
         return _collect_apec(search_term, results_wanted, fetch_descriptions)
     if site == "jooble":
         return _collect_jooble(search_term, results_wanted, fetch_descriptions)
+    if site == "francetravail":
+        return _collect_france_travail(
+            search_term, results_wanted, fetch_descriptions
+        )
+    if site == "artstation":
+        return _collect_artstation(search_term, results_wanted, fetch_descriptions)
     logger.error("Source personnalisée inconnue : %r", site)
     return _empty()
 

@@ -44,8 +44,8 @@ LOG_FILE = LOG_DIR / "aggregator.log"
 # ---------------------------------------------------------------------------
 # Sites interrogés. Valeurs possibles : linkedin, indeed, glassdoor,
 # zip_recruiter, google (non fonctionnel actuellement), bayt, naukri,
-# bdjobs, hellowork, seek, plus les sources françaises wttj,
-# profilculture, afjv, apec et jooble (voir custom_sources.py).
+# bdjobs, hellowork, seek, plus les sources wttj, profilculture, afjv, apec,
+# jooble, francetravail et artstation (voir custom_sources.py).
 SITES = [
     "linkedin",
     "indeed",
@@ -56,10 +56,20 @@ SITES = [
     "afjv",
     "apec",
     "jooble",
+    "francetravail",
+    "artstation",
 ]
 
-# Sources françaises hors JobSpy, implémentées dans custom_sources.py.
-CUSTOM_SITES = ["wttj", "profilculture", "afjv", "apec", "jooble"]
+# Sources hors JobSpy (France et international), dans custom_sources.py.
+CUSTOM_SITES = [
+    "wttj",
+    "profilculture",
+    "afjv",
+    "apec",
+    "jooble",
+    "francetravail",
+    "artstation",
+]
 
 # Un terme = une recherche lancée sur chaque site.
 SEARCH_TERMS = [
@@ -149,6 +159,8 @@ FETCH_DESCRIPTIONS_SITES = [
     "profilculture",
     "afjv",
     "apec",
+    "francetravail",
+    "artstation",
 ]
 
 # ---------------------------------------------------------------------------
@@ -212,6 +224,29 @@ JOOBLE_BROWSER_HEADLESS = False
 # Cloudflare par exemple).
 JOOBLE_BROWSER_SILENT = True
 JOOBLE_BROWSER_TIMEOUT = 60
+
+# France Travail : API officielle « Offres d'emploi v2 » avec OAuth2
+# client credentials. Les identifiants se créent sur francetravail.io et se
+# placent dans les variables d'environnement FRANCE_TRAVAIL_CLIENT_ID et
+# FRANCE_TRAVAIL_CLIENT_SECRET.
+FRANCE_TRAVAIL_CLIENT_ID = os.environ.get("FRANCE_TRAVAIL_CLIENT_ID", "").strip()
+FRANCE_TRAVAIL_CLIENT_SECRET = os.environ.get(
+    "FRANCE_TRAVAIL_CLIENT_SECRET", ""
+).strip()
+FRANCE_TRAVAIL_SCOPE = os.environ.get(
+    "FRANCE_TRAVAIL_SCOPE", "api_offresdemploiv2 o2dsoffre"
+).strip()
+FRANCE_TRAVAIL_TOKEN_URL = (
+    "https://entreprise.francetravail.fr/connexion/oauth2/access_token"
+    "?realm=%2Fpartenaire"
+)
+FRANCE_TRAVAIL_API_URL = (
+    "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search"
+)
+
+# ArtStation Jobs : API publique du site, sans authentification.
+ARTSTATION_JOBS_URL = "https://www.artstation.com/api/v2/jobs/public/jobs.json"
+ARTSTATION_JOBS_REFERER = "https://www.artstation.com/jobs"
 
 # "markdown" = mise en forme conservée, "plain" = texte brut.
 DESCRIPTION_FORMAT = "markdown"

@@ -77,6 +77,8 @@ _SITE_NAMES = {
     "afjv": "AFJV",
     "apec": "APEC",
     "jooble": "Jooble",
+    "francetravail": "France Travail",
+    "artstation": "ArtStation",
 }
 
 _LINKEDIN_SESSION: requests.Session | None = None

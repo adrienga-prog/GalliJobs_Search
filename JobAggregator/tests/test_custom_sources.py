@@ -371,6 +371,141 @@ class JoobleMappingTests(unittest.TestCase):
         self.assertIsNone(sources._jooble_row({"title": "", "href": ""}))
 
 
+class ArtStationMappingTests(unittest.TestCase):
+    def test_row(self) -> None:
+        job = {
+            "hash_id": "NyaD",
+            "title": "3D Artist",
+            "description": "<p>Modélisation 3D.</p>",
+            "about": "<p>Studio test.</p>",
+            "skills": "Blender",
+            "apply_link": "https://example.com/apply",
+            "company_name": "Studio Test",
+            "company_url": "https://example.com",
+            "work_remotely": True,
+            "job_type": "permanent",
+            "created_at": "2026-12-14T10:00:00+00:00",
+            "recruitment_company": {
+                "name": "Studio Test",
+                "logo_thumb_url": "https://example.com/logo.png",
+            },
+            "salary_range": {
+                "min_salary": 40000,
+                "max_salary": 50000,
+                "currency": "EUR",
+                "period": "year",
+            },
+            "recruitment_localities": [
+                {"locality": {"formatted_name": "Paris, France"}}
+            ],
+        }
+        row = sources._artstation_row(job)
+
+        self.assertIsNotNone(row)
+        assert row is not None
+        self.assertEqual(row["site"], "artstation")
+        self.assertEqual(row["job_url"], "https://www.artstation.com/jobs/NyaD")
+        self.assertEqual(row["job_url_direct"], "https://example.com/apply")
+        self.assertEqual(row["company"], "Studio Test")
+        self.assertEqual(row["location"], "Paris, France")
+        self.assertEqual(row["job_type"], "fulltime")
+        self.assertEqual(row["date_posted"], date(2026, 12, 14))
+        self.assertEqual(row["interval"], "yearly")
+        self.assertEqual(row["min_amount"], 40000)
+        self.assertTrue(row["is_remote"])
+        self.assertIn("Modélisation 3D", row["description"])
+        self.assertIn("Compétences : Blender", row["description"])
+
+    def test_collect_uses_query_and_pages(self) -> None:
+        response = mock.Mock(status_code=200)
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "total_count": 1,
+            "data": [
+                {
+                    "hash_id": "abc",
+                    "title": "Environment Artist",
+                    "created_at": date.today().isoformat(),
+                    "job_type": "contract",
+                }
+            ],
+        }
+        with mock.patch.object(sources, "_request", return_value=response) as request:
+            frame = sources._collect_artstation("Environment Artist", 30, True)
+
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame.iloc[0]["site"], "artstation")
+        self.assertEqual(request.call_args.kwargs["params"]["query"], "Environment Artist")
+
+
+class FranceTravailMappingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        sources._FT_TOKEN = None
+
+    def tearDown(self) -> None:
+        sources._FT_TOKEN = None
+
+    def test_row(self) -> None:
+        offer = {
+            "id": "123",
+            "intitule": "Infographiste 3D",
+            "description": "Modélisation et rendu 3D.",
+            "dateCreation": "2026-12-14T10:00:00Z",
+            "lieuTravail": {"libelle": "Paris 75"},
+            "entreprise": {"nom": "Studio Test", "logo": "https://example.com/logo.png"},
+            "typeContrat": "CDI",
+            "typeContratLibelle": "CDI",
+            "salaire": {"libelle": "Annuel de 35000 à 40000 Euros"},
+            "origineOffre": {"urlOrigine": "https://example.com/job"},
+            "competences": [{"libelle": "Blender"}, {"libelle": "3ds Max"}],
+        }
+        row = sources._france_travail_row(offer)
+
+        self.assertIsNotNone(row)
+        assert row is not None
+        self.assertEqual(row["site"], "francetravail")
+        self.assertEqual(row["job_url"], "https://example.com/job")
+        self.assertEqual(row["title"], "Infographiste 3D")
+        self.assertEqual(row["company"], "Studio Test")
+        self.assertEqual(row["job_type"], "fulltime")
+        self.assertEqual(row["interval"], "yearly")
+        self.assertEqual(row["date_posted"], date(2026, 12, 14))
+        self.assertIn("Blender", row["description"])
+        self.assertIn("Salaire :", row["description"])
+
+    def test_collect_requires_credentials(self) -> None:
+        with mock.patch.object(config, "FRANCE_TRAVAIL_CLIENT_ID", ""), mock.patch.object(
+            config, "FRANCE_TRAVAIL_CLIENT_SECRET", ""
+        ):
+            self.assertTrue(sources._collect_france_travail("3D", 5, True).empty)
+
+    def test_collect_maps_results(self) -> None:
+        response = mock.Mock(status_code=200)
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "resultats": [
+                {
+                    "id": "123",
+                    "intitule": "3D Artist",
+                    "dateCreation": date.today().isoformat(),
+                    "typeContrat": "CDI",
+                    "lieuTravail": {"libelle": "Lille"},
+                    "entreprise": {"nom": "Studio"},
+                }
+            ]
+        }
+        with mock.patch.object(
+            sources, "_france_travail_token", return_value="token"
+        ), mock.patch.object(
+            sources.requests, "get", return_value=response
+        ) as get:
+            frame = sources._collect_france_travail("3D Artist", 5, True)
+
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame.iloc[0]["site"], "francetravail")
+        self.assertEqual(get.call_args.kwargs["params"]["motsCles"], "3D Artist")
+
+
 class ApecBrowserTests(unittest.TestCase):
     """Le mode navigateur réel est prioritaire sur le mode HTTP/cookie."""
 

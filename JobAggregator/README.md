@@ -10,7 +10,7 @@ Agrégateur personnel d'offres d'emploi 3D / CGI / Archviz / jeu vidéo / drone 
 Pipeline cible :
 
 ```
-Sources (LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble)
+Sources (LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs)
         ↓
 Collecte            ← étape 1, implémentée
         ↓
@@ -33,8 +33,8 @@ Discord             ← étape 6, implémentée
 JobAggregator/
 ├── main.py             # point d'entrée : orchestration + export
 ├── config.py           # tous les réglages (sites, termes, chemins...)
-├── collector.py        # étape 1 : appels JobSpy + sources françaises
-├── custom_sources.py   # WTTJ, Profil Culture, AFJV, APEC, Jooble (hors JobSpy)
+├── collector.py        # étape 1 : appels JobSpy + sources hors JobSpy
+├── custom_sources.py   # WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation
 ├── dedup.py            # étape 2 : doublons inter-plateformes
 ├── filters.py          # étape 3 : filtrage des offres
 ├── geo_filter.py       # étape 3b : exclusions DOM/Corse + filtre de distance
@@ -156,7 +156,7 @@ python -m unittest discover -s tests -v
 Ils vérifient le matching en limites de mots (`3d` vs `3DEXPERIENCE`), le
 calcul Haversine, les offres dans/hors rayon, le télétravail complet, les
 offres hybrides et les villes inconnues, ainsi que le mapping des quatre
-sources (WTTJ, Profil Culture, AFJV, APEC, Jooble).
+sources (WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation).
 
 ## Lancer la collecte
 
@@ -280,7 +280,8 @@ webhook Discord.
 Le profil livré :
 
 - **`exemple`** : réglages génériques 3D/Archviz (Indeed, HelloWork, WTTJ,
-  Profil Culture, AFJV), filtres et scoring de base, fréquence 24 h.
+  Profil Culture, AFJV, France Travail, ArtStation), filtres et scoring de base,
+  fréquence 24 h.
   Aucun webhook (à renseigner dans l'interface). Il sert de point de départ
   et peut être supprimé : il n'est pas recréé ensuite.
 
@@ -346,6 +347,16 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
   (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
+- `FRANCE_TRAVAIL_CLIENT_ID`, `FRANCE_TRAVAIL_CLIENT_SECRET` : identifiants
+  OAuth2 de l'API « Offres d'emploi v2 » de France Travail. Créez une
+  application sur francetravail.io, abonnez-la à l'API, puis placez les deux
+  valeurs dans ces variables d'environnement. `FRANCE_TRAVAIL_SCOPE` vaut par
+  défaut `api_offresdemploiv2 o2dsoffre`. Sans identifiants, la source est
+  ignorée avec un avertissement dans le journal d'activité.
+- `ARTSTATION_JOBS_URL`, `ARTSTATION_JOBS_REFERER` : API publique JSON
+  d'ArtStation Jobs ; aucune authentification n'est nécessaire. La recherche
+  utilise le paramètre `query` de l'API et les descriptions sont renvoyées
+  directement.
 
 ## Interface de réglages (webapp.py)
 
@@ -457,7 +468,8 @@ Elle permet de régler :
   français : France, Belgique, Suisse… ; Indeed a un site par pays, Glassdoor
   n'en couvre que 20 — ailleurs elle est simplement ignorée), sites
   (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
-  Culture, AFJV, APEC, Jooble), **ville de référence**, **distance max** (le rayon est
+  Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
+  référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
   en **jours**, et trois cases d'**exclusions géographiques** :
   **Ignorer les DOM TOM**, **Ignorer France métropolitaine** et
@@ -792,12 +804,13 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
 - **LinkedIn, Indeed, Glassdoor, HelloWork**. HelloWork est français et
   renvoie souvent une localisation avec le département.
 - Les descriptions sont récupérées pour **Indeed, Glassdoor, HelloWork**
-  (JobSpy), **Profil Culture et AFJV** (fiches), **WTTJ** (résumé/profil/
-  missions de l'API), **APEC** et **Jooble** (extraits tronqués). Les **offres
-  LinkedIn retenues** font l'objet d'un fallback direct après filtrage, car
-  JobSpy est souvent bloqué par un 429 sur les pages de détail.
+  (JobSpy), **Profil Culture, AFJV, France Travail et ArtStation** (fiches ou
+  API), **WTTJ** (résumé/profil/missions de l'API), **APEC** et **Jooble**
+  (extraits). Les **offres LinkedIn retenues** font l'objet d'un fallback
+  direct après filtrage, car JobSpy est souvent bloqué par un 429 sur les
+  pages de détail.
 
-### Sources françaises hors JobSpy (`custom_sources.py`)
+### Sources hors JobSpy (`custom_sources.py`)
 - **Welcome to the Jungle (`wttj`)** : recherche via l'index Algolia public
   du site, filtrée sur les offres en France. Les descriptions sont
   reconstituées à partir du résumé, du profil et des missions renvoyés par
@@ -830,6 +843,18 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   cartes de résultats ; le profil `data/jooble_browser_profile/` conserve la
   validation Cloudflare. Aucune clé API n'est nécessaire. Les descriptions
   correspondent à l'extrait affiché par Jooble dans les résultats.
+- **France Travail (`francetravail`)** : API officielle « Offres d'emploi v2 »
+  avec OAuth2. Les identifiants se créent sur francetravail.io et se placent
+  dans `FRANCE_TRAVAIL_CLIENT_ID` et `FRANCE_TRAVAIL_CLIENT_SECRET`. La
+  recherche utilise `motsCles`, trie par date et demande au plus 150 résultats
+  par terme. Les champs `intitule`, `description`, `lieuTravail`, `entreprise`,
+  `typeContrat`, `salaire` et `competences` sont convertis au schéma commun.
+  Sans identifiants, la source est ignorée avec un avertissement.
+- **ArtStation Jobs (`artstation`)** : API publique JSON
+  `/api/v2/jobs/public/jobs.json`, sans authentification. La recherche utilise
+  le paramètre `query` et pagine par 30 résultats. Les champs `title`,
+  `description`, `company_name`, `recruitment_localities`, `work_remotely`,
+  `job_type`, `salary_range` et `apply_link` sont convertis au schéma commun.
 
 Les offres de ces sources passent ensuite par le **même pipeline** :
 déduplication, filtres métier, filtre de distance, scoring, historique et
