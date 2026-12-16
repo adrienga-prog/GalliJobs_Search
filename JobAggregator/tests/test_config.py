@@ -262,8 +262,8 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertIn('id="schedule-current-frequency"', html)
         self.assertIn("Ce réglage est propre au profil courant", html)
         self.assertLess(
-            html.index('id="schedule-interval"'),
             html.index('id="schedule-next-run"'),
+            html.index('id="schedule-interval"'),
         )
         self.assertLess(
             html.index('class="profilebar"'), html.index('id="schedule-card"')

@@ -686,9 +686,11 @@ form { display: grid; gap: var(--space-card); }
 .schedule-next-run {
   color: var(--text);
   font-size: var(--font-label);
+  font-style: italic;
   margin: var(--space-label) 0 0;
   white-space: normal;
 }
+.schedule-next-run + .grid { margin-top: var(--space-group); }
 .schedule-frequency-label > span { white-space: nowrap; }
 .schedule-frequency-label strong { color: var(--text); }
 #schedule-current-frequency {
@@ -696,8 +698,6 @@ form { display: grid; gap: var(--space-card); }
 }
 .schedule-actions button {
   width: 100%;
-  font-size: var(--font-small);
-  padding: var(--button-padding-compact);
   white-space: normal;
 }
 
@@ -730,7 +730,7 @@ form { display: grid; gap: var(--space-card); }
   border-radius: var(--radius-card);
 }
 .profilebar .field.inline { min-width: 0; }
-.profilebar button { padding: var(--button-padding-compact); }
+.profilebar button { padding: var(--button-padding); }
 .profile-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));

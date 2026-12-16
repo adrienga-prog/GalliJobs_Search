@@ -81,13 +81,13 @@
         <label class="field schedule-frequency-label" id="schedule-frequency-label" for="schedule-interval">
           <span>Fréquence de collecte (heures) - <strong>Fréquence actuelle : <span id="schedule-current-frequency">—</span></strong></span>
         </label>
+        <p id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></p>
         <div class="grid planification-grid">
           <input id="schedule-interval" type="number" min="1" max="24" step="1" aria-labelledby="schedule-frequency-label">
           <div class="stack">
             <button id="apply-schedule" type="button">Appliquer</button>
           </div>
         </div>
-        <p id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></p>
         <div id="schedule-banner" class="schedule-actions">
           <span id="schedule-banner-text" class="schedule-banner-text" aria-live="polite" hidden></span>
           <button id="run-now" class="primary" type="button">Lancer une recherche maintenant (ce profil uniquement)</button>
