@@ -283,7 +283,7 @@ FRANCE_TRAVAIL_API_URL = (
     "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search"
 )
 
-# ArtStation Jobs : API publique du site, sans authentification.
+# ArtStation Jobs : API publique du site.
 ARTSTATION_JOBS_URL = "https://www.artstation.com/api/v2/jobs/public/jobs.json"
 ARTSTATION_JOBS_REFERER = "https://www.artstation.com/jobs"
 

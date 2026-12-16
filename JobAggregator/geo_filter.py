@@ -13,7 +13,7 @@ Règles :
     - ville de l'offre introuvable          -> offre conservée (fail-open) ;
     - ville de référence introuvable        -> filtre ignoré + avertissement.
 
-Géocodage : API officielle française api-adresse.data.gouv.fr (sans clé),
+Géocodage : API officielle française api-adresse.data.gouv.fr,
 avec cache local data/geo_cache.json.
 
 Appelé par main.py après filters.py.

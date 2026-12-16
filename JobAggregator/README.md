@@ -343,7 +343,7 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
 - `JOOBLE_BASE_URL`, `JOOBLE_BROWSER_PROFILE`, `JOOBLE_BROWSER_TIMEOUT` :
   Jooble France via un vrai Edge et un profil persistant
   (`data/jooble_browser_profile/`). La recherche utilise `REFERENCE_CITY`
-  comme lieu ; aucune clé API n'est nécessaire. `JOOBLE_BROWSER_HEADLESS`
+  comme lieu. `JOOBLE_BROWSER_HEADLESS`
   doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
   (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
@@ -354,7 +354,7 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   défaut `api_offresdemploiv2 o2dsoffre`. Sans identifiants, la source est
   ignorée avec un avertissement dans le journal d'activité.
 - `ARTSTATION_JOBS_URL`, `ARTSTATION_JOBS_REFERER` : API publique JSON
-  d'ArtStation Jobs ; aucune authentification n'est nécessaire. La recherche
+  d'ArtStation Jobs. La recherche
   utilise le paramètre `query` de l'API et les descriptions sont renvoyées
   directement.
 
@@ -643,7 +643,7 @@ désactive les exclusions françaises : le bloc est alors grisé.
   perdue.
 
 Le géocodage utilise l'API officielle française
-`https://api-adresse.data.gouv.fr` (sans clé) et un cache local partagé
+`https://api-adresse.data.gouv.fr` et un cache local partagé
 `data/geo_cache.json`. Les villes inconnues sont mémorisées pour éviter de
 réinterroger l'API à chaque collecte. Deux colonnes sont ajoutées au CSV :
 `distance_km` (distance à vol d'oiseau) et `geo_status` (`dans_rayon`,
@@ -851,7 +851,7 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   GalliJobs ouvre un **Edge silencieux** via Playwright (fenêtre hors écran)
   et lit les
   cartes de résultats ; le profil `data/jooble_browser_profile/` conserve la
-  validation Cloudflare. Aucune clé API n'est nécessaire. Les descriptions
+  validation Cloudflare. Les descriptions
   correspondent à l'extrait affiché par Jooble dans les résultats.
 - **France Travail (`francetravail`)** : API officielle « Offres d'emploi v2 »
   avec OAuth2. Créez une application sur
@@ -866,7 +866,7 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   `typeContrat`, `salaire` et `competences` sont convertis au schéma commun.
   Sans identifiants, la source est ignorée avec un avertissement.
 - **ArtStation Jobs (`artstation`)** : API publique JSON
-  `/api/v2/jobs/public/jobs.json`, sans authentification. La recherche utilise
+  `/api/v2/jobs/public/jobs.json`. La recherche utilise
   le paramètre `query` et pagine par 30 résultats. Les champs `title`,
   `description`, `company_name`, `recruitment_localities`, `work_remotely`,
   `job_type`, `salary_range` et `apply_link` sont convertis au schéma commun.
