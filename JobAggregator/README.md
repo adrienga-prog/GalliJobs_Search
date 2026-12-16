@@ -416,7 +416,7 @@ apparaît dès qu'un réglage du profil a été modifié et disparaît après
 sauvegarde. Le bouton du bandeau est désactivé pendant une collecte.
 **Relancer** (nouvelle couleur) redémarre l'interface dans le même
 port — pratique après une modification du code, la page se reconnecte seule.
-Ce redémarrage ne lance aucune collecte (utilise le bandeau de fréquence pour
+Ce redémarrage ne lance aucune collecte (utilise la carte **Fréquence** pour
 ça) et conserve le profil sélectionné ; il est refusé pendant une collecte.
 En mode icône, il relance `tray_app.py` (l'icône réapparaît après quelques
 secondes). Le profil sélectionné est mémorisé dans `data/active_profile.txt`
@@ -926,7 +926,7 @@ tâche et leur chrono continuent.
 
 La fréquence est enregistrée dans le `settings.json` du profil
 (`"schedule": {"interval_hours": N}`). Le bouton **Enregistrer les modifications** ne
-reprogramme pas les tâches. Le bandeau du haut affiche la **fréquence
+reprogramme pas les tâches. La carte **Fréquence** affiche la **fréquence
 actuelle** du profil et la prochaine exécution réelle lue dans le
 Planificateur de tâches Windows :
 
@@ -938,8 +938,8 @@ exécution planifiée devient **« maintenant + fréquence du profil »**.
 - collecte **tous les profils** → chaque profil actif est recalé (décalage de
   10 minutes entre profils pour ne pas les lancer ensemble) ;
 - seules les tâches **déjà programmées** sont recalées (une collecte manuelle
-  ne crée pas de tâche pour un profil jamais planifié). Le bandeau est
-  rafraîchi immédiatement après le lancement.
+  ne crée pas de tâche pour un profil jamais planifié). La carte est
+  rafraîchie immédiatement après le lancement.
 
 Le panneau **Activité** indique si le passage a été *lancé depuis l'interface*
 ou *par le planificateur Windows*, ainsi que la séquence des profils. Deux
@@ -969,7 +969,7 @@ python diagnose_schedule.py --hours 24
 Elle affiche, pour chaque tâche, dernier/prochain lancement, fréquence,
 **exécutions manquées**, politique d'instances, puis le verrou, les processus
 `main.py` réellement vivants (actif / en attente) et un **verdict**
-(`✅ pas d'accumulation` ou la liste des problèmes). Le bandeau du haut
+(`✅ pas d'accumulation` ou la liste des problèmes). La carte **Fréquence**
 indique la prochaine collecte planifiée ; pour le détail des exécutions
 manquées, de la politique d'instances et du démarrage sur batterie, utilisez
 `diagnose_schedule.py`.

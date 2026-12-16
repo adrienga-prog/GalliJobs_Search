@@ -262,6 +262,9 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertLess(
             html.index('class="profilebar"'), html.index('id="schedule-card"')
         )
+        self.assertLess(
+            html.index('id="schedule-card"'), html.index('id="schedule-banner"')
+        )
 
 
 if __name__ == "__main__":

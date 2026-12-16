@@ -58,17 +58,6 @@
   <main>
     <div id="banner" class="banner" hidden></div>
 
-    <div id="schedule-banner" class="schedule-banner">
-      <div class="schedule-banner-info">
-        <span id="schedule-banner-text" class="schedule-banner-text" aria-live="polite">Aucune planification de prévue.</span>
-        <span id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></span>
-      </div>
-      <div class="schedule-banner-actions">
-        <button id="run-now" class="primary" type="button">Lancer une recherche maintenant (ce profil uniquement)</button>
-        <button id="run-all" type="button" disabled>Lancer une recherche maintenant (tous les profils)</button>
-      </div>
-    </div>
-
     <div class="profile-schedule">
       <section class="card profile-card">
         <h2>👤 Profil</h2>
@@ -102,6 +91,16 @@
           Propre à ce profil. « Appliquer » programme la tâche Windows :
           démarrage environ 1 min plus tard, puis répétition 24 h/24.
         </p>
+        <div id="schedule-banner" class="schedule-banner">
+          <div class="schedule-banner-info">
+            <span id="schedule-banner-text" class="schedule-banner-text" aria-live="polite">Aucune planification de prévue.</span>
+            <span id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></span>
+          </div>
+          <div class="schedule-banner-actions">
+            <button id="run-now" class="primary" type="button">Lancer une recherche maintenant (ce profil uniquement)</button>
+            <button id="run-all" type="button" disabled>Lancer une recherche maintenant (tous les profils)</button>
+          </div>
+        </div>
       </section>
     </div>
 

@@ -280,7 +280,7 @@ function updateScheduleNextRun() {
 }
 
 function setScheduleServerDisabled(disabled) {
-  const containers = [$("schedule-banner"), $("schedule-card")].filter(Boolean);
+  const containers = [$("schedule-card")].filter(Boolean);
   containers.forEach((container) => {
     container.classList.toggle("server-disabled", disabled);
     container.setAttribute("aria-disabled", disabled ? "true" : "false");
