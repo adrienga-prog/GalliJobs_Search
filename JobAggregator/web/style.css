@@ -727,9 +727,9 @@ form { display: grid; gap: var(--space-card); }
 }
 
 .profilebar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: var(--profilebar-gap);
   margin: var(--profilebar-margin);
   padding: var(--profilebar-padding);
@@ -737,8 +737,27 @@ form { display: grid; gap: var(--space-card); }
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-card);
 }
-.profilebar .field.inline { min-width: var(--profilebar-field-min); }
+.profilebar .field.inline { min-width: 0; }
 .profilebar button { padding: var(--button-padding-compact); }
+.profile-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: var(--profilebar-gap);
+}
+.profile-actions button {
+  width: 100%;
+  white-space: nowrap;
+}
+#profile-new.primary {
+  background: #1d2d55;
+  border-color: #1d2d55;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+#profile-new.primary:hover {
+  background: #263b6b;
+  border-color: #263b6b;
+}
 
 .banner {
   margin: var(--banner-margin);

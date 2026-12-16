@@ -234,6 +234,8 @@ class LayoutInterfaceTests(unittest.TestCase):
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
         self.assertIn('<section class="card profile-schedule">', html)
         self.assertIn('<div id="schedule-card" class="schedule-pane">', html)
+        self.assertIn('class="profile-actions"', html)
+        self.assertIn('aria-label="Nouveau profil"', html)
         self.assertLess(
             html.index('class="profilebar"'), html.index('id="schedule-card"')
         )
