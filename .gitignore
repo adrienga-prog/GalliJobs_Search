@@ -1,5 +1,6 @@
 # Données locales et secrets : historiques, réglages des profils, webhooks
 # Discord et cookies APEC ne doivent jamais être versionnés.
+# Seul le modèle livré JobAggregator/profile_templates/exemple/ est versionné.
 data/
 logs/
 .galli_jobs_install.json

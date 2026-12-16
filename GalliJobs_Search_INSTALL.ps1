@@ -6,6 +6,7 @@ param(
     [string]$RepoUrl = "",
     [switch]$Silent,
     [switch]$NoData,
+    [switch]$ImportData,
     [switch]$NoAutostart,
     [switch]$NoShortcuts,
     [switch]$NoLaunch,
@@ -507,6 +508,29 @@ function Repair-CollecteBats {
     }
 }
 
+function Initialize-Data {
+    param([string]$Dir)
+    # Prepare data/profiles : sur une installation neuve, copie le profil
+    # d'exemple livre dans profile_templates/ (aucun profil personnel).
+    $app = Join-Path $Dir "JobAggregator"
+    $venvPython = Get-VenvPython $Dir
+    if (-not (Test-Path -LiteralPath $venvPython)) { return }
+    Write-Step "Preparation des profils..."
+    Push-Location $app
+    try {
+        & $venvPython -c "import profiles; profiles.ensure_profiles(); print('profils OK')"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn "Initialisation des profils ignoree (elle sera refaite au premier lancement)."
+        } else {
+            Write-Ok "Profils prets (profil d'exemple sur une installation neuve)."
+        }
+    } catch {
+        Write-Warn ("Initialisation des profils ignoree : " + $_.Exception.Message)
+    } finally {
+        Pop-Location
+    }
+}
+
 function Get-SourceRoot {
     $explicitSource = (-not [string]::IsNullOrWhiteSpace($SourceZip)) -or (-not [string]::IsNullOrWhiteSpace($RepoUrl))
     if (-not $explicitSource -and (Test-AppDir $script:Root)) { return $script:Root }
@@ -729,17 +753,24 @@ function Install-NewInstallation {
         }
     }
 
-    $importData = $true
-    if ($inPlace -or $NoData) {
-        $importData = $false
-    } elseif (-not $Silent -and (Test-Path -LiteralPath (Join-Path $Source "JobAggregator\data"))) {
-        $importData = Read-YesNo "Importer les donnees et reglages existants (profils, historiques, webhook, cookie) ?" $true
+    if ($ImportData -and $NoData) {
+        throw "Les options -ImportData et -NoData sont incompatibles."
+    }
+    # Par defaut, une installation neuve reste propre : aucun profil, historique,
+    # webhook ou cookie local n'est copie. -ImportData (ou la reponse Oui)
+    # permet une migration explicite depuis une ancienne installation.
+    $importExistingData = $false
+    if ($ImportData -and -not $inPlace) {
+        $importExistingData = $true
+    } elseif (-not $inPlace -and -not $NoData -and -not $Silent -and
+              (Test-Path -LiteralPath (Join-Path $Source "JobAggregator\data"))) {
+        $importExistingData = Read-YesNo "Importer les donnees et reglages existants (profils, historiques, webhook, cookie) ?" $false
     }
 
     if ($DryRun) {
         Write-Host "[simulation] Source       : $sourceFull"
         Write-Host "[simulation] Destination  : $destFull"
-        Write-Host "[simulation] Donnees      : $importData"
+        Write-Host "[simulation] Donnees      : $importExistingData"
         Write-Host "[simulation] Venv          : creation et installation des dependances"
         return
     }
@@ -749,11 +780,12 @@ function Install-NewInstallation {
         Write-Warn "Installation sur place : le dossier source est conserve tel quel."
     } else {
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-        Copy-Application $Source $Destination $importData $true
+        Copy-Application $Source $Destination $importExistingData $true
     }
 
     $python = Ensure-Python
     Install-Dependencies $Destination $python
+    Initialize-Data $Destination
     Repair-CollecteBats $Destination
 
     Save-InstallMarker $Destination $Source
@@ -826,6 +858,7 @@ function Update-Installation {
 
     $python = Ensure-Python
     Install-Dependencies $Dir $python
+    Initialize-Data $Dir
     Repair-CollecteBats $Dir
     Save-InstallMarker $Dir $Source
     Save-Registry $Dir
@@ -868,6 +901,7 @@ function Repair-Installation {
 
     $python = Ensure-Python
     Install-Dependencies $Dir $python
+    Initialize-Data $Dir
     Repair-CollecteBats $Dir
     Save-InstallMarker $Dir $Source
     Save-Registry $Dir

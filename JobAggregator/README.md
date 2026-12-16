@@ -47,6 +47,7 @@ JobAggregator/
 ├── run_state.py        # état des collectes (interface + tâches planifiées, panneau masqué)
 ├── run_summary.py      # compteurs de la dernière collecte (et par profil)
 ├── profiles.py         # profils de recherche (3D, Drone...)
+├── profile_templates/  # modèles livrés (exemple) — versionnés, sans données
 ├── webapp.py           # interface web locale des réglages (API JSON)
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
 ├── scheduling.py       # fréquence par profil + tâches Windows
@@ -80,13 +81,11 @@ JobAggregator/
 │   ├── run_summaries.json # dernier résumé de chaque profil (collecte « tous les profils »)
 │   ├── linkedin_probe.jsonl # mesures des recherches LinkedIn (429, tentatives, délais)
 │   ├── schedule.json   # ancienne fréquence globale (repli uniquement)
-│   └── profiles/       # un dossier par recherche
-│       ├── archviz/    # profil par défaut (historique + webhook conservés)
-│       ├── jeu-video/  # level design / environment design
-│       ├── drone/      # télépilote de drone
-│       │               # jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
-│       │               # jobs_seen.json, settings.json, discord_webhook.txt,
-│       │               # activity.jsonl (journal d'activité du profil)
+│   └── profiles/       # profils personnels (jamais versionnés)
+│       └── exemple/    # profil d'exemple livré (créé au 1er démarrage)
+│                       # jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
+│                       # jobs_seen.json, settings.json, discord_webhook.txt,
+│                       # profile_state.json, activity.jsonl
 └── logs/               # aggregator.log (rotation automatique)
 ```
 
@@ -106,6 +105,12 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
   `C:\GalliJobs_Search`), crée un environnement Python
   isolé (`.venv`), installe toutes les dépendances, puis propose les
   raccourcis et le démarrage automatique.
+- **Installation neuve = données propres** : par défaut, l'installateur ne
+  copie **aucun** profil, historique, webhook ou cookie, même si le dossier
+  source en contient. Le premier démarrage crée uniquement le profil
+  d'exemple `exemple`. Pour migrer une ancienne installation, répondez
+  **Oui** à la question d'import ou lancez l'installateur avec
+  `-ImportData` (option `-NoData` pour forcer une installation propre).
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /
   **Désinstaller**. Les données (profils, historiques, webhook, profils Edge
   APEC/Jooble, cookie APEC de secours) sont conservées ; à la désinstallation,
@@ -251,10 +256,18 @@ Chaque « univers » de recherche (3D/Archi, Drone, ...) est un **profil**
 indépendant, avec ses propres réglages, son historique, ses CSV et son
 webhook Discord.
 
-- les profils vivent dans `data/profiles/<profil>/` ;
-- le profil par défaut est `archviz` (les anciens fichiers de `data/` ont été
-  migrés automatiquement dedans) ;
+- les profils **personnels** vivent dans `data/profiles/<profil>/` et ne sont
+  **jamais versionnés** : GitHub et les archives ZIP ne contiennent que les
+  modèles de `profile_templates/` ;
+- une installation neuve livre un seul profil, **`exemple`**, copié depuis
+  `profile_templates/exemple/` au premier démarrage. C'est un profil normal :
+  il peut être renommé, dupliqué, désactivé ou supprimé depuis l'interface
+  (l'application impose simplement qu'il reste au moins un profil) ;
+- les anciens fichiers de `data/` sont migrés automatiquement vers le profil
+  `archviz` (compatibilité avec les installations existantes) ;
 - pour lancer un profil : `python main.py --profile jeu-video` ;
+- sans `--profile`, `main.py` reprend le profil actif, sinon le premier
+  profil disponible ;
 - pour l'interface : `python webapp.py`, puis choisir le profil en haut de
   la page (création, renommage, duplication, suppression) ;
 - renommer un profil déplace son dossier (l'historique, les CSV et le webhook
@@ -264,16 +277,12 @@ webhook Discord.
   ni le webhook) : pratique pour créer un nouvel univers avec la même
   structure, puis changer termes, filtres et webhook.
 
-Trois profils sont fournis :
+Le profil livré :
 
-- **`archviz`** (défaut) : archviz / visualisation architecturale, rendu
-  hors temps réel. Rejette Unreal, Unity, Twinmotion, Lumion, jeu vidéo,
-  personnages et web 3D. Historique et webhook du profil existant conservés.
-- **`jeu-video`** : orienté **level design / environment design**, avec les
-  moteurs et outils du jeu vidéo (Unreal, Unity, Blender, Substance...).
-  Historique vide, webhook à renseigner.
-- **`drone`** : **télépilote / pilote / opérateur drone**, photogrammétrie,
-  cartographie et inspection. Historique vide, webhook à renseigner.
+- **`exemple`** : réglages génériques 3D/Archviz (Indeed, HelloWork, WTTJ,
+  Profil Culture, AFJV), filtres et scoring de base, fréquence 24 h.
+  Aucun webhook (à renseigner dans l'interface). Il sert de point de départ
+  et peut être supprimé : il n'est pas recréé ensuite.
 
 ## Réglages importants (`config.py`)
 
@@ -436,9 +445,9 @@ quelques secondes pour confirmer.
 
 Elle permet de régler :
 
-- **Profils** : choisir un profil de recherche (ex. `archviz`,
-  `jeu-video`, `drone`), en créer un (avec ou sans copie des réglages du
-  profil courant), le **renommer**, le dupliquer ou le supprimer (déplacé dans
+- **Profils** : choisir un profil de recherche (ex. `exemple`), en créer un
+  (avec ou sans copie des réglages du profil courant), le **renommer**, le
+  dupliquer ou le supprimer (déplacé dans
   `data/profiles/.trash`). Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
@@ -867,12 +876,13 @@ Discord.
 
 ## Planification des collectes
 
-Trois raccourcis lancent la collecte d'un profil et écrivent le résultat
-dans `logs/collecte_<profil>.log` :
+Un raccourci est créé pour chaque profil et écrit le résultat dans
+`logs/collecte_<profil>.log` :
 
-- `Collecte_archviz.bat`
-- `Collecte_jeu-video.bat`
-- `Collecte_drone.bat`
+- `Collecte_<profil>.bat` (créé avec le profil ; sur une installation neuve,
+  `Collecte_exemple.bat` est déjà présent) ;
+- les profils personnels (archviz, jeu-video, drone, etc.) ne sont pas livrés :
+  leurs scripts apparaissent quand vous les créez.
 
 ### Planificateur Windows (recommandé si le PC reste allumé)
 

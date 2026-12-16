@@ -190,8 +190,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--profile",
-        default=os.environ.get("JOBSPY_PROFILE", config.DEFAULT_PROFILE),
-        help="Profil de recherche (dossier data/profiles/<profil>).",
+        default=os.environ.get("JOBSPY_PROFILE"),
+        help=(
+            "Profil de recherche (dossier data/profiles/<profil>). "
+            "Défaut : profil actif, sinon le premier profil disponible."
+        ),
     )
     parser.add_argument(
         "--sites",
@@ -316,7 +319,11 @@ def main() -> None:
     logger.debug("Arguments : %s", vars(args))
 
     profiles.ensure_profiles()
-    profiles.ensure_profile(args.profile)
+    requested = args.profile or profiles.load_active_profile()
+    if not requested:
+        available = profiles.list_profiles()
+        requested = available[0] if available else config.DEFAULT_PROFILE
+    args.profile = profiles.ensure_profile(requested)
     config.set_profile(args.profile)
     # Journal d'activité du profil : capture les avertissements et erreurs
     # importants du pipeline (APEC/DataDome, HTTP 4xx/5xx, Discord, etc.).

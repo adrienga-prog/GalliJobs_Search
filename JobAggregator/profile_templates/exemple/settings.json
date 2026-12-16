@@ -1,0 +1,102 @@
+{
+  "search": {
+    "sites": [
+      "indeed",
+      "hellowork",
+      "wttj",
+      "profilculture",
+      "afjv"
+    ],
+    "search_terms": [
+      "Archviz",
+      "3D Artist",
+      "Infographiste 3D"
+    ],
+    "location": "France",
+    "country_indeed": "france",
+    "distance_km": 100,
+    "reference_city": "Paris",
+    "results_wanted": 25,
+    "search_delay_seconds": 3.0,
+    "hours_old": 168,
+    "distance_ignore_hybrid": true,
+    "geo_exclusions": [],
+    "international": false,
+    "description_format": "markdown",
+    "proxies": [],
+    "verbose_jobspy": 1
+  },
+  "filters": {
+    "title_keywords": [
+      "archviz",
+      "3d",
+      "3d artist",
+      "artiste 3d",
+      "infographiste 3d",
+      "cg artist",
+      "rendu 3d",
+      "blender"
+    ],
+    "description_keywords": [
+      "archviz",
+      "3d",
+      "rendu 3d",
+      "blender",
+      "3ds max",
+      "corona",
+      "vray"
+    ],
+    "reject_keywords": [
+      "benevole",
+      "benevolat"
+    ],
+    "description_reject_keywords": [
+      "benevole",
+      "benevolat"
+    ],
+    "contract_types": [
+      "cdi",
+      "cdd",
+      "freelance"
+    ],
+    "work_durations": [
+      "fulltime",
+      "parttime"
+    ],
+    "remote_modes": [
+      "none",
+      "partial",
+      "full"
+    ],
+    "min_description_hits": 2
+  },
+  "scoring": {
+    "title_scores": {
+      "archviz": 50,
+      "3d artist": 45,
+      "infographiste 3d": 40,
+      "artiste 3d": 40,
+      "3d": 30,
+      "blender": 20
+    },
+    "description_scores": {
+      "archviz": 15,
+      "rendu 3d": 10,
+      "3d": 8,
+      "blender": 8,
+      "3ds max": 8
+    },
+    "penalty_scores": {
+      "bim": -20,
+      "genie civil": -30
+    }
+  },
+  "discord": {
+    "min_score": 30,
+    "delay_seconds": 0.0,
+    "description_max_chars": 800
+  },
+  "schedule": {
+    "interval_hours": 24
+  }
+}

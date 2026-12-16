@@ -5,8 +5,10 @@ Chaque profil possède son dossier data/profiles/<profil>/ avec :
     jobs_seen.json, discord_webhook.txt, plus son script
     Collecte_<profil>.bat à la racine (créé automatiquement).
 
-Au premier lancement, les fichiers historiques de data/ sont migrés vers
-le profil par défaut ("archviz").
+Au premier lancement d'une installation neuve, le profil d'exemple livré
+dans profile_templates/exemple/ est copié vers data/profiles/exemple/. Les
+anciens fichiers de data/ sont, eux, migrés vers le profil par défaut
+("archviz"). Les profils personnels restent dans data/ (non versionné).
 """
 
 from __future__ import annotations
@@ -32,6 +34,14 @@ LEGACY_FILES = (
 )
 
 PROFILE_STATE_FILE = "profile_state.json"
+
+# Profil d'exemple livré avec le programme. Il est copié depuis
+# profile_templates/ lors du premier démarrage d'une installation neuve.
+EXAMPLE_PROFILE = "exemple"
+
+# Marqueur posé dans data/ après la première initialisation : il évite de
+# recréer l'exemple si l'utilisateur supprime tous ses profils.
+PROFILES_MARKER = ".profiles_initialized"
 
 
 def slugify(name: str) -> str:
@@ -116,19 +126,50 @@ def save_active_profile(name: str) -> None:
         pass
 
 
-def ensure_profiles() -> None:
-    """Crée data/profiles et migre les anciens fichiers vers le profil par défaut."""
-    config.PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+def data_dir() -> Path:
+    """Dossier data/ qui contient les profils personnels (jamais versionnés)."""
+    return config.DATA_DIR
 
-    if list_profiles():
-        ensure_collect_bats()
+
+def templates_dir() -> Path:
+    """Dossier des modèles de profils livrés avec le programme."""
+    return config.BASE_DIR / "profile_templates"
+
+
+def profiles_initialized() -> bool:
+    """True si l'initialisation des profils a déjà eu lieu sur cette installation."""
+    return (data_dir() / PROFILES_MARKER).is_file()
+
+
+def _mark_profiles_initialized() -> None:
+    """Pose le marqueur d'initialisation (une seule fois)."""
+    marker = data_dir() / PROFILES_MARKER
+    if marker.exists():
         return
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(
+            f"{datetime.now():%Y-%m-%d %H:%M:%S}\n", encoding="utf-8"
+        )
+    except OSError as exc:
+        logger.warning("Marqueur d'initialisation des profils non écrit : %s", exc)
 
+
+def _has_legacy_data() -> bool:
+    """True si d'anciens fichiers de data/ doivent être migrés vers un profil."""
+    root = data_dir()
+    if any((root / filename).exists() for filename in LEGACY_FILES):
+        return True
+    return (config.BASE_DIR / "discord_webhook.txt").exists()
+
+
+def _migrate_legacy_profile() -> None:
+    """Migre les anciens fichiers de data/ vers le profil par défaut."""
     default_dir = config.PROFILES_DIR / config.DEFAULT_PROFILE
     default_dir.mkdir(parents=True, exist_ok=True)
 
     for filename in LEGACY_FILES:
-        source = config.DATA_DIR / filename
+        source = data_dir() / filename
         if source.exists() and not (default_dir / filename).exists():
             shutil.move(str(source), str(default_dir / filename))
 
@@ -145,6 +186,75 @@ def ensure_profiles() -> None:
             config.DEFAULT_PROFILE,
             exc,
         )
+
+
+def seed_example_profile() -> str | None:
+    """Copie le modèle d'exemple dans data/profiles/exemple.
+
+    Renvoie le slug créé (ou déjà présent), ou None si le modèle est absent
+    ou si la copie a échoué. N'écrase jamais un profil existant.
+    """
+    template = templates_dir() / EXAMPLE_PROFILE
+    target = config.PROFILES_DIR / EXAMPLE_PROFILE
+    if target.is_dir():
+        return EXAMPLE_PROFILE
+    if not template.is_dir():
+        logger.warning("Modèle de profil d'exemple introuvable : %s", template)
+        return None
+
+    try:
+        shutil.copytree(template, target)
+    except OSError as exc:
+        logger.warning("Profil d'exemple non créé : %s", exc)
+        shutil.rmtree(target, ignore_errors=True)
+        return None
+
+    try:
+        ensure_collect_bat(EXAMPLE_PROFILE)
+    except OSError as exc:
+        logger.warning(
+            "Script de collecte non créé pour %s : %s", EXAMPLE_PROFILE, exc
+        )
+    return EXAMPLE_PROFILE
+
+
+def ensure_profiles() -> None:
+    """Crée data/profiles, migre les anciens fichiers ou livre le profil d'exemple.
+
+    - profils existants : on répare seulement les scripts de collecte ;
+    - anciens fichiers de data/ : migration vers le profil par défaut ;
+    - installation neuve : copie de profile_templates/exemple ;
+    - profils supprimés volontairement : le marqueur empêche leur recréation.
+    """
+    config.PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+
+    if list_profiles():
+        ensure_collect_bats()
+        _mark_profiles_initialized()
+        return
+
+    if _has_legacy_data():
+        _migrate_legacy_profile()
+        _mark_profiles_initialized()
+        return
+
+    if profiles_initialized():
+        return
+
+    if seed_example_profile():
+        logger.info("Profil d'exemple créé : %s", EXAMPLE_PROFILE)
+    else:
+        # Ancien paquet sans profile_templates/ : conserver le comportement
+        # historique (profil vide par défaut) plutôt que de bloquer le démarrage.
+        try:
+            ensure_profile(config.DEFAULT_PROFILE)
+        except OSError as exc:
+            logger.warning(
+                "Profil par défaut non créé pour %s : %s",
+                config.DEFAULT_PROFILE,
+                exc,
+            )
+    _mark_profiles_initialized()
 
 
 def ensure_profile(name: str) -> str:

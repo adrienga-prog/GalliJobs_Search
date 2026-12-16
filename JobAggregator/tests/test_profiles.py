@@ -231,5 +231,113 @@ class ActiveProfileTests(unittest.TestCase):
         self.assertIsNone(profiles.load_active_profile())
 
 
+class EnsureProfilesTests(unittest.TestCase):
+    """Installation neuve : exemple livré, profils personnels jamais copiés."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._saved = (
+            config.BASE_DIR,
+            config.DATA_DIR,
+            config.PROFILES_DIR,
+            config.PROFILE_DIR,
+        )
+        config.BASE_DIR = root
+        config.DATA_DIR = root / "data"
+        config.PROFILES_DIR = config.DATA_DIR / "profiles"
+        config.PROFILE_DIR = config.PROFILES_DIR / config.DEFAULT_PROFILE
+        template = root / "profile_templates" / profiles.EXAMPLE_PROFILE
+        template.mkdir(parents=True)
+        (template / "settings.json").write_text(
+            '{"search": {"location": "France"}}', encoding="utf-8"
+        )
+
+    def tearDown(self) -> None:
+        (
+            config.BASE_DIR,
+            config.DATA_DIR,
+            config.PROFILES_DIR,
+            config.PROFILE_DIR,
+        ) = self._saved
+        self._tmp.cleanup()
+
+    def test_fresh_install_seeds_example_profile(self) -> None:
+        profiles.ensure_profiles()
+
+        self.assertEqual(profiles.list_profiles(), [profiles.EXAMPLE_PROFILE])
+        settings = json.loads(
+            (
+                config.PROFILES_DIR
+                / profiles.EXAMPLE_PROFILE
+                / "settings.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertEqual(settings["search"]["location"], "France")
+        self.assertTrue(
+            (config.BASE_DIR / f"Collecte_{profiles.EXAMPLE_PROFILE}.bat").is_file()
+        )
+        self.assertTrue(profiles.profiles_initialized())
+
+    def test_existing_profiles_are_not_replaced(self) -> None:
+        (config.PROFILES_DIR / "menage").mkdir(parents=True)
+
+        profiles.ensure_profiles()
+
+        self.assertEqual(profiles.list_profiles(), ["menage"])
+        self.assertFalse(
+            (config.PROFILES_DIR / profiles.EXAMPLE_PROFILE).exists()
+        )
+        self.assertTrue(profiles.profiles_initialized())
+
+    def test_deleted_example_is_not_recreated(self) -> None:
+        profiles.ensure_profiles()
+        profiles.create_profile("perso")
+
+        profiles.delete_profile(profiles.EXAMPLE_PROFILE)
+        profiles.ensure_profiles()
+
+        self.assertEqual(profiles.list_profiles(), ["perso"])
+        self.assertFalse(
+            (config.PROFILES_DIR / profiles.EXAMPLE_PROFILE).exists()
+        )
+
+    def test_legacy_files_migrate_to_default_profile(self) -> None:
+        config.PROFILES_DIR.mkdir(parents=True)
+        (config.DATA_DIR / "settings.json").write_text(
+            '{"search": {}}', encoding="utf-8"
+        )
+
+        profiles.ensure_profiles()
+
+        self.assertEqual(profiles.list_profiles(), [config.DEFAULT_PROFILE])
+        self.assertTrue(
+            (
+                config.PROFILES_DIR
+                / config.DEFAULT_PROFILE
+                / "settings.json"
+            ).is_file()
+        )
+        self.assertFalse(
+            (config.PROFILES_DIR / profiles.EXAMPLE_PROFILE).exists()
+        )
+
+
+class ShippedTemplateTests(unittest.TestCase):
+    """Le modèle livré doit être présent et lisible dans le dépôt."""
+
+    def test_example_template_is_valid(self) -> None:
+        template = (
+            Path(__file__).resolve().parents[1]
+            / "profile_templates"
+            / profiles.EXAMPLE_PROFILE
+            / "settings.json"
+        )
+        self.assertTrue(template.is_file())
+        data = json.loads(template.read_text(encoding="utf-8"))
+        self.assertIn("search", data)
+        self.assertTrue(data["search"]["search_terms"])
+
+
 if __name__ == "__main__":
     unittest.main()
