@@ -447,17 +447,17 @@ button.activity:disabled:hover {
 
 .run-panel {
   margin-bottom: var(--run-margin-bottom);
-  box-shadow: inset 0 0 0 2px transparent;
+  box-shadow: inset 0 0 0 1px transparent;
   transition: box-shadow 0.2s ease;
 }
 .run-panel.run-active {
-  box-shadow: inset 0 0 0 2px rgba(47, 191, 113, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(47, 191, 113, 0.9);
 }
 .run-panel.run-running {
-  box-shadow: inset 0 0 0 2px rgba(217, 130, 43, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(217, 130, 43, 0.95);
 }
 .run-panel.run-error {
-  box-shadow: inset 0 0 0 2px rgba(229, 72, 77, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.95);
 }
 .run-head {
   position: relative;
@@ -664,12 +664,10 @@ form { display: grid; gap: var(--space-card); }
   margin-top: var(--space-group);
 }
 
-.schedule-banner {
+.schedule-actions {
   display: grid;
   gap: var(--space-inline);
   margin: var(--space-group) 0 0;
-  padding-top: var(--space-group);
-  box-shadow: inset 0 1px 0 var(--border);
 }
 .server-disabled {
   opacity: 0.55;
@@ -694,13 +692,7 @@ form { display: grid; gap: var(--space-card); }
 #schedule-current-frequency {
   color: var(--text);
 }
-.schedule-banner-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-inline);
-  width: 100%;
-}
-.schedule-banner-actions button {
+.schedule-actions button {
   width: 100%;
   font-size: var(--font-small);
   padding: var(--button-padding-compact);

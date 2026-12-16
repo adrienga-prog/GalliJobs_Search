@@ -260,6 +260,7 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertIn('class="profile-actions"', html)
         self.assertIn('aria-label="Nouveau profil"', html)
         self.assertIn('id="schedule-current-frequency"', html)
+        self.assertIn("Ce réglage est propre au profil courant", html)
         self.assertLess(
             html.index('id="schedule-interval"'),
             html.index('id="schedule-next-run"'),
