@@ -269,13 +269,13 @@ webhook Discord.
 - sans `--profile`, `main.py` reprend le profil actif, sinon le premier
   profil disponible ;
 - pour l'interface : `python webapp.py`, puis choisir le profil en haut de
-  la page (création, renommage, duplication, suppression) ;
+  la page (création, renommage, favoris, suppression) ;
 - renommer un profil déplace son dossier (l'historique, les CSV et le webhook
   suivent), renomme son `Collecte_<profil>.bat` et son journal, et met à jour
   la tâche Windows s'il en avait une ;
-- dupliquer un profil copie **uniquement les réglages** (pas l'historique,
-  ni le webhook) : pratique pour créer un nouvel univers avec la même
-  structure, puis changer termes, filtres et webhook.
+- les **quatre premiers profils créés** sont favoris au départ ; le bouton
+  **Favoris** ajoute ou retire le profil courant (six favoris maximum). Le
+  fichier `data/favorite_profiles.json` conserve la liste.
 
 Le profil livré :
 
@@ -458,8 +458,8 @@ Elle permet de régler :
 
 - **Profils** : choisir un profil de recherche (ex. `exemple`), en créer un
   **vierge** (sans reprendre les termes, mots-clés ni le scoring du profil
-  courant), le **renommer**, le dupliquer ou le supprimer (déplacé dans
-  `data/profiles/.trash`). Un bouton **Actif/Inactif** permet de désactiver un
+  courant), le **renommer**, le supprimer (déplacé dans `data/profiles/.trash`)
+  ou le marquer **Favoris**. Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
   propres réglages, son historique et son webhook ; les **quatre premiers
