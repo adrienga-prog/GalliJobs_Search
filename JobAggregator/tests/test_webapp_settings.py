@@ -39,23 +39,15 @@ def make_payload(*, title_keywords: list[str]) -> dict:
 
 
 class FilterSettingsTests(unittest.TestCase):
-    def _save(self, payload: dict) -> tuple[dict, dict, dict | None, list[str]]:
+    def _save(self, payload: dict) -> tuple[dict, dict | None, list[str]]:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             profile = base / "archviz"
             profile.mkdir()
             settings_file = profile / "settings.json"
-            france_travail_file = base / "france_travail.json"
             with (
                 mock.patch.object(config, "PROFILE_DIR", profile),
                 mock.patch.object(config, "SETTINGS_FILE", settings_file),
-                mock.patch.object(
-                    config,
-                    "FRANCE_TRAVAIL_CREDENTIALS_FILE",
-                    france_travail_file,
-                ),
-                mock.patch.object(config, "FRANCE_TRAVAIL_CLIENT_ID", ""),
-                mock.patch.object(config, "FRANCE_TRAVAIL_CLIENT_SECRET", ""),
                 mock.patch.object(
                     config,
                     "DISCORD_WEBHOOK_FILE",
@@ -77,17 +69,10 @@ class FilterSettingsTests(unittest.TestCase):
                     if settings_file.exists()
                     else {}
                 )
-                france_travail = (
-                    json.loads(
-                        france_travail_file.read_text(encoding="utf-8")
-                    )
-                    if france_travail_file.exists()
-                    else {}
-                )
-        return written, france_travail, saved, errors
+        return written, saved, errors
 
     def test_empty_keywords_are_accepted(self) -> None:
-        written, _, saved, errors = self._save(
+        written, saved, errors = self._save(
             make_payload(title_keywords=[])
         )
 
@@ -100,30 +85,11 @@ class FilterSettingsTests(unittest.TestCase):
     def test_legacy_search_terms_option_is_ignored_and_removed(self) -> None:
         payload = make_payload(title_keywords=[])
         payload["filters"]["filter_with_search_terms"] = False
-        written, _, saved, errors = self._save(payload)
+        written, saved, errors = self._save(payload)
 
         self.assertEqual(errors, [])
         self.assertIsNotNone(saved)
         self.assertNotIn("filter_with_search_terms", written["filters"])
-
-    def test_france_travail_credentials_are_stored_outside_settings(self) -> None:
-        payload = make_payload(title_keywords=[])
-        payload["france_travail"] = {
-            "client_id": "client-id",
-            "client_secret": "client-secret",
-        }
-        written, france_travail, saved, errors = self._save(payload)
-
-        self.assertEqual(errors, [])
-        self.assertEqual(
-            france_travail,
-            {"client_id": "client-id", "client_secret": "client-secret"},
-        )
-        self.assertNotIn("france_travail", written)
-        assert saved is not None
-        self.assertEqual(saved["france_travail"]["client_id"], "client-id")
-        self.assertTrue(saved["france_travail"]["client_secret_configured"])
-        self.assertNotIn("client_secret", saved["france_travail"])
 
 
 if __name__ == "__main__":

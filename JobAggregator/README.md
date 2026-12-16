@@ -10,7 +10,7 @@ Agrégateur personnel d'offres d'emploi 3D / CGI / Archviz / jeu vidéo / drone 
 Pipeline cible :
 
 ```
-Sources (LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs)
+Sources (LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble, ArtStation Jobs)
         ↓
 Collecte            ← étape 1, implémentée
         ↓
@@ -34,7 +34,7 @@ JobAggregator/
 ├── main.py             # point d'entrée : orchestration + export
 ├── config.py           # tous les réglages (sites, termes, chemins...)
 ├── collector.py        # étape 1 : appels JobSpy + sources hors JobSpy
-├── custom_sources.py   # WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation
+├── custom_sources.py   # WTTJ, Profil Culture, AFJV, APEC, Jooble, ArtStation
 ├── dedup.py            # étape 2 : doublons inter-plateformes
 ├── filters.py          # étape 3 : filtrage des offres
 ├── geo_filter.py       # étape 3b : exclusions DOM/Corse + filtre de distance
@@ -156,7 +156,7 @@ python -m unittest discover -s tests -v
 Ils vérifient le matching en limites de mots (`3d` vs `3DEXPERIENCE`), le
 calcul Haversine, les offres dans/hors rayon, le télétravail complet, les
 offres hybrides et les villes inconnues, ainsi que le mapping des quatre
-sources (WTTJ, Profil Culture, AFJV, APEC, Jooble, France Travail, ArtStation).
+sources (WTTJ, Profil Culture, AFJV, APEC, Jooble, ArtStation).
 
 ## Lancer la collecte
 
@@ -280,7 +280,7 @@ webhook Discord.
 Le profil livré :
 
 - **`exemple`** : réglages génériques 3D/Archviz (Indeed, HelloWork, WTTJ,
-  Profil Culture, AFJV, France Travail, ArtStation), filtres et scoring de base,
+  Profil Culture, AFJV, ArtStation), filtres et scoring de base,
   fréquence 24 h.
   Aucun webhook (à renseigner dans l'interface). Il sert de point de départ
   et peut être supprimé : il n'est pas recréé ensuite.
@@ -347,12 +347,6 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
   (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
-- `FRANCE_TRAVAIL_CLIENT_ID`, `FRANCE_TRAVAIL_CLIENT_SECRET` : identifiants
-  OAuth2 de l'API « Offres d'emploi v2 » de France Travail. Ils peuvent être
-  saisis dans la carte **Recherche** de l'interface (fichier local prioritaire)
-  ou fournis par ces variables d'environnement. `FRANCE_TRAVAIL_SCOPE` vaut par
-  défaut `api_offresdemploiv2 o2dsoffre`. Sans identifiants, la source est
-  ignorée avec un avertissement dans le journal d'activité.
 - `ARTSTATION_JOBS_URL`, `ARTSTATION_JOBS_REFERER` : API publique JSON
   d'ArtStation Jobs. La recherche
   utilise le paramètre `query` de l'API et les descriptions sont renvoyées
@@ -470,7 +464,7 @@ Elle permet de régler :
   par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par
   pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement ignorée),
   sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
-  Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
+  Culture, AFJV, APEC, Jooble, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
   en **jours**, puis trois groupes de cases à cocher **types de contrat**
@@ -813,7 +807,7 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
 - **LinkedIn, Indeed, Glassdoor, HelloWork**. HelloWork est français et
   renvoie souvent une localisation avec le département.
 - Les descriptions sont récupérées pour **Indeed, Glassdoor, HelloWork**
-  (JobSpy), **Profil Culture, AFJV, France Travail et ArtStation** (fiches ou
+  (JobSpy), **Profil Culture, AFJV et ArtStation** (fiches ou
   API), **WTTJ** (résumé/profil/missions de l'API), **APEC** et **Jooble**
   (extraits). Les **offres LinkedIn retenues** font l'objet d'un fallback
   direct après filtrage, car JobSpy est souvent bloqué par un 429 sur les
@@ -852,18 +846,6 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   cartes de résultats ; le profil `data/jooble_browser_profile/` conserve la
   validation Cloudflare. Les descriptions
   correspondent à l'extrait affiché par Jooble dans les résultats.
-- **France Travail (`francetravail`)** : API officielle « Offres d'emploi v2 »
-  avec OAuth2. Créez une application sur
-  [francetravail.io](https://francetravail.io/), abonnez-la à l'API, puis
-  saisissez le **Client ID** et le **Client Secret** dans la carte
-  **Recherche** de l'interface. Ils sont stockés localement dans
-  `data/france_travail.json` ; les variables d'environnement
-  `FRANCE_TRAVAIL_CLIENT_ID` et `FRANCE_TRAVAIL_CLIENT_SECRET` restent
-  acceptées en secours. La
-  recherche utilise `motsCles`, trie par date et demande au plus 150 résultats
-  par terme. Les champs `intitule`, `description`, `lieuTravail`, `entreprise`,
-  `typeContrat`, `salaire` et `competences` sont convertis au schéma commun.
-  Sans identifiants, la source est ignorée avec un avertissement.
 - **ArtStation Jobs (`artstation`)** : API publique JSON
   `/api/v2/jobs/public/jobs.json`. La recherche utilise
   le paramètre `query` et pagine par 30 résultats. Les champs `title`,
@@ -908,7 +890,6 @@ Discord.
 - Ces collectes sont destinées à un **usage personnel** : respectez les
   conditions d'utilisation et les fichiers `robots.txt` de chaque site, et
   gardez une fréquence raisonnable.
-- Piste d'extension : **API France Travail** (officielle).
 
 ## Planification des collectes
 

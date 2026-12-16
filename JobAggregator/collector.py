@@ -77,7 +77,6 @@ _SITE_NAMES = {
     "afjv": "AFJV",
     "apec": "APEC",
     "jooble": "Jooble",
-    "francetravail": "France Travail",
     "artstation": "ArtStation",
 }
 

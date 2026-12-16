@@ -66,7 +66,6 @@ _SITE_LABELS = (
     ("profilculture", "Profil Culture"),
     ("afjv", "AFJV"),
     ("jooble", "Jooble"),
-    ("francetravail", "France Travail"),
     ("artstation", "ArtStation"),
     ("discord", "Discord"),
     ("geo", "Géocodage"),
