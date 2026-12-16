@@ -170,10 +170,12 @@ function scheduleTaskState(schedule) {
   const task = profile
     ? list.find((item) => item && item.name === `GalliJobs Search - ${profile}`)
     : null;
+  const intervalHours = task ? Number(task.interval_hours) : null;
   return {
     known: Boolean(tasks && tasks.checked === true),
     applied: Boolean(task),
     nextRun: typeof task?.next_run === "string" ? task.next_run : "",
+    intervalHours: Number.isFinite(intervalHours) ? intervalHours : null,
   };
 }
 
@@ -224,7 +226,11 @@ function renderScheduleFrequency(schedule) {
   }
   const element = $("schedule-current-frequency");
   if (element) {
-    element.textContent = formatFrequencyHours(schedule?.interval_hours);
+    const task = scheduleTaskState(schedule);
+    element.textContent =
+      task.applied && task.intervalHours
+        ? formatFrequencyHours(task.intervalHours)
+        : "Non planifiée";
   }
 }
 
