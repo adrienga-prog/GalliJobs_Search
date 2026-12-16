@@ -928,7 +928,55 @@ function setActivityButtonActive(active) {
   button.setAttribute("aria-pressed", active ? "true" : "false");
 }
 
+function setProfileChecksDisabled(disabled) {
+  document.querySelectorAll("#profile-checks input").forEach((input) => {
+    input.disabled = disabled;
+  });
+}
+
+function renderProfileChecks() {
+  const container = $("profile-checks");
+  if (!container) return;
+  container.innerHTML = "";
+
+  const names = (profilesState.profiles || []).slice(0, 6);
+  names.forEach((name) => {
+    const label = document.createElement("label");
+    label.className = "check profile-check";
+    label.title = name;
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = profileEnabled(name);
+    input.disabled = runRunning || serverStopped;
+    input.addEventListener("change", async () => {
+      const enabled = input.checked;
+      input.disabled = true;
+      try {
+        const data = await api("/api/profiles/enabled", {
+          method: "POST",
+          body: JSON.stringify({ name, enabled }),
+        });
+        profilesState = data.profiles || profilesState;
+        renderProfiles();
+        const message =
+          data.message ||
+          `Profil « ${name} » ${enabled ? "activé" : "désactivé"}.`;
+        toast(message, data.task_ok === false ? "error" : "success");
+      } catch (error) {
+        toast(error.message, "error");
+        renderProfileChecks();
+      }
+    });
+
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(name));
+    container.appendChild(label);
+  });
+}
+
 function renderProfiles() {
+  renderProfileChecks();
   const select = $("profile-select");
   select.innerHTML = "";
 
@@ -1326,6 +1374,7 @@ function renderRun(data) {
         : "Arrêter le serveur local";
     }
     runRunning = running;
+    setProfileChecksDisabled(running || serverStopped);
     $("save").disabled = running;
     $("restart-server").disabled = running;
     $("run-now").disabled = running || !profileEnabled();
@@ -1345,6 +1394,7 @@ function renderRun(data) {
   }
 
   runRunning = running;
+  setProfileChecksDisabled(running || serverStopped);
   $("run-panel").hidden = false;
 
   const panel = $("run-panel");
@@ -1636,6 +1686,7 @@ function setServerLifecycle(stopped) {
     ? "Démarrer le serveur local"
     : "Redémarrer le serveur local";
   setScheduleServerDisabled(serverStopped);
+  setProfileChecksDisabled(serverStopped || runRunning);
   renderProfileActive();
   hideCursorTooltip();
   const activityButton = $("activity-show");
