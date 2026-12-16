@@ -92,7 +92,7 @@ class ActivityJournalTests(unittest.TestCase):
         try:
             logger.warning("APEC : DataDome bloque aussi la fenêtre Edge.")
             logger.warning(
-                "Aucune offre à exporter : C:\\JobSpy\\jobs_raw.csv n'a pas été modifié."
+                "Aucune offre à exporter : C:\\GalliJobs_Search\\jobs_raw.csv n'a pas été modifié."
             )
             logger.info("Information non enregistrée.")
         finally:

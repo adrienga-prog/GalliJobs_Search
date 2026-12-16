@@ -357,7 +357,7 @@ Windows et **double-cliquer sur `Demarrer_interface.bat`**. L'interface démarre
 Pour un **démarrage automatique à l'ouverture de session** :
 
 ```powershell
-cd c:\JobSpy\JobAggregator
+cd c:\GalliJobs_Search\JobAggregator
 powershell -ExecutionPolicy Bypass -File .\Installer_demarrage_interface.ps1
 # vérifier sans rien créer :
 powershell -ExecutionPolicy Bypass -File .\Installer_demarrage_interface.ps1 -WhatIf
@@ -385,7 +385,7 @@ En répondant oui, il vérifie que le processus est bien GalliJobs Search
 Sinon, en terminal :
 
 ```powershell
-cd c:\JobSpy\JobAggregator
+cd c:\GalliJobs_Search\JobAggregator
 python webapp.py                 # http://127.0.0.1:8000 (ouvre le navigateur)
 python webapp.py --port 9000
 python webapp.py --no-browser
@@ -950,7 +950,7 @@ seulement de valeur de repli tant qu'un profil n'a pas enregistré sa fréquence
 En ligne de commande :
 
 ```powershell
-cd c:\JobSpy\JobAggregator
+cd c:\GalliJobs_Search\JobAggregator
 powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1
 
 # Vérifier sans créer les tâches :
