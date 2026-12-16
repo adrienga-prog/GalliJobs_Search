@@ -69,23 +69,26 @@
       </div>
     </div>
 
-    <section class="card profile-schedule">
-      <h2>👤 Profil et fréquence</h2>
-      <div class="profilebar">
-        <label class="field inline">
-          <span>Profil de recherche</span>
-          <select id="profile-select"></select>
-        </label>
-        <div class="profile-actions">
-          <button id="profile-new" class="primary" type="button" aria-label="Nouveau profil" title="Nouveau profil"><span aria-hidden="true">+</span></button>
-          <button type="button" id="profile-rename">Renommer</button>
-          <button type="button" id="profile-duplicate">Dupliquer</button>
-          <button id="profile-active" class="primary" type="button" aria-pressed="true">Actif</button>
-          <button type="button" id="profile-delete" class="danger">Supprimer</button>
+    <div class="profile-schedule">
+      <section class="card profile-card">
+        <h2>👤 Profil</h2>
+        <div class="profilebar">
+          <label class="field inline">
+            <span>Profil de recherche</span>
+            <select id="profile-select"></select>
+          </label>
+          <div class="profile-actions">
+            <button id="profile-new" class="primary" type="button" aria-label="Nouveau profil" title="Nouveau profil"><span aria-hidden="true">+</span></button>
+            <button type="button" id="profile-rename">Renommer</button>
+            <button type="button" id="profile-duplicate">Dupliquer</button>
+            <button id="profile-active" class="primary" type="button" aria-pressed="true">Actif</button>
+            <button type="button" id="profile-delete" class="danger">Supprimer</button>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div id="schedule-card" class="schedule-pane">
+      <section id="schedule-card" class="card">
+        <h2>🗓️ Fréquence</h2>
         <div class="grid planification-grid">
           <label class="field">
             <span>Fréquence de collecte (heures)</span>
@@ -99,8 +102,8 @@
           Propre à ce profil. « Appliquer » programme la tâche Windows :
           démarrage environ 1 min plus tard, puis répétition 24 h/24.
         </p>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <section id="run-panel" class="card run-panel" hidden>
       <div class="run-head">

@@ -252,10 +252,11 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
 
 
 class LayoutInterfaceTests(unittest.TestCase):
-    def test_profile_and_schedule_form_one_card(self) -> None:
+    def test_profile_and_schedule_are_separate_equal_cards(self) -> None:
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
-        self.assertIn('<section class="card profile-schedule">', html)
-        self.assertIn('<div id="schedule-card" class="schedule-pane">', html)
+        self.assertIn('<div class="profile-schedule">', html)
+        self.assertIn('<section class="card profile-card">', html)
+        self.assertIn('<section id="schedule-card" class="card">', html)
         self.assertIn('class="profile-actions"', html)
         self.assertIn('aria-label="Nouveau profil"', html)
         self.assertLess(
