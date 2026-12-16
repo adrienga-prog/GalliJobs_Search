@@ -18,7 +18,7 @@ import config
 import webapp
 
 
-def make_payload(*, title_keywords: list[str], filter_with_search_terms: bool) -> dict:
+def make_payload(*, title_keywords: list[str]) -> dict:
     """Payload minimal valide pour save_settings()."""
     return {
         "search": {
@@ -29,7 +29,6 @@ def make_payload(*, title_keywords: list[str], filter_with_search_terms: bool) -
         },
         "filters": {
             "title_keywords": title_keywords,
-            "filter_with_search_terms": filter_with_search_terms,
             "contract_types": ["cdi"],
             "work_durations": ["fulltime"],
             "remote_modes": ["none"],
@@ -87,33 +86,28 @@ class FilterSettingsTests(unittest.TestCase):
                 )
         return written, france_travail, saved, errors
 
-    def test_empty_keywords_accepted_when_search_terms_are_used(self) -> None:
+    def test_empty_keywords_are_accepted(self) -> None:
         written, _, saved, errors = self._save(
-            make_payload(title_keywords=[], filter_with_search_terms=True)
+            make_payload(title_keywords=[])
         )
 
         self.assertEqual(errors, [])
         self.assertIsNotNone(saved)
         assert saved is not None
-        self.assertTrue(saved["filters"]["filter_with_search_terms"])
         self.assertEqual(saved["filters"]["title_keywords"], [])
-        self.assertTrue(written["filters"]["filter_with_search_terms"])
+        self.assertNotIn("filter_with_search_terms", written["filters"])
 
-    def test_empty_keywords_rejected_when_search_terms_are_not_used(self) -> None:
-        written, _, saved, errors = self._save(
-            make_payload(title_keywords=[], filter_with_search_terms=False)
-        )
+    def test_legacy_search_terms_option_is_ignored_and_removed(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["filters"]["filter_with_search_terms"] = False
+        written, _, saved, errors = self._save(payload)
 
-        self.assertIsNone(saved)
-        self.assertEqual(written, {})
-        self.assertTrue(
-            any("mot-clé autorisé" in error.lower() for error in errors)
-        )
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertNotIn("filter_with_search_terms", written["filters"])
 
     def test_france_travail_credentials_are_stored_outside_settings(self) -> None:
-        payload = make_payload(
-            title_keywords=[], filter_with_search_terms=True
-        )
+        payload = make_payload(title_keywords=[])
         payload["france_travail"] = {
             "client_id": "client-id",
             "client_secret": "client-secret",

@@ -418,6 +418,32 @@ function refreshSavedState() {
   setSaveBarVisible(JSON.stringify(collect()) !== savedSnapshot);
 }
 
+function renderSearchTermKeywords() {
+  const container = $("search-term-keywords");
+  if (!container) return;
+  const terms = unique(lines($("terms")));
+  container.innerHTML = "";
+  container.hidden = !terms.length;
+  terms.forEach((term) => {
+    const tag = document.createElement("span");
+    tag.className = "keyword-tag";
+    tag.textContent = term;
+    container.appendChild(tag);
+  });
+}
+
+function setKeywordLines(values) {
+  const searchTermSet = new Set(
+    lines($("terms")).map(normalizeSearchText).filter(Boolean)
+  );
+  setLines(
+    $("keywords"),
+    unique(values).filter(
+      (value) => !searchTermSet.has(normalizeSearchText(value))
+    )
+  );
+}
+
 function fill(settings) {
   const search = settings.search;
   document.querySelectorAll('input[name="site"]').forEach((checkbox) => {
@@ -449,23 +475,11 @@ function fill(settings) {
     : "Client Secret";
 
   const filters = settings.filters;
-  const useSearchTerms = filters.filter_with_search_terms !== false;
-  $("filter-with-search-terms").checked = useSearchTerms;
-  const keywordLines = unique([
+  renderSearchTermKeywords();
+  setKeywordLines([
     ...(filters.title_keywords || []),
     ...(filters.description_keywords || []),
   ]);
-  const searchTermSet = new Set(
-    (search.search_terms || []).map(normalizeSearchText).filter(Boolean)
-  );
-  setLines(
-    $("keywords"),
-    useSearchTerms
-      ? keywordLines.filter(
-          (value) => !searchTermSet.has(normalizeSearchText(value))
-        )
-      : keywordLines
-  );
   setLines(
     $("reject-keywords"),
     unique([
@@ -528,7 +542,6 @@ function collect() {
       client_secret: $("france-travail-client-secret").value.trim(),
     },
     filters: {
-      filter_with_search_terms: $("filter-with-search-terms").checked,
       title_keywords: keywords,
       description_keywords: keywords,
       reject_keywords: rejectKeywords,
@@ -1591,9 +1604,14 @@ $("generate-keywords").addEventListener("click", async () => {
       body: JSON.stringify({ terms }),
     });
     const keywords = data.keywords || [];
-    setLines($("keywords"), keywords);
+    setKeywordLines(keywords);
+    const added = lines($("keywords")).length;
     refreshSavedState();
-    toast(`${keywords.length} mot(s)-clé(s) généré(s).`);
+    toast(
+      added
+        ? `${added} mot(s)-clé(s) supplémentaire(s) généré(s).`
+        : "Aucun mot-clé supplémentaire : les termes de recherche suffisent déjà."
+    );
   } catch (error) {
     toast(error.message, "error");
   } finally {
@@ -2058,6 +2076,7 @@ if (scheduleCard) {
 
 $("location").addEventListener("input", updateGeoExclusionAvailability);
 $("location").addEventListener("change", updateGeoExclusionAvailability);
+$("terms").addEventListener("input", renderSearchTermKeywords);
 
 const profileActiveButton = $("profile-active");
 if (profileActiveButton) {

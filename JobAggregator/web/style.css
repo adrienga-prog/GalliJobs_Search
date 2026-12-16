@@ -874,6 +874,20 @@ fieldset.field legend { padding: var(--legend-padding); color: var(--muted); fon
 }
 .check { display: inline-flex; align-items: center; gap: var(--check-gap); margin-right: var(--check-right); }
 .check.big { margin-top: var(--check-big-margin); }
+.keyword-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-label) var(--space-inline);
+  margin-bottom: var(--space-label);
+}
+.keyword-tags[hidden] { display: none; }
+.keyword-tag {
+  color: var(--muted);
+  background: var(--button-bg);
+  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  font-size: var(--font-small);
+}
 .site-grid {
   display: grid;
   /* auto-fill (et non auto-fit) : les colonnes vides sont conservées, donc

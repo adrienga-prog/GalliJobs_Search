@@ -483,9 +483,9 @@ Elle permet de régler :
   **Ignorer international** (0 à 2 cases maximum ; la Corse est traitée
   séparément de la métropole). Une localisation de recherche hors de France
   désactive les exclusions françaises ;
-- **Filtre de pertinence** : option **« Utiliser les termes de recherche comme
-  mots-clés autorisés »** (cochée par défaut, évite de recopier les mêmes
-  termes), liste de **mots-clés autorisés supplémentaires** et liste de
+- **Filtre de pertinence** : les **termes de recherche** sont toujours utilisés
+  comme mots-clés autorisés et affichés en gris (inutile de les recopier),
+  avec une liste de **mots-clés autorisés supplémentaires** et une liste de
   **mots-clés interdits** (titre, entreprise et description). Les termes de
   recherche servent à trouver des annonces ; les mots-clés autorisés décident
   ensuite lesquelles sont conservées ;
@@ -581,12 +581,11 @@ Règles, dans l'ordre (`filters.py`) :
 6. le **titre** contient un mot-clé métier du profil → conservé ;
 7. sinon, la **description** contient au moins `min_description_hits`
    mots-clés métier (2 par défaut) → conservé ;
-8. sinon → rejeté. Si l'option **« Utiliser les termes de recherche comme
-   mots-clés autorisés »** est cochée (par défaut), les termes de recherche
-   sont ajoutés aux mots-clés de titre et de description ; sans cette option,
-   la liste des mots-clés autorisés doit être renseignée. Si aucune liste de
-   mots-clés métier n'est finalement disponible, le filtre métier est désactivé
-   et toutes les offres passent (outil généraliste).
+8. sinon → rejeté. Les termes de recherche sont toujours ajoutés aux mots-clés
+   de titre et de description ; la liste des mots-clés supplémentaires peut
+   rester vide. Si aucune liste de mots-clés métier n'est finalement
+   disponible, le filtre métier est désactivé et toutes les offres passent
+   (outil généraliste).
 
 **Détection des critères 3 à 5** (aucune donnée fiable n'existe côté
 plateformes) :

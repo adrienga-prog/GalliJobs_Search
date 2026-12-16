@@ -296,9 +296,13 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
     def test_interface_distinguishes_search_terms_and_filter_keywords(self) -> None:
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
         self.assertIn("Termes de recherche (envoyés aux sites)", html)
-        self.assertIn('id="filter-with-search-terms"', html)
-        self.assertIn(
+        self.assertNotIn('id="filter-with-search-terms"', html)
+        self.assertNotIn(
             "Utiliser les termes de recherche comme mots-clés autorisés", html
+        )
+        self.assertIn('id="search-term-keywords"', html)
+        self.assertIn(
+            "Inutile de recopier les termes de recherche dans cette liste.", html
         )
         self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
         self.assertIn('id="generate-keywords"', html)
@@ -306,7 +310,7 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
         self.assertIn('id="france-travail-client-secret"', html)
         self.assertIn("France Travail — identifiants API", html)
         self.assertLess(
-            html.index('id="terms"'), html.index('id="filter-with-search-terms"')
+            html.index('id="terms"'), html.index('id="search-term-keywords"')
         )
 
 

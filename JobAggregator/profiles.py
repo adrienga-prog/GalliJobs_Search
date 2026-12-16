@@ -315,7 +315,6 @@ def blank_settings() -> dict:
             "description_keywords": [],
             "reject_keywords": [],
             "description_reject_keywords": [],
-            "filter_with_search_terms": True,
         },
         "scoring": {},
         "discord": {},

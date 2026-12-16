@@ -286,7 +286,7 @@ class SearchTermsAsKeywordsTests(unittest.TestCase):
         self.assertIn("3d artist", filters.TITLE_KEYWORDS)
         self.assertIn("archviz", filters.DESCRIPTION_KEYWORDS)
 
-    def test_search_terms_can_be_disabled(self) -> None:
+    def test_search_terms_cannot_be_disabled(self) -> None:
         self._reload(
             {
                 "title_keywords": ["graphiste"],
@@ -295,8 +295,9 @@ class SearchTermsAsKeywordsTests(unittest.TestCase):
             ["Archviz"],
         )
 
-        self.assertEqual(filters.TITLE_KEYWORDS, ["graphiste"])
-        self.assertNotIn("archviz", filters.DESCRIPTION_KEYWORDS)
+        self.assertIn("graphiste", filters.TITLE_KEYWORDS)
+        self.assertIn("archviz", filters.TITLE_KEYWORDS)
+        self.assertIn("archviz", filters.DESCRIPTION_KEYWORDS)
 
     def test_empty_authorized_keywords_use_search_terms(self) -> None:
         self._reload({"title_keywords": []}, ["Archviz"])

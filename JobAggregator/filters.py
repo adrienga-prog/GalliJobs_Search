@@ -22,10 +22,8 @@ qu'à écarter ce qui est explicitement hors critères.
 
 Si aucune liste de mots-clés métier n'est renseignée, le filtre métier est
 désactivé : l'outil reste généraliste (les critères contrat / durée /
-télétravail suffisent). L'option `filter_with_search_terms` (activée par
-défaut) ajoute les termes de recherche aux mots-clés autorisés : l'utilisateur
-n'a pas à recopier les mêmes termes. Décochée, seules les listes explicites
-filtrent.
+télétravail suffisent). Les termes de recherche sont toujours ajoutés aux
+mots-clés autorisés : l'utilisateur n'a pas à les recopier.
 
 On ne rejette jamais sur la seule description : une offre dont le titre est
 reconnu doit rester, même si sa description parle d'autre chose.
@@ -68,10 +66,6 @@ DEFAULT_TITLE_REJECT_KEYWORDS: list[str] = []
 
 # Mots-clés interdits, cherchés dans la DESCRIPTION (vide par défaut).
 DEFAULT_DESCRIPTION_REJECT_KEYWORDS: list[str] = []
-
-# Les termes de recherche servent aussi de mots-clés autorisés par défaut :
-# l'utilisateur n'a pas à les recopier dans la liste des mots-clés.
-DEFAULT_FILTER_WITH_SEARCH_TERMS = True
 
 # ---------------------------------------------------------------------------
 # Type de contrat accepté, durée du travail, télétravail
@@ -162,7 +156,6 @@ DESCRIPTION_KEYWORDS = list(DEFAULT_DESCRIPTION_KEYWORDS)
 TITLE_REJECT_KEYWORDS = list(DEFAULT_TITLE_REJECT_KEYWORDS)
 DESCRIPTION_REJECT_KEYWORDS = list(DEFAULT_DESCRIPTION_REJECT_KEYWORDS)
 MIN_DESCRIPTION_HITS = DEFAULT_MIN_DESCRIPTION_HITS
-FILTER_WITH_SEARCH_TERMS = DEFAULT_FILTER_WITH_SEARCH_TERMS
 ALLOWED_CONTRACT_TYPES: list[str] = list(DEFAULT_CONTRACT_TYPES)
 ALLOWED_WORK_DURATIONS: list[str] = list(DEFAULT_WORK_DURATIONS)
 ALLOWED_REMOTE_MODES: list[str] = list(DEFAULT_REMOTE_MODES)
@@ -206,17 +199,11 @@ def _selection(
     return [value for value in cleaned if value in allowed]
 
 
-def _boolean(settings: dict, key: str, default: bool) -> bool:
-    """Valeur booléenne du bloc de réglages (valeur par défaut sinon)."""
-    value = settings.get(key)
-    return value if isinstance(value, bool) else default
-
-
 def reload_settings() -> None:
     """Recharge les filtres du profil actif (main.py / filter_jobs)."""
     global TITLE_KEYWORDS, DESCRIPTION_KEYWORDS, TITLE_REJECT_KEYWORDS
     global DESCRIPTION_REJECT_KEYWORDS
-    global MIN_DESCRIPTION_HITS, FILTER_WITH_SEARCH_TERMS
+    global MIN_DESCRIPTION_HITS
     global ALLOWED_CONTRACT_TYPES, ALLOWED_WORK_DURATIONS, ALLOWED_REMOTE_MODES
 
     settings = config.load_settings()
@@ -233,29 +220,25 @@ def reload_settings() -> None:
         DEFAULT_DESCRIPTION_KEYWORDS,
         allow_empty=True,
     )
-    FILTER_WITH_SEARCH_TERMS = _boolean(
-        block, "filter_with_search_terms", DEFAULT_FILTER_WITH_SEARCH_TERMS
+    search_block = settings.get("search")
+    raw_terms = (
+        search_block.get("search_terms")
+        if isinstance(search_block, dict)
+        else None
     )
-    if FILTER_WITH_SEARCH_TERMS:
-        search_block = settings.get("search")
-        raw_terms = (
-            search_block.get("search_terms")
-            if isinstance(search_block, dict)
-            else None
+    if not isinstance(raw_terms, list):
+        raw_terms = config.SEARCH_TERMS
+    search_keywords = [
+        normalize_text(str(term)) for term in raw_terms if str(term).strip()
+    ]
+    search_keywords = list(
+        dict.fromkeys(term for term in search_keywords if term)
+    )
+    if search_keywords:
+        TITLE_KEYWORDS = list(dict.fromkeys(TITLE_KEYWORDS + search_keywords))
+        DESCRIPTION_KEYWORDS = list(
+            dict.fromkeys(DESCRIPTION_KEYWORDS + search_keywords)
         )
-        if not isinstance(raw_terms, list):
-            raw_terms = config.SEARCH_TERMS
-        search_keywords = [
-            normalize_text(str(term)) for term in raw_terms if str(term).strip()
-        ]
-        search_keywords = list(
-            dict.fromkeys(term for term in search_keywords if term)
-        )
-        if search_keywords:
-            TITLE_KEYWORDS = list(dict.fromkeys(TITLE_KEYWORDS + search_keywords))
-            DESCRIPTION_KEYWORDS = list(
-                dict.fromkeys(DESCRIPTION_KEYWORDS + search_keywords)
-            )
     TITLE_REJECT_KEYWORDS = _keywords(
         block,
         "reject_keywords",
