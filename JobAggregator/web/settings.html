@@ -133,7 +133,7 @@
         <h2>🔎 Recherche</h2>
         <div class="grid search-grid">
           <label class="field">
-            <span>Termes de recherche (un par ligne)</span>
+            <span>Termes de recherche (envoyés aux sites)</span>
             <textarea id="terms" rows="7" spellcheck="false"></textarea>
           </label>
           <div class="stack">
@@ -147,6 +147,12 @@
             </label>
           </div>
         </div>
+        <p class="hint">
+          Chaque ligne lance une recherche différente sur les sites. Ces termes
+          servent à <strong>trouver</strong> des annonces ; ils ne décident pas
+          seuls lesquelles sont conservées. Le filtre de pertinence se règle
+          dans la carte <strong>Filtre de pertinence</strong>.
+        </p>
 
         <fieldset class="field sites-fieldset">
           <legend>Sources</legend>
@@ -248,18 +254,39 @@
       </section>
 
       <section class="card">
-        <h2>🧹 Mots-clés</h2>
-        <p class="hint">Un mot-clé par ligne. Ils sont normalisés automatiquement (minuscules, sans accents).</p>
+        <h2>🧹 Filtre de pertinence</h2>
+        <p class="hint">
+          Deux étapes différentes : les <strong>termes de recherche</strong>
+          sont envoyés aux sites pour trouver des annonces ; les
+          <strong>mots-clés autorisés</strong> filtrent ensuite ces annonces
+          pour écarter le bruit. L’option ci-dessous permet de réutiliser les
+          termes de recherche comme mots-clés, sans les recopier.
+        </p>
+        <label class="check big">
+          <input id="filter-with-search-terms" type="checkbox">
+          Utiliser les termes de recherche comme mots-clés autorisés
+        </label>
+        <p class="hint">
+          Coché, inutile de recopier les termes de recherche dans cette liste.
+          Une offre est conservée si son titre contient un terme ou un mot-clé
+          autorisé, ou si sa description en contient deux. Décoché, ajoutez au
+          moins un mot-clé autorisé.
+        </p>
         <div class="grid">
           <label class="field">
-            <span>Mots-clés (titre et description)</span>
+            <span>Mots-clés autorisés supplémentaires (facultatif)</span>
             <textarea id="keywords" rows="12" spellcheck="false"></textarea>
           </label>
           <label class="field">
-            <span>Mots-clés interdits (titre et description)</span>
+            <span>Mots-clés interdits</span>
             <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
           </label>
         </div>
+        <p class="hint">
+          Une offre est rejetée dès qu’un mot interdit apparaît dans son titre,
+          son entreprise ou sa description. Les listes sont normalisées
+          automatiquement (minuscules, sans accents).
+        </p>
       </section>
 
       <section class="card">

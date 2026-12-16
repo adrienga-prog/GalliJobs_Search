@@ -215,5 +215,19 @@ class GeoExclusionSettingsTests(unittest.TestCase):
             self.assertTrue(config.INTERNATIONAL)
 
 
+class KeywordFilterInterfaceTests(unittest.TestCase):
+    def test_interface_distinguishes_search_terms_and_filter_keywords(self) -> None:
+        html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
+        self.assertIn("Termes de recherche (envoyés aux sites)", html)
+        self.assertIn('id="filter-with-search-terms"', html)
+        self.assertIn(
+            "Utiliser les termes de recherche comme mots-clés autorisés", html
+        )
+        self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
+        self.assertLess(
+            html.index('id="terms"'), html.index('id="filter-with-search-terms"')
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -463,10 +463,11 @@ Elle permet de régler :
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
   propres réglages, son historique et son webhook ;
-- **Recherche** : termes de recherche, localisation, **pays interrogé par
-  Indeed et Glassdoor** (menu déroulant des 62 pays gérés par JobSpy, en
-  français : France, Belgique, Suisse… ; Indeed a un site par pays, Glassdoor
-  n'en couvre que 20 — ailleurs elle est simplement ignorée), sites
+- **Recherche** : **termes de recherche envoyés aux sites**, localisation,
+  **pays interrogé par Indeed et Glassdoor** (menu déroulant des 62 pays gérés
+  par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par
+  pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement ignorée),
+  sites
   (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
   Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
@@ -481,8 +482,12 @@ Elle permet de régler :
   **Ignorer international** (0 à 2 cases maximum ; la Corse est traitée
   séparément de la métropole). Une localisation de recherche hors de France
   désactive les exclusions françaises ;
-- **Mots-clés** : listes de **mots-clés métier** et de **mots-clés interdits**
-  (titre et description) ;
+- **Filtre de pertinence** : option **« Utiliser les termes de recherche comme
+  mots-clés autorisés »** (cochée par défaut, évite de recopier les mêmes
+  termes), liste de **mots-clés autorisés supplémentaires** et liste de
+  **mots-clés interdits** (titre, entreprise et description). Les termes de
+  recherche servent à trouver des annonces ; les mots-clés autorisés décident
+  ensuite lesquelles sont conservées ;
 - **Scoring** : barème de points propre à chaque profil, avec des lignes
   `mot-clé: points` pour le titre, la description et les malus ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
@@ -575,9 +580,12 @@ Règles, dans l'ordre (`filters.py`) :
 6. le **titre** contient un mot-clé métier du profil → conservé ;
 7. sinon, la **description** contient au moins `min_description_hits`
    mots-clés métier (2 par défaut) → conservé ;
-8. sinon → rejeté. Si aucune liste de mots-clés métier n'est renseignée, le
-   filtre métier est désactivé et toutes les offres passent (outil
-   généraliste).
+8. sinon → rejeté. Si l'option **« Utiliser les termes de recherche comme
+   mots-clés autorisés »** est cochée (par défaut), les termes de recherche
+   sont ajoutés aux mots-clés de titre et de description ; sans cette option,
+   la liste des mots-clés autorisés doit être renseignée. Si aucune liste de
+   mots-clés métier n'est finalement disponible, le filtre métier est désactivé
+   et toutes les offres passent (outil généraliste).
 
 **Détection des critères 3 à 5** (aucune donnée fiable n'existe côté
 plateformes) :

@@ -686,6 +686,7 @@ def current_settings() -> dict:
         "filters": {
             "title_keywords": list(filters.DEFAULT_TITLE_KEYWORDS),
             "description_keywords": list(filters.DEFAULT_DESCRIPTION_KEYWORDS),
+            "filter_with_search_terms": filters.DEFAULT_FILTER_WITH_SEARCH_TERMS,
             "reject_keywords": list(filters.DEFAULT_TITLE_REJECT_KEYWORDS),
             "description_reject_keywords": [],
             "contract_types": list(filters.DEFAULT_CONTRACT_TYPES),
@@ -806,8 +807,14 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
         )
 
     title_keywords = _clean_keywords(filter_values.get("title_keywords"))
-    if not title_keywords:
-        errors.append("Ajoutez au moins un mot-clé de titre.")
+    filter_with_search_terms = bool(
+        filter_values.get("filter_with_search_terms", True)
+    )
+    if not title_keywords and not filter_with_search_terms:
+        errors.append(
+            "Ajoutez au moins un mot-clé autorisé, ou cochez « Utiliser les "
+            "termes de recherche comme mots-clés autorisés »."
+        )
 
     contract_types = [
         value
@@ -891,6 +898,7 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             "description_keywords": _clean_keywords(
                 filter_values.get("description_keywords")
             ),
+            "filter_with_search_terms": filter_with_search_terms,
             "reject_keywords": _clean_keywords(
                 filter_values.get("reject_keywords")
             ),

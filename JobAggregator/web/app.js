@@ -523,6 +523,8 @@ function fill(settings) {
   updateGeoExclusionAvailability();
 
   const filters = settings.filters;
+  $("filter-with-search-terms").checked =
+    filters.filter_with_search_terms !== false;
   setLines(
     $("keywords"),
     unique([
@@ -589,6 +591,7 @@ function collect() {
       international: isForeignSearchLocation($("location").value),
     },
     filters: {
+      filter_with_search_terms: $("filter-with-search-terms").checked,
       title_keywords: keywords,
       description_keywords: keywords,
       reject_keywords: rejectKeywords,

@@ -8,6 +8,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -260,6 +261,48 @@ class CriteriaFilteringTests(unittest.TestCase):
         keep, reason = filters.evaluate_job(make_row(title="Plombier chauffagiste"))
         self.assertTrue(keep)
         self.assertIn("filtre désactivé", reason)
+
+
+class SearchTermsAsKeywordsTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        filters.reload_settings()
+
+    def _reload(self, filter_block: dict, search_terms: list[str]) -> None:
+        settings = {
+            "search": {"search_terms": search_terms},
+            "filters": filter_block,
+        }
+        with mock.patch.object(filters.config, "load_settings", return_value=settings):
+            filters.reload_settings()
+
+    def test_search_terms_are_added_by_default(self) -> None:
+        self._reload(
+            {"title_keywords": ["graphiste"], "description_keywords": []},
+            ["Archviz", "3D Artist"],
+        )
+
+        self.assertIn("graphiste", filters.TITLE_KEYWORDS)
+        self.assertIn("archviz", filters.TITLE_KEYWORDS)
+        self.assertIn("3d artist", filters.TITLE_KEYWORDS)
+        self.assertIn("archviz", filters.DESCRIPTION_KEYWORDS)
+
+    def test_search_terms_can_be_disabled(self) -> None:
+        self._reload(
+            {
+                "title_keywords": ["graphiste"],
+                "filter_with_search_terms": False,
+            },
+            ["Archviz"],
+        )
+
+        self.assertEqual(filters.TITLE_KEYWORDS, ["graphiste"])
+        self.assertNotIn("archviz", filters.DESCRIPTION_KEYWORDS)
+
+    def test_empty_authorized_keywords_use_search_terms(self) -> None:
+        self._reload({"title_keywords": []}, ["Archviz"])
+
+        self.assertEqual(filters.TITLE_KEYWORDS, ["archviz"])
+        self.assertEqual(filters.DESCRIPTION_KEYWORDS, ["archviz"])
 
 
 if __name__ == "__main__":
