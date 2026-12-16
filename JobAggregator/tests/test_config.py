@@ -259,6 +259,11 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertIn('<section id="schedule-card" class="card">', html)
         self.assertIn('class="profile-actions"', html)
         self.assertIn('aria-label="Nouveau profil"', html)
+        self.assertIn('id="schedule-current-frequency"', html)
+        self.assertLess(
+            html.index('id="schedule-interval"'),
+            html.index('id="schedule-next-run"'),
+        )
         self.assertLess(
             html.index('class="profilebar"'), html.index('id="schedule-card"')
         )

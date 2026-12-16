@@ -221,22 +221,36 @@ function remainingLabel(iso, now = new Date()) {
     : `dans ${hours} h ${String(rest).padStart(2, "0")}`;
 }
 
+function formatFrequencyHours(hours) {
+  const value = Number(hours);
+  if (!Number.isFinite(value) || value <= 0) return "—";
+  return `${value}h`;
+}
+
+function renderScheduleFrequency(schedule) {
+  const element = $("schedule-current-frequency");
+  if (!element) return;
+  element.textContent = formatFrequencyHours(schedule?.interval_hours);
+}
+
 function renderScheduleBanner(schedule, configured = true) {
+  scheduleBannerState = { schedule: schedule || {}, configured };
+  renderScheduleFrequency(schedule);
   if (serverStopped) return;
   const element = $("schedule-banner-text");
   if (!element) return;
 
-  scheduleBannerState = { schedule: schedule || {}, configured };
   const summary = scheduleSummary(schedule);
   const tasks = scheduleTaskState(schedule);
 
+  let text = "";
   if (!configured || !summary) {
-    element.textContent = "Aucune planification de prévue.";
+    text = "Aucune planification de prévue.";
   } else if (tasks.known && !tasks.applied) {
-    element.textContent = "Planification en attente. ⚠️ Attention, veille inactive !";
-  } else {
-    element.textContent = `Fréquence actuelle : ${summary}`;
+    text = "Planification en attente. ⚠️ Attention, veille inactive !";
   }
+  element.textContent = text;
+  element.hidden = !text;
   updateScheduleNextRun();
 }
 

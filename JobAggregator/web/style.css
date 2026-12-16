@@ -680,12 +680,6 @@ form { display: grid; gap: var(--space-card); }
 .server-disabled select {
   cursor: not-allowed;
 }
-.schedule-banner-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: var(--space-label);
-}
 .schedule-banner-text {
   color: var(--muted);
   font-size: var(--font-label);
@@ -694,7 +688,11 @@ form { display: grid; gap: var(--space-card); }
 .schedule-next-run {
   color: var(--text);
   font-size: var(--font-label);
+  margin: var(--space-label) 0 0;
   white-space: normal;
+}
+#schedule-current-frequency {
+  color: var(--text);
 }
 .schedule-banner-actions {
   display: grid;
