@@ -932,8 +932,10 @@ Lorsque plusieurs profils sont programmés ensemble, ils sont décalés de
 tâche et leur chrono continuent.
 
 La fréquence est enregistrée dans le `settings.json` du profil
-(`"schedule": {"interval_hours": N}`). Le bouton **Enregistrer les modifications** ne
-reprogramme pas les tâches. La carte **Fréquence** affiche la **fréquence
+(`"schedule": {"interval_hours": N}`). **Enregistrer les modifications**
+applique automatiquement la fréquence si elle a changé ou si la tâche Windows
+du profil manque ; le bouton **Appliquer la fréquence** permet de forcer une
+reprogrammation. La carte **Fréquence** affiche la **fréquence
 actuelle** du profil et la prochaine exécution réelle lue dans le
 Planificateur de tâches Windows :
 

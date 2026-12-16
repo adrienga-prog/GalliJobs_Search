@@ -1591,8 +1591,13 @@ $("save").addEventListener("click", async () => {
   const button = $("save");
   button.disabled = true;
   try {
-    await saveSettings();
-    toast("Réglages enregistrés.");
+    const data = await saveSettings();
+    const applied = data.schedule_apply;
+    if (applied && applied.ok === false) {
+      toast(applied.message, "error");
+    } else {
+      toast("Réglages enregistrés.");
+    }
     await refreshStatus();
   } catch (error) {
     toast(error.message, "error");

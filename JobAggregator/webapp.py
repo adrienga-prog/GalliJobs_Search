@@ -785,6 +785,7 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     france_travail = _as_dict(payload.get("france_travail"))
     schedule_block = _as_dict(payload.get("schedule"))
     schedule_values = scheduling.load()
+    previous_interval = schedule_values["interval_hours"]
     if schedule_block:
         try:
             schedule_values = {
@@ -1020,12 +1021,33 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
         elif config.APEC_COOKIE_FILE.exists():
             config.APEC_COOKIE_FILE.unlink()
 
+    schedule_apply = None
+    if schedule_block and profiles.is_profile_enabled(config.PROFILE_NAME):
+        task_name = f"GalliJobs Search - {config.PROFILE_NAME}"
+        task_state = scheduling.tasks_status(force=True)
+        task_present = any(
+            task.get("name") == task_name
+            for task in (
+                task_state.get("tasks", [])
+                if isinstance(task_state.get("tasks"), list)
+                else []
+            )
+        )
+        if task_state.get("checked") and (
+            schedule_values["interval_hours"] != previous_interval
+            or not task_present
+        ):
+            ok, message, _ = scheduling.apply(schedule_values["interval_hours"])
+            schedule_apply = {"ok": ok, "message": message}
+
     settings["discord"]["webhook_url"] = webhook_url
     settings["apec_cookie"] = apec_cookie
     settings["france_travail"] = {
         "client_id": config.FRANCE_TRAVAIL_CLIENT_ID,
         "client_secret_configured": bool(config.FRANCE_TRAVAIL_CLIENT_SECRET),
     }
+    if schedule_apply is not None:
+        settings["schedule_apply"] = schedule_apply
 
     # Réponse API : la fréquence, le profil concerné et l'état réel des tâches
     # Windows (pour que le bandeau soit à jour dès l'enregistrement).
