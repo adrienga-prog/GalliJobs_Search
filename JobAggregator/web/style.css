@@ -755,6 +755,14 @@ form { display: grid; gap: var(--space-card); }
   color: var(--text-on-primary);
   font-weight: 600;
 }
+.favorite-profiles button.empty {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.7;
+}
+.favorite-profiles button.empty:hover {
+  border-color: var(--border);
+}
 .profilebar button { padding: var(--button-padding); }
 .profile-actions {
   display: grid;

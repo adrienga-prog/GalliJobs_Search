@@ -947,7 +947,9 @@ function setActivityButtonActive(active) {
 
 function setFavoriteProfilesDisabled(disabled) {
   document.querySelectorAll("#favorite-profiles button").forEach((button) => {
-    button.disabled = disabled;
+    if (!button.classList.contains("empty")) {
+      button.disabled = disabled;
+    }
   });
 }
 
@@ -958,7 +960,7 @@ function renderFavoriteProfiles() {
 
   const favorites = (
     profilesState.favorites || (profilesState.profiles || []).slice(0, 4)
-  ).slice(0, 4);
+  ).slice(0, 6);
   favorites.forEach((name) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -987,6 +989,16 @@ function renderFavoriteProfiles() {
     });
     container.appendChild(button);
   });
+
+  for (let index = favorites.length; index < 4; index += 1) {
+    const placeholder = document.createElement("button");
+    placeholder.type = "button";
+    placeholder.className = "empty";
+    placeholder.textContent = "-";
+    placeholder.disabled = true;
+    placeholder.setAttribute("aria-label", "Emplacement favori vide");
+    container.appendChild(placeholder);
+  }
 }
 
 function renderProfiles() {
