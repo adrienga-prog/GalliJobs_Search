@@ -103,7 +103,7 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
 
 - **Aucune installation détectée** : il propose d'installer le programme,
   demande le dossier de destination (par défaut
-  `%LOCALAPPDATA%\Programs\GalliJobs Search`), crée un environnement Python
+  `C:\GalliJobs_Search`), crée un environnement Python
   isolé (`.venv`), installe toutes les dépendances, puis propose les
   raccourcis et le démarrage automatique.
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /

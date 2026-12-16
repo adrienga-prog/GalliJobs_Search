@@ -29,7 +29,7 @@ $script:RegPath = "HKCU:\Software\GalliJobs Search"
 $script:TaskPrefix = "GalliJobs Search - "
 $script:InterfaceTask = "GalliJobs Interface"
 $script:MarkerName = ".galli_jobs_install.json"
-$script:DefaultDir = Join-Path $env:LOCALAPPDATA "Programs\GalliJobs Search"
+$script:DefaultDir = "C:\GalliJobs_Search"
 $script:TempSource = $null
 # Renseigner l'URL du depot Git une fois le depot cree (sinon laisser vide).
 $script:DefaultRepoUrl = ""
