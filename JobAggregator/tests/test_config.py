@@ -258,7 +258,7 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertIn('<section class="card profile-card">', html)
         self.assertIn('<section id="schedule-card" class="card">', html)
         self.assertIn('class="profile-actions"', html)
-        self.assertIn('aria-label="Nouveau profil"', html)
+        self.assertIn('aria-label="Ajouter un profil"', html)
         self.assertIn('id="schedule-current-frequency"', html)
         self.assertIn("Ce réglage est propre au profil courant", html)
         self.assertLess(

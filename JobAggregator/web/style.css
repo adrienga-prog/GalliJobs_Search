@@ -741,8 +741,6 @@ form { display: grid; gap: var(--space-card); }
 #profile-new.primary {
   background: #1d2d55;
   border-color: #1d2d55;
-  font-size: 1.6rem;
-  line-height: 1;
 }
 #profile-new.primary:hover {
   background: #263b6b;
