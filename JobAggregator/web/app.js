@@ -163,17 +163,6 @@ function initTheme() {
   }
 }
 
-function scheduleSummary(schedule) {
-  const interval = Number(schedule?.interval_hours);
-  if (!Number.isInteger(interval) || interval < 1) {
-    return "";
-  }
-
-  const frequency =
-    interval === 1 ? "Toutes les heures" : `Toutes les ${interval} heures`;
-  return `${frequency}.`;
-}
-
 function scheduleTaskState(schedule) {
   const tasks = schedule && typeof schedule === "object" ? schedule.tasks : null;
   const list = tasks && Array.isArray(tasks.tasks) ? tasks.tasks : [];
@@ -237,20 +226,6 @@ function renderScheduleBanner(schedule, configured = true) {
   scheduleBannerState = { schedule: schedule || {}, configured };
   renderScheduleFrequency(schedule);
   if (serverStopped) return;
-  const element = $("schedule-banner-text");
-  if (!element) return;
-
-  const summary = scheduleSummary(schedule);
-  const tasks = scheduleTaskState(schedule);
-
-  let text = "";
-  if (!configured || !summary) {
-    text = "Aucune planification de prévue.";
-  } else if (tasks.known && !tasks.applied) {
-    text = "Planification en attente. ⚠️ Attention, veille inactive !";
-  }
-  element.textContent = text;
-  element.hidden = !text;
   updateScheduleNextRun();
 }
 
@@ -270,7 +245,7 @@ function updateScheduleNextRun() {
     // ou Planificateur illisible : on le signale au lieu de masquer la ligne.
     text = "Prochaine collecte planifiée : inconnue (état du Planificateur indisponible).";
   } else if (!tasks.applied) {
-    text = "Prochaine collecte planifiée : en attente…";
+    text = "Prochaine collecte planifiée : en attente… ⚠️ veille inactive";
   } else if (!tasks.nextRun) {
     text = "Prochaine collecte planifiée : aucune exécution prévue (tâche désactivée ?).";
   } else {
@@ -940,55 +915,52 @@ function setActivityButtonActive(active) {
   button.setAttribute("aria-pressed", active ? "true" : "false");
 }
 
-function setProfileChecksDisabled(disabled) {
-  document.querySelectorAll("#profile-checks input").forEach((input) => {
-    input.disabled = disabled;
+function setFavoriteProfilesDisabled(disabled) {
+  document.querySelectorAll("#favorite-profiles button").forEach((button) => {
+    button.disabled = disabled;
   });
 }
 
-function renderProfileChecks() {
-  const container = $("profile-checks");
+function renderFavoriteProfiles() {
+  const container = $("favorite-profiles");
   if (!container) return;
   container.innerHTML = "";
 
-  const names = (profilesState.profiles || []).slice(0, 6);
-  names.forEach((name) => {
-    const label = document.createElement("label");
-    label.className = "check profile-check";
-    label.title = name;
-
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = profileEnabled(name);
-    input.disabled = runRunning || serverStopped;
-    input.addEventListener("change", async () => {
-      const enabled = input.checked;
-      input.disabled = true;
+  const favorites = (
+    profilesState.favorites || (profilesState.profiles || []).slice(0, 4)
+  ).slice(0, 4);
+  favorites.forEach((name) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = name === profilesState.current ? "current" : "";
+    button.textContent = `★ ${name}`;
+    button.title = `Ouvrir le profil ${name}`;
+    button.disabled = runRunning || serverStopped;
+    button.setAttribute(
+      "aria-current",
+      name === profilesState.current ? "true" : "false"
+    );
+    button.addEventListener("click", async () => {
+      if (name === profilesState.current) return;
+      button.disabled = true;
       try {
-        const data = await api("/api/profiles/enabled", {
+        const data = await api("/api/profiles/select", {
           method: "POST",
-          body: JSON.stringify({ name, enabled }),
+          body: JSON.stringify({ name }),
         });
-        profilesState = data.profiles || profilesState;
-        renderProfiles();
-        const message =
-          data.message ||
-          `Profil « ${name} » ${enabled ? "activé" : "désactivé"}.`;
-        toast(message, data.task_ok === false ? "error" : "success");
+        applyProfileData(data);
+        toast(`Profil « ${name} » chargé.`);
       } catch (error) {
         toast(error.message, "error");
-        renderProfileChecks();
+        renderFavoriteProfiles();
       }
     });
-
-    label.appendChild(input);
-    label.appendChild(document.createTextNode(name));
-    container.appendChild(label);
+    container.appendChild(button);
   });
 }
 
 function renderProfiles() {
-  renderProfileChecks();
+  renderFavoriteProfiles();
   const select = $("profile-select");
   select.innerHTML = "";
 
@@ -1386,7 +1358,7 @@ function renderRun(data) {
         : "Arrêter le serveur local";
     }
     runRunning = running;
-    setProfileChecksDisabled(running || serverStopped);
+    setFavoriteProfilesDisabled(running || serverStopped);
     $("save").disabled = running;
     $("restart-server").disabled = running;
     $("run-now").disabled = running || !profileEnabled();
@@ -1406,7 +1378,7 @@ function renderRun(data) {
   }
 
   runRunning = running;
-  setProfileChecksDisabled(running || serverStopped);
+  setFavoriteProfilesDisabled(running || serverStopped);
   $("run-panel").hidden = false;
 
   const panel = $("run-panel");
@@ -1698,7 +1670,7 @@ function setServerLifecycle(stopped) {
     ? "Démarrer le serveur local"
     : "Redémarrer le serveur local";
   setScheduleServerDisabled(serverStopped);
-  setProfileChecksDisabled(serverStopped || runRunning);
+  setFavoriteProfilesDisabled(serverStopped || runRunning);
   renderProfileActive();
   hideCursorTooltip();
   const activityButton = $("activity-show");

@@ -462,7 +462,9 @@ Elle permet de régler :
   `data/profiles/.trash`). Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
-  propres réglages, son historique et son webhook ;
+  propres réglages, son historique et son webhook ; les **quatre premiers
+  profils créés** apparaissent comme **profils favoris** au-dessus du sélecteur
+  et permettent de basculer directement sur l’un d’eux ;
 - **Recherche** : **termes de recherche envoyés aux sites**, localisation,
   **pays interrogé par Indeed et Glassdoor** (menu déroulant des 62 pays gérés
   par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par

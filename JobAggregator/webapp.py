@@ -193,6 +193,7 @@ def profiles_payload() -> dict:
     return {
         "profiles": names,
         "current": STATE["profile"],
+        "favorites": profiles.favorite_profiles(),
         "enabled": enabled,
         "enabled_profiles": [name for name in names if enabled[name]],
     }

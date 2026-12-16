@@ -678,11 +678,6 @@ form { display: grid; gap: var(--space-card); }
 .server-disabled select {
   cursor: not-allowed;
 }
-.schedule-banner-text {
-  color: var(--muted);
-  font-size: var(--font-label);
-  line-height: var(--line-height);
-}
 .schedule-next-run {
   color: var(--text);
   font-size: var(--font-label);
@@ -730,26 +725,32 @@ form { display: grid; gap: var(--space-card); }
   border-radius: var(--radius-card);
 }
 .profilebar .field.inline { min-width: 0; }
-.profile-check-block {
+.profile-favorites-block {
   display: grid;
   gap: var(--space-label);
 }
-.profile-check-block > span {
+.profile-favorites-block > span {
   color: var(--muted);
   font-size: var(--font-label);
 }
-.profile-checks {
+.favorite-profiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-label) var(--space-group);
 }
-.profile-checks .check {
-  margin-right: 0;
-  min-width: 0;
+.favorite-profiles button {
+  width: 100%;
+  padding: var(--button-padding-compact);
   font-size: var(--font-label);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.favorite-profiles button.current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-primary);
+  font-weight: 600;
 }
 .profilebar button { padding: var(--button-padding); }
 .profile-actions {

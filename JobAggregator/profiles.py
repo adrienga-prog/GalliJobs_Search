@@ -57,6 +57,28 @@ def list_profiles() -> list[str]:
     )
 
 
+def _profile_creation_time(path: Path) -> float:
+    """Date de création d'un profil (nom du dossier comme repli)."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return float("inf")
+    return float(getattr(stat, "st_birthtime", stat.st_ctime))
+
+
+def favorite_profiles(limit: int = 4) -> list[str]:
+    """Quatre premiers profils créés, utilisés comme favoris."""
+    if not config.PROFILES_DIR.exists():
+        return []
+    paths = [
+        path
+        for path in config.PROFILES_DIR.iterdir()
+        if path.is_dir() and not path.name.startswith(".")
+    ]
+    paths.sort(key=lambda path: (_profile_creation_time(path), path.name))
+    return [path.name for path in paths[:max(0, limit)]]
+
+
 def profile_state_path(name: str) -> Path:
     """Fichier d'état (profil actif/inactif) d'un profil."""
     return profile_dir(name) / PROFILE_STATE_FILE

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -129,6 +130,44 @@ class ProfileEnabledTests(unittest.TestCase):
 
         profiles.set_profile_enabled("menage", True)
         self.assertTrue(profiles.is_profile_enabled("menage"))
+
+
+class FavoriteProfileTests(unittest.TestCase):
+    """Les quatre premiers profils créés servent de favoris."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._saved = (config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR)
+        config.PROFILES_DIR = root / "data" / "profiles"
+        config.BASE_DIR = root
+        config.LOG_DIR = root / "logs"
+        config.PROFILES_DIR.mkdir(parents=True)
+        config.LOG_DIR.mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR = self._saved
+        self._tmp.cleanup()
+
+    def test_first_four_created_profiles_are_favorites(self) -> None:
+        for name in ("zeta", "alpha", "beta", "gamma", "delta", "omega"):
+            profiles.ensure_profile(name)
+        created = {
+            "zeta": 6,
+            "alpha": 1,
+            "beta": 2,
+            "gamma": 3,
+            "delta": 4,
+            "omega": 5,
+        }
+        with mock.patch.object(
+            profiles,
+            "_profile_creation_time",
+            side_effect=lambda path: created[path.name],
+        ):
+            favorites = profiles.favorite_profiles()
+
+        self.assertEqual(favorites, ["alpha", "beta", "gamma", "delta"])
 
 
 class CollectBatTests(unittest.TestCase):
