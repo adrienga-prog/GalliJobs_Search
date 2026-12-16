@@ -445,8 +445,8 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
         Le bandeau affiche « Planification en attente. ⚠️ Attention, veille
         inactive ! » tant que la tâche du profil n’existe pas, puis la fréquence
         enregistrée et la prochaine exécution réelle lue dans le Planificateur de
-        tâches. Un écart entre la fréquence enregistrée et la tâche Windows est
-        signalé dans le bloc Planification.
+        tâches. Pour vérifier un écart avec la tâche Windows, utilisez
+        <code>python diagnose_schedule.py</code>.
       </p>
       <p class="manual-note">
         <strong>Lancer une recherche maintenant (ce profil uniquement)</strong>
@@ -463,10 +463,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
         dans le journal.
       </p>
       <p>
-        Le bloc Planification indique aussi <strong>« Planificateur : une seule
-        collecte à la fois »</strong> et signale les <strong>exécutions
-        manquées</strong> (PC éteint, veille, batterie) : elles ne sont pas
-        rejouées. Pour un contrôle complet en ligne de commande :
+        Pour un contrôle complet en ligne de commande :
         <code>python diagnose_schedule.py</code> (tâches, verrou, processus
         actifs et verdict).
       </p>

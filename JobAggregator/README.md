@@ -969,17 +969,16 @@ python diagnose_schedule.py --hours 24
 Elle affiche, pour chaque tâche, dernier/prochain lancement, fréquence,
 **exécutions manquées**, politique d'instances, puis le verrou, les processus
 `main.py` réellement vivants (actif / en attente) et un **verdict**
-(`✅ pas d'accumulation` ou la liste des problèmes). Le bloc **Planification**
-de l'interface affiche aussi en clair « Planificateur : une seule collecte à
-la fois » et signale les exécutions manquées et le démarrage sur batterie.
+(`✅ pas d'accumulation` ou la liste des problèmes). Le bandeau du haut
+indique la prochaine collecte planifiée ; pour le détail des exécutions
+manquées, de la politique d'instances et du démarrage sur batterie, utilisez
+`diagnose_schedule.py`.
 
 - **Planification en attente. ⚠️ Attention, veille inactive !** : la tâche de
   ce profil n'existe pas (ou a été supprimée) ; il faut cliquer sur
   **Appliquer la fréquence** ;
 - **Fréquence actuelle : toutes les heures** (par exemple) : fréquence
   enregistrée pour le profil, suivie de « Prochaine recherche à HHhMM (dans …) ».
-  Si la tâche Windows a une autre fréquence que ce réglage, l'écart est signalé
-  dans le bloc **Planification**.
 
 Chaque profil reçoit automatiquement son script `Collecte_<profil>.bat` à sa
 création ; au démarrage, l'interface recrée ceux qui manquent. La fréquence

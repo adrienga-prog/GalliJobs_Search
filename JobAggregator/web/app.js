@@ -163,12 +163,6 @@ function initTheme() {
   }
 }
 
-function frequencyLabel(hours) {
-  const value = Number(hours);
-  if (!Number.isFinite(value) || value <= 0) return "";
-  return value === 1 ? "toutes les heures" : `toutes les ${value} heures`;
-}
-
 function scheduleSummary(schedule) {
   const interval = Number(schedule?.interval_hours);
   if (!Number.isInteger(interval) || interval < 1) {
@@ -187,22 +181,10 @@ function scheduleTaskState(schedule) {
   const task = profile
     ? list.find((item) => item && item.name === `GalliJobs Search - ${profile}`)
     : null;
-  const savedHours = Number(schedule?.interval_hours);
-  const taskHours = Number(task?.interval_hours);
-  const hasTaskHours = Number.isFinite(taskHours) && taskHours > 0;
   return {
     known: Boolean(tasks && tasks.checked === true),
     applied: Boolean(task),
     nextRun: typeof task?.next_run === "string" ? task.next_run : "",
-    taskHours: hasTaskHours ? taskHours : null,
-    // Écart entre la fréquence enregistrée pour ce profil et celle de sa tâche
-    // Windows (cas typique : réglages modifiés sans « Appliquer la fréquence »).
-    intervalMismatch:
-      Boolean(task) &&
-      hasTaskHours &&
-      Number.isFinite(savedHours) &&
-      savedHours > 0 &&
-      Math.abs(savedHours - taskHours) > 1e-9,
   };
 }
 
@@ -239,69 +221,6 @@ function remainingLabel(iso, now = new Date()) {
     : `dans ${hours} h ${String(rest).padStart(2, "0")}`;
 }
 
-function renderScheduleCurrent(schedule, configured = true) {
-  if (serverStopped) return;
-  const element = $("schedule-current");
-  if (!element) return;
-
-  const summary = scheduleSummary(schedule);
-  if (!configured || !summary) {
-    element.hidden = true;
-    element.textContent = "";
-    return;
-  }
-
-  const tasks = scheduleTaskState(schedule);
-  if (tasks.known && !tasks.applied) {
-    element.textContent = `Fréquence enregistrée mais non appliquée (en attente) : ${summary}`;
-  } else if (tasks.intervalMismatch) {
-    element.textContent =
-      `Fréquence enregistrée : ${summary} ` +
-      `Tâche Windows : ${frequencyLabel(tasks.taskHours)} (à appliquer).`;
-  } else {
-    element.textContent = `Fréquence actuelle : ${summary}`;
-  }
-  element.hidden = false;
-}
-
-function renderScheduleHealth(schedule) {
-  const element = $("schedule-health");
-  if (!element) return;
-  const tasks = scheduleTaskState(schedule);
-  const raw = schedule && typeof schedule === "object" ? schedule.tasks : null;
-  const list = raw && Array.isArray(raw.tasks) ? raw.tasks : [];
-  if (!tasks.known || !list.length) {
-    element.hidden = true;
-    element.textContent = "";
-    return;
-  }
-
-  const missed = list.reduce(
-    (total, task) => total + (Number(task?.missed_runs) || 0),
-    0
-  );
-  const policy =
-    list.map((task) => String(task?.multiple_instances || "")).find(Boolean) ||
-    "IgnoreNew";
-  const battery = list.some((task) => task?.disallow_on_battery === true);
-
-  const parts = [
-    policy === "IgnoreNew"
-      ? "Planificateur : une seule collecte à la fois"
-      : `Planificateur : ${policy}`,
-  ];
-  if (missed > 0) {
-    parts.push(
-      `⚠️ ${missed} déclenchement(s) manqué(s) (PC éteint, endormi ou tâche bloquée)`
-    );
-  }
-  if (battery) {
-    parts.push("ne démarre pas sur batterie");
-  }
-  element.textContent = `${parts.join(" · ")}.`;
-  element.hidden = false;
-}
-
 function renderScheduleBanner(schedule, configured = true) {
   if (serverStopped) return;
   const element = $("schedule-banner-text");
@@ -318,7 +237,6 @@ function renderScheduleBanner(schedule, configured = true) {
   } else {
     element.textContent = `Fréquence actuelle : ${summary}`;
   }
-  renderScheduleHealth(schedule);
   updateScheduleNextRun();
 }
 
@@ -385,7 +303,6 @@ async function refreshScheduleState() {
     if (!data || !data.schedule) return;
     const schedule = data.schedule;
     const configured = schedule.configured !== false;
-    renderScheduleCurrent(schedule, configured);
     renderScheduleBanner(schedule, configured);
   } catch (error) {
     // API indisponible : conserver l'estimation locale.
@@ -570,7 +487,6 @@ function fill(settings) {
   const schedule = settings.schedule || {};
   $("schedule-interval").value = schedule.interval_hours ?? 2;
   const scheduleConfigured = schedule.configured !== false;
-  renderScheduleCurrent(schedule, scheduleConfigured);
   renderScheduleBanner(schedule, scheduleConfigured);
   rememberSavedState();
 }
@@ -1858,7 +1774,6 @@ $("apply-schedule").addEventListener("click", async () => {
     });
     $("schedule-interval").value = data.schedule.interval_hours;
     if (data.ok) {
-      renderScheduleCurrent(data.schedule, true);
       renderScheduleBanner(data.schedule, true);
       toast(data.message);
     } else {
