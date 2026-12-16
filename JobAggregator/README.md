@@ -335,8 +335,8 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   la collecte reste silencieuse. Mettez-le à `False`, ou définissez
   `APEC_BROWSER_SILENT=0`, pour voir la fenêtre (captcha DataDome).
   `APEC_USE_BROWSER=0` (variable d'environnement) revient au mode HTTP avec
-  cookie. `APEC_COOKIE` et `APEC_USER_AGENT` ne servent que dans ce mode de
-  secours avancé : il n'y a plus de champ dans l'interface ; utilisez
+  cookie. `APEC_COOKIE` et `APEC_USER_AGENT` servent uniquement dans ce mode de
+  secours avancé : le cookie n'est pas exposé dans l'interface ; utilisez
   `data/apec_cookie.txt` (commun à tous les profils) ou la variable
   d'environnement `APEC_COOKIE`, prioritaire sur le fichier.
 - `JOOBLE_BASE_URL`, `JOOBLE_BROWSER_PROFILE`, `JOOBLE_BROWSER_TIMEOUT` :
@@ -884,7 +884,7 @@ Un raccourci est créé pour chaque profil et écrit le résultat dans
 ### Planificateur Windows (recommandé si le PC reste allumé)
 
 **Depuis l'interface**, bloc **Planification** : chaque profil a sa propre
-fréquence (en heures) ; il n'y a plus d'heure de départ. Cliquez sur
+fréquence (en heures) ; aucune heure de départ n'est stockée. Cliquez sur
 **Appliquer la fréquence** pour (re)programmer **la tâche Windows du profil
 affiché** : elle démarre environ 1 minute plus tard, puis se répète 24 h/24.
 Lorsque plusieurs profils sont programmés ensemble, ils sont décalés de
