@@ -162,6 +162,20 @@ class CollectBatTests(unittest.TestCase):
         self.assertIn('set "PYTHONIOENCODING=utf-8"', content)
         self.assertIn("\r\n", content)
 
+    def test_create_profile_starts_blank(self) -> None:
+        profiles.create_profile("Vierge")
+
+        settings_path = config.PROFILES_DIR / "vierge" / "settings.json"
+        data = json.loads(settings_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(data["search"]["search_terms"], [])
+        self.assertEqual(data["filters"]["title_keywords"], [])
+        self.assertEqual(data["filters"]["description_keywords"], [])
+        self.assertEqual(data["scoring"], {})
+        self.assertFalse(
+            (config.PROFILES_DIR / "vierge" / "jobs_seen.json").exists()
+        )
+
     def test_ensure_collect_bat_upgrades_generated_script(self) -> None:
         bat = profiles.collect_bat("menage")
         bat.write_text(

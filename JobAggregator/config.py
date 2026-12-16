@@ -549,7 +549,12 @@ def _apply_overrides() -> None:
     discord = _as_dict(settings.get("discord"))
 
     SITES = _as_str_list(search.get("sites")) or SITES
-    SEARCH_TERMS = _as_str_list(search.get("search_terms")) or SEARCH_TERMS
+    if "search_terms" in search:
+        # Une liste vide est volontaire (profil neuf) : ne pas remettre les
+        # termes d'exemple à la place.
+        SEARCH_TERMS = _as_str_list(search.get("search_terms"))
+    else:
+        SEARCH_TERMS = list(_DEFAULTS["SEARCH_TERMS"])
 
     location = search.get("location")
     if isinstance(location, str) and location.strip():

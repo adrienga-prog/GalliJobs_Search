@@ -457,8 +457,8 @@ quelques secondes pour confirmer.
 Elle permet de régler :
 
 - **Profils** : choisir un profil de recherche (ex. `exemple`), en créer un
-  (avec ou sans copie des réglages du profil courant), le **renommer**, le
-  dupliquer ou le supprimer (déplacé dans
+  **vierge** (sans reprendre les termes, mots-clés ni le scoring du profil
+  courant), le **renommer**, le dupliquer ou le supprimer (déplacé dans
   `data/profiles/.trash`). Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses

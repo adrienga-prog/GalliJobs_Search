@@ -114,6 +114,28 @@ class DistanceLimitTests(unittest.TestCase):
         self.assertEqual(int(match.group(1)), config.DISTANCE_KM_MAX)
 
 
+class SearchTermsSettingsTests(unittest.TestCase):
+    """Un profil neuf conserve une liste de termes vide."""
+
+    def setUp(self) -> None:
+        self._settings_file = config.SETTINGS_FILE
+
+    def tearDown(self) -> None:
+        config.SETTINGS_FILE = self._settings_file
+        config._apply_overrides()
+
+    def test_empty_terms_are_not_replaced_by_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            path.write_text(
+                json.dumps({"search": {"search_terms": []}}), encoding="utf-8"
+            )
+            config.SETTINGS_FILE = path
+            config._apply_overrides()
+
+        self.assertEqual(config.SEARCH_TERMS, [])
+
+
 class GeoExclusionSettingsTests(unittest.TestCase):
     """Exclusions géographiques : valeurs autorisées et plafond de deux."""
 

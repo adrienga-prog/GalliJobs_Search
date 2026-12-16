@@ -218,6 +218,22 @@ def ensure_profile(name: str) -> str:
     return slug
 
 
+def blank_settings() -> dict:
+    """Réglages d'un profil neuf : aucun terme, mot-clé ni scoring repris."""
+    return {
+        "search": {"search_terms": []},
+        "filters": {
+            "title_keywords": [],
+            "description_keywords": [],
+            "reject_keywords": [],
+            "description_reject_keywords": [],
+            "filter_with_search_terms": True,
+        },
+        "scoring": {},
+        "discord": {},
+    }
+
+
 def create_profile(name: str, copy_from: str | None = None) -> str:
     """Crée un profil. copy_from copie uniquement settings.json (pas l'historique)."""
     slug = slugify(name)
@@ -241,6 +257,10 @@ def create_profile(name: str, copy_from: str | None = None) -> str:
         )
     else:
         target.mkdir(parents=True, exist_ok=True)
+        (target / "settings.json").write_text(
+            json.dumps(blank_settings(), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     # Script de collecte planifiable : créé avec le profil pour que
     # « Appliquer la fréquence » fonctionne immédiatement.

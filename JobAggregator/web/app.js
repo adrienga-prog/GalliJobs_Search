@@ -1091,20 +1091,13 @@ $("profile-new").addEventListener("click", async () => {
   if (!name) {
     return;
   }
-  const copy = window.confirm(
-    "Copier les réglages du profil actuel ?\n" +
-      "OK = copier les réglages, Annuler = valeurs par défaut."
-  );
   try {
     const data = await api("/api/profiles/create", {
       method: "POST",
-      body: JSON.stringify({
-        name,
-        copy_from: copy ? profilesState.current : null,
-      }),
+      body: JSON.stringify({ name, copy_from: null }),
     });
     applyProfileData(data);
-    toast(`Profil « ${profilesState.current} » créé.`);
+    toast(`Profil « ${profilesState.current} » créé (vierge).`);
   } catch (error) {
     toast(error.message, "error");
   }
