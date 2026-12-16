@@ -301,6 +301,7 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
             "Utiliser les termes de recherche comme mots-clés autorisés", html
         )
         self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
+        self.assertIn('id="generate-keywords"', html)
         self.assertIn('id="france-travail-client-id"', html)
         self.assertIn('id="france-travail-client-secret"', html)
         self.assertIn("France Travail — identifiants API", html)

@@ -240,6 +240,11 @@ def generate_from_terms(terms: list[str]) -> dict[str, dict[str, int]]:
     }
 
 
+def generate_keywords_from_terms(terms: list[str]) -> list[str]:
+    """Mots-clés autorisés générés à partir des termes de recherche."""
+    return list(generate_from_terms(terms)["title_scores"])
+
+
 def matched_keywords(text: str, scores: dict[str, int]) -> list[str]:
     """Renvoie les mots-clés trouvés, sans compter les sous-chaînes.
 

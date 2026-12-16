@@ -1419,6 +1419,7 @@ function renderRun(data) {
       "profile-rename",
       "profile-favorite",
       "profile-delete",
+      "generate-keywords",
       "generate-scoring",
     ].forEach((id) => {
       $(id).disabled = running;
@@ -1531,6 +1532,7 @@ function renderRun(data) {
     "profile-rename",
     "profile-favorite",
     "profile-delete",
+    "generate-keywords",
     "generate-scoring",
   ].forEach((id) => {
     $(id).disabled = data.running;
@@ -1568,6 +1570,36 @@ async function pollRun() {
     scheduleRunPolling();
   }
 }
+
+$("generate-keywords").addEventListener("click", async () => {
+  const terms = lines($("terms"));
+  if (!terms.length) {
+    toast(
+      "Renseignez d'abord vos termes de recherche : le générateur s'appuie " +
+        "dessus pour travailler.",
+      "error"
+    );
+    $("terms").focus();
+    return;
+  }
+
+  const button = $("generate-keywords");
+  button.disabled = true;
+  try {
+    const data = await api("/api/keywords/generate", {
+      method: "POST",
+      body: JSON.stringify({ terms }),
+    });
+    const keywords = data.keywords || [];
+    setLines($("keywords"), keywords);
+    refreshSavedState();
+    toast(`${keywords.length} mot(s)-clé(s) généré(s).`);
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
 
 $("generate-scoring").addEventListener("click", async () => {
   const terms = lines($("terms"));

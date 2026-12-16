@@ -759,6 +759,18 @@ def _clean_keywords(value: object) -> list[str]:
     return list(dict.fromkeys(item for item in cleaned if item))
 
 
+def _payload_terms(payload: dict) -> list[str]:
+    """Termes de recherche envoyés par l'interface (chaîne ou liste)."""
+    raw_terms = payload.get("terms")
+    if isinstance(raw_terms, str):
+        terms = [line.strip() for line in raw_terms.splitlines()]
+    elif isinstance(raw_terms, list):
+        terms = [str(value).strip() for value in raw_terms]
+    else:
+        terms = []
+    return [term for term in terms if term]
+
+
 def _clamp_int(value: object, default: int, minimum: int, maximum: int) -> int:
     try:
         number = int(value)  # type: ignore[arg-type]
@@ -1507,15 +1519,41 @@ class SettingsHandler(BaseHTTPRequestHandler):
             threading.Timer(0.4, stop_http_server).start()
             return
 
+        if self.path == "/api/keywords/generate":
+            terms = _payload_terms(payload)
+            if not terms:
+                self._send_json(
+                    {
+                        "errors": [
+                            "Renseignez d'abord les termes de recherche : le "
+                            "générateur s'appuie dessus pour travailler."
+                        ]
+                    },
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            keywords = scoring.generate_keywords_from_terms(terms)
+            if not keywords:
+                self._send_json(
+                    {
+                        "errors": [
+                            "Les termes de recherche ne contiennent aucun mot "
+                            "exploitable pour les mots-clés."
+                        ]
+                    },
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            logger.info(
+                "Mots-clés générés depuis %s terme(s) : %s mot(s)-clé(s).",
+                len(terms),
+                len(keywords),
+            )
+            self._send_json({"keywords": keywords})
+            return
+
         if self.path == "/api/scoring/generate":
-            raw_terms = payload.get("terms")
-            if isinstance(raw_terms, str):
-                terms = [line.strip() for line in raw_terms.splitlines()]
-            elif isinstance(raw_terms, list):
-                terms = [str(value).strip() for value in raw_terms]
-            else:
-                terms = []
-            terms = [term for term in terms if term]
+            terms = _payload_terms(payload)
             if not terms:
                 self._send_json(
                     {

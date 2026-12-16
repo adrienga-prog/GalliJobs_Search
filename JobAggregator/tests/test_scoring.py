@@ -66,6 +66,14 @@ class GeneratorTests(unittest.TestCase):
         points = list(generated["title_scores"].values())
         self.assertEqual(points, sorted(points, reverse=True))
 
+    def test_keywords_from_terms(self) -> None:
+        keywords = scoring.generate_keywords_from_terms(
+            ["femme de ménage", "technicien de surface"]
+        )
+        self.assertIn("femme de menage", keywords)
+        self.assertIn("technicien de surface", keywords)
+        self.assertNotIn("de", keywords)
+
 
 class GeneratedBaremeTests(unittest.TestCase):
     def setUp(self) -> None:
