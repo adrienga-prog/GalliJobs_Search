@@ -445,7 +445,20 @@ button.activity:disabled:hover {
   margin-top: var(--space-stack);
 }
 
-.run-panel { margin-bottom: var(--run-margin-bottom); }
+.run-panel {
+  margin-bottom: var(--run-margin-bottom);
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 0.2s ease;
+}
+.run-panel.run-active {
+  box-shadow: inset 0 0 0 2px rgba(47, 191, 113, 0.9);
+}
+.run-panel.run-running {
+  box-shadow: inset 0 0 0 2px rgba(217, 130, 43, 0.95);
+}
+.run-panel.run-error {
+  box-shadow: inset 0 0 0 2px rgba(229, 72, 77, 0.95);
+}
 .run-head {
   position: relative;
   display: flex;

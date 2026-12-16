@@ -1298,6 +1298,7 @@ function renderRun(data) {
   activityHintPending = false;
   if (!data || !data.has_run || dismissed || activityPanelCollapsed) {
     $("run-panel").hidden = true;
+    $("run-panel").classList.remove("run-active", "run-running", "run-error");
     $("run-spinner").hidden = true;
     renderRunSummary(null);
     resetRunCopy();
@@ -1331,6 +1332,18 @@ function renderRun(data) {
 
   runRunning = running;
   $("run-panel").hidden = false;
+
+  const panel = $("run-panel");
+  const returncode = data.returncode;
+  const failed =
+    !data.running &&
+    (Boolean(data.error) ||
+      (returncode !== null &&
+        returncode !== undefined &&
+        Number(returncode) !== 0));
+  panel.classList.toggle("run-running", Boolean(data.running));
+  panel.classList.toggle("run-error", failed);
+  panel.classList.toggle("run-active", !data.running && !failed);
 
   const badge = $("run-badge");
   if (data.running) {
