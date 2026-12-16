@@ -193,36 +193,6 @@
           France métropolitaine.
         </p>
 
-        <fieldset id="geo-exclusions" class="field sites-fieldset">
-          <legend>Exclusions géographiques</legend>
-          <div class="site-grid">
-            <label class="check"><input type="checkbox" name="geo-exclusion" value="dom_tom"> Ignorer les DOM TOM</label>
-            <label class="check"><input type="checkbox" name="geo-exclusion" value="metropole"> Ignorer France métropolitaine</label>
-            <label class="check"><input type="checkbox" name="geo-exclusion" value="corse"> Ignorer la Corse</label>
-            <label class="check"><input type="checkbox" name="geo-exclusion" value="international"> Ignorer international</label>
-          </div>
-          <p id="geo-exclusion-hint" class="hint">
-            Cochez au maximum deux exclusions. Laissez tout décoché pour ne
-            filtrer aucune zone. La Corse est traitée séparément de la France
-            métropolitaine.
-          </p>
-        </fieldset>
-      </section>
-
-      <section class="card">
-        <h2>🧹 Filtres</h2>
-        <p class="hint">Un mot-clé par ligne. Ils sont normalisés automatiquement (minuscules, sans accents).</p>
-        <div class="grid">
-          <label class="field">
-            <span>Mots-clés (titre et description)</span>
-            <textarea id="keywords" rows="12" spellcheck="false"></textarea>
-          </label>
-          <label class="field">
-            <span>Mots-clés interdits (titre et description)</span>
-            <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
-          </label>
-        </div>
-
         <fieldset class="field sites-fieldset">
           <legend>Types de contrat acceptés</legend>
           <div class="site-grid">
@@ -260,6 +230,36 @@
             rayon.
           </p>
         </fieldset>
+
+        <fieldset id="geo-exclusions" class="field sites-fieldset">
+          <legend>Exclusions géographiques</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="dom_tom"> Ignorer les DOM TOM</label>
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="metropole"> Ignorer France métropolitaine</label>
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="corse"> Ignorer la Corse</label>
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="international"> Ignorer international</label>
+          </div>
+          <p id="geo-exclusion-hint" class="hint">
+            Cochez au maximum deux exclusions. Laissez tout décoché pour ne
+            filtrer aucune zone. La Corse est traitée séparément de la France
+            métropolitaine.
+          </p>
+        </fieldset>
+      </section>
+
+      <section class="card">
+        <h2>🧹 Mots-clés</h2>
+        <p class="hint">Un mot-clé par ligne. Ils sont normalisés automatiquement (minuscules, sans accents).</p>
+        <div class="grid">
+          <label class="field">
+            <span>Mots-clés (titre et description)</span>
+            <textarea id="keywords" rows="12" spellcheck="false"></textarea>
+          </label>
+          <label class="field">
+            <span>Mots-clés interdits (titre et description)</span>
+            <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
+          </label>
+        </div>
       </section>
 
       <section class="card">

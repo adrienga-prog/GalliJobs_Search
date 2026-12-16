@@ -471,18 +471,18 @@ Elle permet de régler :
   Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
-  en **jours**, et quatre cases d'**exclusions géographiques** :
-  **Ignorer les DOM TOM**, **Ignorer France métropolitaine**,
-  **Ignorer la Corse** et **Ignorer international** (0 à 2 cases maximum ; la
-  Corse est traitée séparément de la métropole). Une localisation de recherche
-  hors de France désactive les exclusions françaises ;
-- **Filtres** : listes de **mots-clés métier** et de **mots-clés interdits**
-  (titre et description), puis trois groupes de cases à cocher
-  **types de contrat** (CDI, CDD, freelance, stage, intérim, alternance),
-  **durée** (temps plein, temps partiel) et **télétravail** (aucun, partiel,
-  complet), avec l'option **« Ignorer la distance pour les offres hybrides »**.
-  Ces critères sont détectés dans l'annonce et restent indulgents : une offre
-  sans mention est conservée ;
+  en **jours**, puis trois groupes de cases à cocher **types de contrat**
+  (CDI, CDD, freelance, stage, intérim, alternance), **durée** (temps plein,
+  temps partiel) et **télétravail** (aucun, partiel, complet), avec l'option
+  **« Ignorer la distance pour les offres hybrides »**. Ces critères sont
+  détectés dans l'annonce et restent indulgents : une offre sans mention est
+  conservée ; et enfin quatre cases d'**exclusions géographiques** : **Ignorer
+  les DOM TOM**, **Ignorer France métropolitaine**, **Ignorer la Corse** et
+  **Ignorer international** (0 à 2 cases maximum ; la Corse est traitée
+  séparément de la métropole). Une localisation de recherche hors de France
+  désactive les exclusions françaises ;
+- **Mots-clés** : listes de **mots-clés métier** et de **mots-clés interdits**
+  (titre et description) ;
 - **Scoring** : barème de points propre à chaque profil, avec des lignes
   `mot-clé: points` pour le titre, la description et les malus ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
