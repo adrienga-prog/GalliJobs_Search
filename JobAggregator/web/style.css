@@ -702,7 +702,7 @@ form { display: grid; gap: var(--space-card); }
 .profile-schedule {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
   gap: var(--space-card);
   margin: 0 0 var(--space-card);
 }
