@@ -471,11 +471,11 @@ Elle permet de régler :
   Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
-  en **jours**, et trois cases d'**exclusions géographiques** :
-  **Ignorer les DOM TOM**, **Ignorer France métropolitaine** et
-  **Ignorer la Corse** (0 à 2 cases maximum ; la Corse est traitée
-  séparément de la métropole), plus la case **International** pour une
-  recherche hors de France (les exclusions françaises sont alors ignorées) ;
+  en **jours**, et quatre cases d'**exclusions géographiques** :
+  **Ignorer les DOM TOM**, **Ignorer France métropolitaine**,
+  **Ignorer la Corse** et **Ignorer international** (0 à 2 cases maximum ; la
+  Corse est traitée séparément de la métropole). Une localisation de recherche
+  hors de France désactive les exclusions françaises ;
 - **Filtres** : listes de **mots-clés métier** et de **mots-clés interdits**
   (titre et description), puis trois groupes de cases à cocher
   **types de contrat** (CDI, CDD, freelance, stage, intérim, alternance),
@@ -610,15 +610,15 @@ Après le filtrage, `geo_filter.py` calcule la distance entre la
 **ville de référence** du profil (interface → Recherche) et la ville de
 chaque offre, puis retire celles qui dépassent le rayon `DISTANCE_KM`.
 
-Les cases **Ignorer les DOM TOM**, **Ignorer France métropolitaine** et
-**Ignorer la Corse** s'appliquent avant le calcul de distance et retirent les
-offres des zones cochées (0 à 2 cases maximum). La Corse est une zone distincte
-de la France métropolitaine ; une localisation inconnue ou étrangère reste
-conservée par sécurité. Ces exclusions s'appliquent aussi aux offres en
-télétravail.
-La case **International** (ou une localisation hors de France, par exemple
-« Allemagne ») désactive ces exclusions : le bloc est alors grisé et les
-filtres français ne sont pas appliqués.
+Les cases **Ignorer les DOM TOM**, **Ignorer France métropolitaine**,
+**Ignorer la Corse** et **Ignorer international** s'appliquent avant le calcul
+de distance et retirent les offres des zones cochées (0 à 2 cases maximum). La
+Corse est une zone distincte de la France métropolitaine ; une localisation
+inconnue reste conservée par sécurité. « Ignorer international » retire les
+offres dont la localisation désigne clairement un pays étranger. Ces exclusions
+s'appliquent aussi aux offres en télétravail.
+Une localisation de recherche hors de France (par exemple « Allemagne »)
+désactive les exclusions françaises : le bloc est alors grisé.
 
 - **Télétravail complet** (`is_remote` ou type « remote / télétravail ») :
   la distance est ignorée, l'offre est conservée ;

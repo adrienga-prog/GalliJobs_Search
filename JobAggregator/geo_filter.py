@@ -428,6 +428,107 @@ def classify_location(value: object) -> str | None:
     return None
 
 
+_INTERNATIONAL_COUNTRY_NAMES = {
+    normalize_text(label) for label in config.INDEED_COUNTRY_LABELS.values()
+}
+_INTERNATIONAL_COUNTRY_NAMES.update(
+    {
+        "usa",
+        "united states",
+        "united states of america",
+        "uk",
+        "united kingdom",
+        "great britain",
+        "england",
+        "scotland",
+        "wales",
+        "ireland",
+        "canada",
+        "australia",
+        "new zealand",
+        "germany",
+        "spain",
+        "italy",
+        "belgium",
+        "switzerland",
+        "netherlands",
+        "luxembourg",
+        "portugal",
+        "poland",
+        "romania",
+        "morocco",
+        "tunisia",
+        "algeria",
+        "malaysia",
+        "singapore",
+        "japan",
+        "china",
+        "india",
+        "brazil",
+        "mexico",
+        "south africa",
+        "europe",
+        "emea",
+        "worldwide",
+        "remote worldwide",
+    }
+)
+_INTERNATIONAL_COUNTRY_CODES = {
+    "us",
+    "usa",
+    "uk",
+    "gb",
+    "ca",
+    "au",
+    "nz",
+    "de",
+    "es",
+    "it",
+    "be",
+    "ch",
+    "nl",
+    "lu",
+    "pt",
+    "ie",
+    "pl",
+    "ro",
+    "ma",
+    "tn",
+    "dz",
+    "my",
+    "sg",
+    "jp",
+    "cn",
+    "in",
+    "br",
+    "mx",
+    "za",
+}
+
+
+def is_international_location(value: object) -> bool:
+    """True si la localisation désigne clairement un lieu hors de France.
+
+    Une zone française reconnue n'est jamais internationale. Les localisations
+    vides, « Remote » ou inconnues restent hors de ce filtre (fail-open).
+    """
+    text = normalize_text(value)
+    if not text or text in {"remote", "teletravail"}:
+        return False
+    if classify_location(value):
+        return False
+
+    parts = [
+        normalize_text(part)
+        for part in str(value).split(",")
+        if normalize_text(part)
+    ]
+    for part in parts[-2:]:
+        if part in _INTERNATIONAL_COUNTRY_NAMES or part in _INTERNATIONAL_COUNTRY_CODES:
+            return True
+    return False
+
+
 def geocode_city(city: object) -> tuple[float, float] | None:
     """Coordonnées (latitude, longitude) d'une ville française."""
     name = clean_city(city)
@@ -547,9 +648,10 @@ def is_hybrid_job(row: pd.Series) -> bool:
 def apply_location_exclusions(jobs: pd.DataFrame) -> pd.DataFrame:
     """Retire les offres des zones cochées dans « Exclusions géographiques ».
 
-    Les zones inconnues et les localisations étrangères ne sont jamais
-    écartées par ce filtre. Sans zone sélectionnée, le tableau est renvoyé
-    inchangé (hors copie défensive).
+    Les zones inconnues restent conservées (fail-open). « Ignorer
+    international » retire les offres dont la localisation désigne clairement
+    un pays étranger. Sans zone sélectionnée, le tableau est renvoyé inchangé
+    (hors copie défensive).
     """
     selected = {
         zone for zone in getattr(config, "GEO_EXCLUSIONS", []) if zone
@@ -561,16 +663,26 @@ def apply_location_exclusions(jobs: pd.DataFrame) -> pd.DataFrame:
     ):
         return jobs.copy()
 
+    ignore_international = "international" in selected
     zones: list[str | None] = []
     keep: list[bool] = []
     examples: list[tuple[object, object, str]] = []
     for _, row in jobs.iterrows():
         zone = classify_location(row.get("location"))
-        zones.append(zone)
-        excluded = zone in selected
+        international = ignore_international and is_international_location(
+            row.get("location")
+        )
+        zones.append("international" if international else zone)
+        excluded = zone in selected or international
         keep.append(not excluded)
         if excluded and len(examples) < 5:
-            examples.append((row.get("title"), row.get("location"), str(zone)))
+            examples.append(
+                (
+                    row.get("title"),
+                    row.get("location"),
+                    "international" if international else str(zone),
+                )
+            )
 
     result = jobs.copy()
     result["geo_zone"] = pd.Series(zones, index=result.index)

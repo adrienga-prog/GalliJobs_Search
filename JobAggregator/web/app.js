@@ -26,7 +26,6 @@ let activityPanelCollapsed = false;
 let serverStopped = false;
 const CONTROL_URL = "http://127.0.0.1:8765";
 let savedSnapshot = null;
-let internationalAutoChecked = false;
 try {
   activityButtonUnlocked =
     window.localStorage.getItem("galliJobsActivityUnlocked") === "1";
@@ -470,37 +469,18 @@ function isForeignSearchLocation(value) {
 
 function updateGeoExclusionAvailability() {
   const fieldset = $("geo-exclusions");
-  const international = $("international");
   const hint = $("geo-exclusion-hint");
-  if (!fieldset || !international) return;
+  if (!fieldset) return;
   const foreign = isForeignSearchLocation($("location").value);
-  const blocked = international.checked || foreign;
-  fieldset.classList.toggle("geo-disabled", blocked);
-  // Hors France, la case International elle-même est gelée : il faut revenir
-  // à une localisation française pour pouvoir modifier les exclusions.
-  international.disabled = foreign;
+  fieldset.classList.toggle("geo-disabled", foreign);
   document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
-    checkbox.disabled = blocked;
+    checkbox.disabled = foreign;
   });
   if (hint) {
-    hint.textContent = blocked
-      ? "Recherche internationale : les exclusions DOM TOM, France métropolitaine et Corse ne s’appliquent pas."
-      : "Cochez au maximum deux exclusions. Laissez tout décoché pour ne filtrer aucune zone. La Corse est traitée séparément de la France métropolitaine.";
+    hint.textContent = foreign
+      ? "Recherche hors de France : les exclusions géographiques françaises ne s’appliquent pas."
+      : "Cochez au maximum deux exclusions. Laissez tout décoché pour ne filtrer aucune zone. « Ignorer international » retire les offres hors de France.";
   }
-}
-
-function syncInternationalFromLocation() {
-  const international = $("international");
-  if (!international) return;
-  const foreign = isForeignSearchLocation($("location").value);
-  if (foreign && !international.checked) {
-    international.checked = true;
-    internationalAutoChecked = true;
-  } else if (!foreign && internationalAutoChecked && international.checked) {
-    international.checked = false;
-    internationalAutoChecked = false;
-  }
-  updateGeoExclusionAvailability();
 }
 
 function setSaveBarVisible(visible) {
@@ -540,9 +520,6 @@ function fill(settings) {
     checkbox.checked = geoExclusions.has(checkbox.value);
   });
   limitGeoExclusions();
-  $("international").checked = Boolean(search.international);
-  internationalAutoChecked = false;
-  syncInternationalFromLocation();
   updateGeoExclusionAvailability();
 
   const filters = settings.filters;
@@ -609,7 +586,7 @@ function collect() {
       geo_exclusions: [
         ...document.querySelectorAll('input[name="geo-exclusion"]:checked'),
       ].map((checkbox) => checkbox.value),
-      international: $("international").checked,
+      international: isForeignSearchLocation($("location").value),
     },
     filters: {
       title_keywords: keywords,
@@ -2003,12 +1980,8 @@ if (scheduleCard) {
   scheduleCard.addEventListener("change", refreshSavedState);
 }
 
-$("location").addEventListener("input", syncInternationalFromLocation);
-$("location").addEventListener("change", syncInternationalFromLocation);
-$("international").addEventListener("change", () => {
-  internationalAutoChecked = false;
-  updateGeoExclusionAvailability();
-});
+$("location").addEventListener("input", updateGeoExclusionAvailability);
+$("location").addEventListener("change", updateGeoExclusionAvailability);
 
 const profileActiveButton = $("profile-active");
 if (profileActiveButton) {

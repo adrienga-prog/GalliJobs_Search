@@ -177,6 +177,30 @@ class GeoFilterTests(unittest.TestCase):
         self.assertEqual(zones["Paris"], "metropole")
         self.assertTrue(pd.isna(zones["Unknown"]))
 
+    def test_international_location_detection(self) -> None:
+        self.assertTrue(
+            geo_filter.is_international_location("Berlin, Allemagne")
+        )
+        self.assertTrue(geo_filter.is_international_location("London, UK"))
+        self.assertTrue(geo_filter.is_international_location("Austin, TX, USA"))
+        self.assertFalse(geo_filter.is_international_location("Paris, France"))
+        self.assertFalse(geo_filter.is_international_location("Lyon"))
+        self.assertFalse(geo_filter.is_international_location("Remote"))
+        self.assertFalse(geo_filter.is_international_location("Atlantide"))
+
+    def test_ignore_international_exclusion(self) -> None:
+        jobs = pd.DataFrame(
+            [
+                {"title": "Paris", "location": "Paris, France"},
+                {"title": "Berlin", "location": "Berlin, Allemagne"},
+                {"title": "Unknown", "location": "Atlantide"},
+            ]
+        )
+        config.GEO_EXCLUSIONS = ["international"]
+        result = geo_filter.apply_location_exclusions(jobs)
+
+        self.assertEqual(sorted(result["title"].tolist()), ["Paris", "Unknown"])
+
     def test_no_location_exclusion_keeps_everything(self) -> None:
         jobs = pd.DataFrame([{"title": "Paris", "location": "Paris, France"}])
         result = geo_filter.apply_location_exclusions(jobs)

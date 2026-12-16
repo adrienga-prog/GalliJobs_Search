@@ -150,12 +150,13 @@ class GeoExclusionSettingsTests(unittest.TestCase):
             self._read_exclusions(["corse", "corse", "inconnue"]), ["corse"]
         )
 
-    def test_interface_has_three_choices(self) -> None:
+    def test_interface_has_four_choices(self) -> None:
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
-        self.assertEqual(html.count('name="geo-exclusion"'), 3)
+        self.assertEqual(html.count('name="geo-exclusion"'), 4)
         self.assertIn("Ignorer les DOM TOM", html)
         self.assertIn("Ignorer France métropolitaine", html)
         self.assertIn("Ignorer la Corse", html)
+        self.assertIn("Ignorer international", html)
 
     def test_interface_has_server_lifecycle_buttons(self) -> None:
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
