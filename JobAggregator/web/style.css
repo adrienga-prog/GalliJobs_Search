@@ -270,14 +270,14 @@ body {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: var(--space-label);
+  gap: calc(var(--space-label) * 1.5);
   width: max-content;
   max-width: calc(100vw - 2 * var(--page-padding));
 }
 .topbar-toggle-side {
   display: flex;
   align-items: center;
-  gap: var(--space-label);
+  gap: calc(var(--space-label) * 1.5);
   min-width: 0;
 }
 .topbar-toggle-side:first-child { justify-content: flex-end; }
@@ -287,7 +287,7 @@ body {
   display: inline-flex;
   align-items: center;
   width: max-content;
-  padding: 2px var(--space-label);
+  padding: 4px calc(var(--space-label) * 1.5);
   border-radius: var(--radius-pill);
   background: var(--button-bg);
   color: var(--accent);
