@@ -759,6 +759,8 @@ form { display: grid; gap: var(--space-card); }
 }
 .profile-actions button {
   width: 100%;
+  padding-left: 6px;
+  padding-right: 6px;
   white-space: nowrap;
 }
 #profile-new.primary {
