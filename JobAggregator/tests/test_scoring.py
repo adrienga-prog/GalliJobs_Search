@@ -1,0 +1,116 @@
+"""Tests du générateur de barème (scoring généraliste, défauts vides)."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pandas as pd
+
+import scoring
+
+
+class DefaultsTests(unittest.TestCase):
+    def test_defaults_are_empty(self) -> None:
+        self.assertEqual(scoring.DEFAULT_TITLE_SCORES, {})
+        self.assertEqual(scoring.DEFAULT_DESCRIPTION_SCORES, {})
+        self.assertEqual(scoring.DEFAULT_PENALTY_SCORES, {})
+        self.assertEqual(
+            scoring.default_settings(),
+            {"title_scores": {}, "description_scores": {}, "penalty_scores": {}},
+        )
+
+    def test_clean_scores_accepts_empty(self) -> None:
+        self.assertEqual(scoring._clean_scores(None, {}), {})
+        self.assertEqual(scoring._clean_scores({}, {}), {})
+        self.assertEqual(scoring._clean_scores("sans deux-points", {}), {})
+
+
+class GeneratorTests(unittest.TestCase):
+    def test_single_word(self) -> None:
+        generated = scoring.generate_from_terms(["ménage"])
+        self.assertEqual(generated["title_scores"], {"menage": 50})
+        self.assertEqual(generated["description_scores"], {"menage": 15})
+
+    def test_multi_word_adds_significant_words(self) -> None:
+        generated = scoring.generate_from_terms(["femme de ménage"])
+        title = generated["title_scores"]
+        self.assertEqual(title["femme de menage"], 50)
+        self.assertEqual(title["femme"], 25)
+        self.assertEqual(title["menage"], 25)
+        self.assertNotIn("de", title)
+        description = generated["description_scores"]
+        self.assertEqual(description["femme de menage"], 15)
+        self.assertEqual(description["menage"], 10)
+
+    def test_trailing_contract_tokens_removed(self) -> None:
+        generated = scoring.generate_from_terms(["Employé de ménage H/F"])
+        self.assertIn("employe de menage", generated["title_scores"])
+        self.assertNotIn("h f", generated["title_scores"])
+
+    def test_plural_adds_singular(self) -> None:
+        generated = scoring.generate_from_terms(["nettoyages"])
+        self.assertIn("nettoyage", generated["title_scores"])
+
+    def test_ignores_empty_and_stopwords(self) -> None:
+        empty = {"title_scores": {}, "description_scores": {}}
+        self.assertEqual(scoring.generate_from_terms([]), empty)
+        self.assertEqual(scoring.generate_from_terms(["  "]), empty)
+        self.assertEqual(scoring.generate_from_terms(["de la"]), empty)
+
+    def test_scores_are_sorted(self) -> None:
+        generated = scoring.generate_from_terms(["agent de nettoyage", "nettoyage"])
+        points = list(generated["title_scores"].values())
+        self.assertEqual(points, sorted(points, reverse=True))
+
+
+class GeneratedBaremeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved = (
+            scoring.TITLE_SCORES,
+            scoring.DESCRIPTION_SCORES,
+            scoring.NEGATIVE_SCORES,
+        )
+
+    def tearDown(self) -> None:
+        (
+            scoring.TITLE_SCORES,
+            scoring.DESCRIPTION_SCORES,
+            scoring.NEGATIVE_SCORES,
+        ) = self._saved
+
+    def _apply(self, terms: list[str]) -> None:
+        generated = scoring.generate_from_terms(terms)
+        scoring.TITLE_SCORES = generated["title_scores"]
+        scoring.DESCRIPTION_SCORES = generated["description_scores"]
+        scoring.NEGATIVE_SCORES = {}
+
+    def test_matching_offer_is_scored(self) -> None:
+        self._apply(["femme de ménage", "technicien de surface"])
+        score, detail = scoring.evaluate_score(
+            pd.Series(
+                {
+                    "title": "Femme de ménage H/F",
+                    "description": "Entretien des locaux et ménage des bureaux.",
+                }
+            )
+        )
+        self.assertGreaterEqual(score, 30)
+        self.assertIn("femme de menage", detail)
+
+    def test_unrelated_offer_scores_zero(self) -> None:
+        self._apply(["femme de ménage"])
+        score, detail = scoring.evaluate_score(
+            pd.Series(
+                {"title": "Développeur Python", "description": "Backend Django."}
+            )
+        )
+        self.assertEqual(score, 0)
+        self.assertEqual(detail, "aucun mot-clé")
+
+
+if __name__ == "__main__":
+    unittest.main()

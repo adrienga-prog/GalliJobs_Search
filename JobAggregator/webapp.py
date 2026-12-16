@@ -1,0 +1,1804 @@
+"""webapp.py — Interface web locale pour les réglages de JobAggregator.
+
+Lancement :
+    python webapp.py
+    python webapp.py --port 9000 --no-browser
+
+Fonctionnalités :
+    - lecture / écriture des réglages du profil actif
+      (data/profiles/<profil>/settings.json) ;
+    - gestion des profils de recherche (création, duplication, sélection,
+      suppression) ;
+    - affichage de l'état (offres déjà vues, fichiers, webhook) ;
+    - journal d'activité par profil
+      (data/profiles/<profil>/activity.jsonl) ;
+    - option de journal de débogage (`logs/debug.log`) ;
+    - suppression de l'historique du profil (jobs_seen.json).
+
+Aucune dépendance supplémentaire : http.server de la bibliothèque standard.
+Les réglages enregistrés sont appliqués au prochain lancement de
+main.py --profile <profil>.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from jobspy.model import Site
+
+import activity
+import config
+import debug_log
+import discord_sender
+import filters
+import profiles
+import run_state
+import run_summary
+import scheduling
+import scoring
+from dedup import normalize_text
+
+logger = logging.getLogger("webapp")
+
+BASE_DIR = Path(__file__).resolve().parent
+WEB_DIR = BASE_DIR / "web"
+IMG_DIR = BASE_DIR / "Img"
+ALLOWED_SITES = [site.value for site in Site] + list(config.CUSTOM_SITES)
+WEBHOOK_PREFIXES = (
+    "https://discord.com/api/webhooks/",
+    "https://discordapp.com/api/webhooks/",
+    "https://ptb.discord.com/api/webhooks/",
+    "https://canary.discord.com/api/webhooks/",
+)
+STATE = {"profile": config.PROFILE_NAME}
+SERVER: ThreadingHTTPServer | None = None
+# Le serveur d'interface peut être arrêté depuis la page, mais la page doit
+# pouvoir le redémarrer. Un second serveur local très léger reste donc actif
+# sur ce port uniquement pour l'action « Démarrer le serveur ».
+SERVER_HOST = "127.0.0.1"
+SERVER_PORT = 8000
+CONTROL_PORT = 8765
+CONTROL_SERVER: ThreadingHTTPServer | None = None
+# Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
+CONTROL_KEEPALIVE = False
+
+RUN_LOG = config.LOG_DIR / "webapp_run.log"
+# Étape en cours de la collecte lancée par l'interface (écrite par main.py).
+RUN_PROGRESS = config.DATA_DIR / "webapp_progress.json"
+RUN_LOCK = threading.Lock()
+RUN = {
+    "process": None,
+    "handle": None,
+    "profile": None,
+    "profiles": [],
+    "started_at": None,
+    "finished_at": None,
+    "returncode": None,
+    "dismissed": False,
+    "queue": [],
+    "queue_total": 0,
+}
+STATIC_FILES = {
+    "/": ("settings.html", "text/html; charset=utf-8"),
+    "/manual.html": ("manual.html", "text/html; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+}
+IMAGE_FILES = {
+    "/Img/Clair.png": ("Clair.png", "image/png"),
+    "/Img/Sombre.png": ("Sombre.png", "image/png"),
+    "/Img/Favicon.png": ("Favicon.png", "image/png"),
+    # Alias court utilisé par la balise <link rel="icon"> des pages.
+    "/favicon.png": ("Favicon.png", "image/png"),
+}
+
+
+def _seen_count(path: Path | None = None) -> int:
+    """Nombre d'offres dans un jobs_seen.json (profil actif par défaut)."""
+    path = path or config.JOBS_SEEN_JSON
+    if not path.exists():
+        return 0
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return 0
+    jobs = data.get("jobs") if isinstance(data, dict) else None
+    return len(jobs) if isinstance(jobs, dict) else 0
+
+
+def _read_webhook() -> str:
+    """URL du webhook du profil actif (chaîne vide si absent)."""
+    try:
+        return config.DISCORD_WEBHOOK_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _read_apec_cookie() -> str:
+    """Cookie APEC commun aux profils (chaîne vide si absent)."""
+    try:
+        return config.APEC_COOKIE_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _ensure_ready() -> None:
+    """Migration des données + profil actif + rechargement des filtres."""
+    profiles.ensure_profiles()
+    available = profiles.list_profiles()
+    if not available:
+        profiles.ensure_profile(config.DEFAULT_PROFILE)
+        available = profiles.list_profiles()
+
+    profile = STATE.get("profile")
+    # Au démarrage de session, aucun JOBSPY_PROFILE n'est fourni : on reprend
+    # le dernier profil utilisé. Un redémarrage depuis l'interface transmet, lui,
+    # le profil actif dans l'environnement.
+    if not os.environ.get("JOBSPY_PROFILE"):
+        stored = profiles.load_active_profile()
+        if stored:
+            profile = stored
+
+    if profile not in available:
+        profile = (
+            config.DEFAULT_PROFILE
+            if config.DEFAULT_PROFILE in available
+            else available[0]
+        )
+
+    _apply_profile(profile)
+
+
+def _apply_profile(slug: str) -> None:
+    """Active un profil, recharge ses réglages et le mémorise pour la prochaine fois."""
+    STATE["profile"] = slug
+    config.set_profile(slug)
+    filters.reload_settings()
+    profiles.save_active_profile(slug)
+
+
+def profiles_payload() -> dict:
+    names = profiles.list_profiles()
+    enabled = {name: profiles.is_profile_enabled(name) for name in names}
+    return {
+        "profiles": names,
+        "current": STATE["profile"],
+        "enabled": enabled,
+        "enabled_profiles": [name for name in names if enabled[name]],
+    }
+
+
+def status_payload() -> dict:
+    """État des fichiers et du webhook (sans jamais exposer l'URL)."""
+    webhook_configured = bool(os.environ.get("DISCORD_WEBHOOK_URL", "").strip())
+    if not webhook_configured:
+        try:
+            webhook_configured = bool(
+                config.DISCORD_WEBHOOK_FILE.read_text(encoding="utf-8").strip()
+            )
+        except OSError:
+            webhook_configured = False
+
+    files = []
+    for path in (
+        config.JOBS_RAW_CSV,
+        config.JOBS_DEDUPED_CSV,
+        config.JOBS_FILTERED_CSV,
+        config.JOBS_SEEN_JSON,
+    ):
+        if path.exists():
+            stat = path.stat()
+            files.append(
+                {
+                    "name": path.name,
+                    "size": stat.st_size,
+                    "modified": datetime.fromtimestamp(stat.st_mtime).strftime(
+                        "%d/%m/%Y %H:%M"
+                    ),
+                }
+            )
+
+    return {
+        "seen_count": _seen_count(),
+        "seen_file_exists": config.JOBS_SEEN_JSON.exists(),
+        "webhook_configured": webhook_configured,
+        "apec_cookie_configured": bool(
+            _read_apec_cookie()
+            or os.environ.get("APEC_COOKIE", "").strip()
+            or str(config.APEC_COOKIE or "").strip()
+        ),
+        "settings_file_exists": config.SETTINGS_FILE.exists(),
+        "files": files,
+    }
+
+
+def activity_payload(limit: int = 200) -> dict:
+    """Journal d'activité du profil actif (entrées récentes d'abord)."""
+    slug = profiles.slugify(STATE["profile"])
+    entries = activity.load(slug, limit=limit)
+    path = activity.journal_path(slug)
+    try:
+        journal = path.relative_to(BASE_DIR).as_posix()
+    except ValueError:
+        journal = str(path)
+    return {
+        "profile": slug,
+        "entries": entries,
+        "count": len(entries),
+        "journal": journal,
+    }
+
+
+def reset_seen() -> int:
+    """Supprime l'historique des offres déjà vues. Renvoie le nombre supprimé."""
+    count = _seen_count()
+    if config.JOBS_SEEN_JSON.exists():
+        config.JOBS_SEEN_JSON.unlink()
+    return count
+
+
+def reset_all_seen() -> tuple[int, int]:
+    """Supprime l'historique de tous les profils.
+
+    Renvoie (nombre d'offres supprimées, nombre de profils traités).
+    """
+    total = 0
+    names = profiles.list_profiles()
+    for name in names:
+        path = config.PROFILES_DIR / name / "jobs_seen.json"
+        total += _seen_count(path)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+    return total, len(names)
+
+
+def _decode_log_line(raw: bytes) -> str:
+    """Décode une ligne de journal UTF-8 ou écrite par la console Windows."""
+    for offset in range(4):
+        try:
+            return raw[offset:].decode("utf-8-sig" if offset == 0 else "utf-8")
+        except UnicodeDecodeError:
+            continue
+    for encoding in ("cp1252", "cp850"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def _decode_log_bytes(data: bytes) -> str:
+    """Décode un journal pouvant mélanger UTF-8 et cp1252 (anciens .bat).
+
+    Les fichiers existants peuvent contenir un ancien passage cp1252 suivi de
+    passages UTF-8 après mise à jour des scripts. On choisit donc l'encodage
+    ligne par ligne : un décodage global produisait des « Ã© » sur la partie
+    UTF-8 ou des « � » sur la partie cp1252.
+    """
+    return "\n".join(_decode_log_line(line) for line in data.split(b"\n"))
+
+
+def _tail(path: Path, max_lines: int = 150, max_bytes: int = 200_000) -> list[str]:
+    """Dernières lignes d'un fichier de log (lecture limitée)."""
+    if not path.exists():
+        return []
+    try:
+        with path.open("rb") as file:
+            file.seek(0, os.SEEK_END)
+            size = file.tell()
+            file.seek(max(0, size - max_bytes))
+            data = file.read()
+    except OSError:
+        return []
+
+    text = _decode_log_bytes(data)
+    return text.splitlines()[-max_lines:]
+
+
+def _read_progress() -> dict | None:
+    """Dernière étape publiée par main.py (None si absente ou illisible)."""
+    if not RUN_PROGRESS.exists():
+        return None
+    try:
+        data = json.loads(RUN_PROGRESS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    try:
+        step = int(data.get("step") or 0)
+        total = int(data.get("total") or 0)
+    except (TypeError, ValueError):
+        return None
+
+    label = str(data.get("label") or "").strip()
+    if total <= 0 or not label:
+        return None
+    return {
+        "step": step,
+        "total": total,
+        "label": label,
+        "done": bool(data.get("done")),
+    }
+
+
+def _spawn_run_locked(profile: str, append: bool = False) -> None:
+    """Démarre main.py pour un profil (appelé avec RUN_LOCK)."""
+    config.LOG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        RUN_PROGRESS.unlink(missing_ok=True)
+    except OSError:
+        pass
+    run_summary.clear()
+    handle = RUN_LOG.open("ab" if append else "wb")
+    if append:
+        try:
+            handle.write(
+                (
+                    f"\n=== {datetime.now():%d/%m/%Y %H:%M:%S} | "
+                    f"profil={profile} ===\n"
+                ).encode("utf-8")
+            )
+            handle.flush()
+        except OSError:
+            pass
+
+    environment = dict(os.environ)
+    environment["PYTHONIOENCODING"] = "utf-8"
+    environment["JOBSPY_DEBUG"] = "1" if debug_log.enabled() else "0"
+    environment["JOBSPY_PROGRESS_FILE"] = str(RUN_PROGRESS)
+    # Marqueur explicite : main.py sait que le panneau est déjà suivi par RUN.
+    environment["GALLIJOBS_WEBAPP_RUN"] = "1"
+
+    command = [sys.executable, str(BASE_DIR / "main.py"), "--profile", profile]
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=str(BASE_DIR),
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            env=environment,
+        )
+    except OSError:
+        handle.close()
+        raise
+
+    RUN.update(
+        process=process,
+        handle=handle,
+        profile=profile,
+        started_at=time.time(),
+        finished_at=None,
+        returncode=None,
+        dismissed=False,
+    )
+
+
+def _finish_run_locked() -> None:
+    """Marque la collecte terminée et démarre le profil suivant éventuel."""
+    process = RUN["process"]
+    if process is None:
+        return
+
+    code = process.poll()
+    if code is None:
+        return
+
+    RUN["returncode"] = code
+    handle = RUN["handle"]
+    if handle is not None:
+        try:
+            handle.close()
+        except OSError:
+            pass
+
+    RUN["process"] = None
+    RUN["handle"] = None
+
+    queue = RUN.get("queue") or []
+    while queue:
+        next_profile = queue.pop(0)
+        try:
+            _spawn_run_locked(next_profile, append=True)
+            return
+        except OSError:
+            logger.exception(
+                "Impossible de lancer le profil suivant : %s", next_profile
+            )
+
+    RUN["finished_at"] = time.time()
+
+
+def _status_locked() -> dict:
+    running = RUN["process"] is not None
+    started = RUN["started_at"]
+    end = RUN["finished_at"] if not running else time.time()
+    elapsed = int(end - started) if started else 0
+
+    return {
+        "has_run": started is not None,
+        "running": running,
+        "profile": RUN["profile"],
+        "started_at": (
+            datetime.fromtimestamp(started).strftime("%d/%m/%Y %H:%M:%S")
+            if started
+            else None
+        ),
+        "elapsed_seconds": elapsed,
+        "returncode": RUN["returncode"],
+        "progress": _read_progress(),
+        "queue_remaining": len(RUN.get("queue") or []),
+        "queue_total": RUN.get("queue_total", 0),
+        "log_tail": _tail(RUN_LOG),
+        "summary": None if running else run_summary.read(),
+        "source": "manual",
+        "profiles": list(RUN.get("profiles") or []),
+        # Un bloc de résultat par profil : renseigné au fil d'une collecte
+        # « tous les profils », donc disponible même si le lot est en cours.
+        "summaries": run_summary.read_all(
+            RUN.get("profiles") or ([RUN["profile"]] if RUN["profile"] else [])
+        ),
+        "dismissed": bool(RUN.get("dismissed")) and started is not None,
+    }
+
+
+def _external_status(snapshot: dict) -> dict:
+    """Statut d'une collecte lancée hors interface (tâche planifiée)."""
+    slug = profiles.slugify(str(snapshot.get("profile") or STATE["profile"]))
+    started = float(snapshot.get("started_at") or 0)
+    running = bool(snapshot.get("running"))
+    end = time.time() if running else float(snapshot.get("finished_at") or time.time())
+    log_path = config.LOG_DIR / f"collecte_{slug}.log"
+    if not log_path.exists():
+        log_path = config.LOG_DIR / "aggregator.log"
+    started_display = snapshot.get("started_display")
+    if not started_display and started:
+        try:
+            started_display = datetime.fromtimestamp(started).strftime(
+                "%d/%m/%Y %H:%M:%S"
+            )
+        except (OSError, OverflowError, ValueError):
+            started_display = None
+    # Résumé du profil, uniquement s'il provient bien de ce passage (un run
+    # planifié interrompu ne doit pas afficher le résumé de la veille).
+    def _from_this_run(item: dict) -> bool:
+        try:
+            return float(item.get("finished_at") or 0) >= started
+        except (TypeError, ValueError):
+            return False
+
+    summaries = (
+        [item for item in run_summary.read_all([slug]) if _from_this_run(item)]
+        if not running
+        else []
+    )
+    return {
+        "has_run": True,
+        "running": running,
+        "profile": slug,
+        "started_at": started_display,
+        "elapsed_seconds": max(0, int(end - started)) if started else 0,
+        "returncode": None if running else snapshot.get("returncode"),
+        "progress": _read_progress(),
+        "queue_remaining": 0,
+        "queue_total": 1,
+        "log_tail": _tail(log_path),
+        "external": True,
+        "pid": snapshot.get("pid"),
+        "error": snapshot.get("error"),
+        "summary": None if running else run_summary.read(),
+        "source": "scheduled",
+        "profiles": [slug],
+        "summaries": summaries,
+        "dismissed": bool(snapshot.get("dismissed")),
+    }
+
+
+def _status_unlocked() -> dict:
+    """Statut courant sans acquérir le verrou (RUN_LOCK déjà détenu)."""
+    if RUN["process"] is not None:
+        return _status_locked()
+    external = run_state.snapshot()
+    if external:
+        external_started = float(external.get("started_at") or 0)
+        web_started = float(RUN["started_at"] or 0)
+        if external.get("running") or not web_started or external_started > web_started:
+            return _external_status(external)
+    return _status_locked()
+
+
+def run_status() -> dict:
+    with RUN_LOCK:
+        _finish_run_locked()
+        return _status_unlocked()
+
+
+def dismiss_run() -> dict:
+    """Masque le panneau de collecte terminé sans perdre son journal."""
+    with RUN_LOCK:
+        if RUN["process"] is not None:
+            raise RuntimeError("Une collecte est en cours : arrêtez-la d'abord.")
+        external = run_state.snapshot()
+        if external and external.get("running"):
+            raise RuntimeError("Une collecte est en cours : arrêtez-la d'abord.")
+        if RUN["started_at"] is None and external is None:
+            return _status_unlocked()
+        RUN["dismissed"] = True
+        if external:
+            run_state.set_dismissed(True)
+        return _status_unlocked()
+
+
+def show_run() -> dict:
+    """Réaffiche le panneau de la dernière collecte terminée."""
+    with RUN_LOCK:
+        RUN["dismissed"] = False
+        run_state.set_dismissed(False)
+        return _status_unlocked()
+
+
+def _ensure_collection_free() -> None:
+    """Refuse un lancement manuel si une autre collecte tourne déjà."""
+    holder = run_state.lock_holder()
+    if holder:
+        raise RuntimeError(
+            "Une collecte est déjà en cours (profil "
+            f"« {holder.get('profile')} », PID {holder.get('pid')}). "
+            "Attendez sa fin avant de lancer une collecte."
+        )
+
+
+def _reset_manual_schedule(profiles_list: list[str]) -> None:
+    """Recale le chrono des profils lancés manuellement.
+
+    Ne bloque jamais la collecte : un échec est seulement journalisé.
+    """
+    try:
+        ok, message = scheduling.reset_after_manual(profiles_list)
+    except Exception:  # noqa: BLE001 - la collecte doit continuer
+        logger.exception("Recalage de la planification impossible.")
+        return
+    if ok:
+        logger.info("Planification : %s", message)
+    else:
+        logger.warning("Planification : %s", message)
+
+
+def start_run(profile: str) -> dict:
+    """Lance main.py --profile <profil> en arrière-plan.
+
+    Le chrono du profil est remis à zéro : la prochaine exécution planifiée
+    devient « maintenant + fréquence ».
+    """
+    slug = profiles.slugify(profile)
+    if slug not in profiles.list_profiles():
+        raise ValueError("Profil introuvable.")
+    if not profiles.is_profile_enabled(slug):
+        raise ValueError("Ce profil est inactif : activez-le avant de lancer une collecte.")
+
+    with RUN_LOCK:
+        _finish_run_locked()
+        if RUN["process"] is not None:
+            raise RuntimeError("Une collecte est déjà en cours.")
+        _ensure_collection_free()
+
+        RUN["queue"] = []
+        RUN["queue_total"] = 1
+        # Nouveau lot : on repart d'une ardoise vierge côté résumés.
+        run_summary.clear_all()
+        RUN["profiles"] = [slug]
+        _spawn_run_locked(slug, append=False)
+        status = _status_locked()
+
+    _reset_manual_schedule([slug])
+    return status
+
+
+def start_run_all() -> dict:
+    """Lance les profils actifs l'un après l'autre en arrière-plan.
+
+    Le chrono de chaque profil du lot est remis à zéro (décalage de 10 min
+    entre profils).
+    """
+    available = profiles.enabled_profiles()
+    if not available:
+        raise ValueError("Aucun profil actif à lancer.")
+
+    with RUN_LOCK:
+        _finish_run_locked()
+        if RUN["process"] is not None:
+            raise RuntimeError("Une collecte est déjà en cours.")
+        _ensure_collection_free()
+
+        first, *remaining = available
+        RUN["queue"] = remaining
+        RUN["queue_total"] = len(available)
+        # Un résumé par profil : on vide l'historique du lot précédent.
+        run_summary.clear_all()
+        RUN["profiles"] = list(available)
+        _spawn_run_locked(first, append=False)
+        status = _status_locked()
+
+    _reset_manual_schedule(list(available))
+    return status
+
+
+def stop_run() -> dict:
+    """Arrête la collecte en cours (interface ou tâche planifiée)."""
+    with RUN_LOCK:
+        RUN["queue"] = []
+        RUN["queue_total"] = 0
+        process = RUN["process"]
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        external = run_state.snapshot()
+        if external and external.get("running"):
+            pid = external.get("pid")
+            run_state.terminate(pid)
+            run_state.finish_pid(
+                pid,
+                returncode=-1,
+                error="Collecte arrêtée depuis l'interface.",
+            )
+        _finish_run_locked()
+
+    return run_status()
+
+
+def current_settings() -> dict:
+    """Réglages effectifs (settings.json par-dessus les valeurs par défaut)."""
+    base = {
+        "search": {
+            "sites": list(config.SITES),
+            "search_terms": list(config.SEARCH_TERMS),
+            "location": config.LOCATION,
+            "country_indeed": config.COUNTRY_INDEED,
+            "distance_km": config.DISTANCE_KM,
+            "reference_city": config.REFERENCE_CITY,
+            "results_wanted": config.RESULTS_WANTED,
+            "search_delay_seconds": config.SEARCH_DELAY_SECONDS,
+            "hours_old": config.HOURS_OLD,
+            "description_format": config.DESCRIPTION_FORMAT,
+            "proxies": list(config.PROXIES),
+            "verbose_jobspy": config.VERBOSE_JOBSPY,
+            "distance_ignore_hybrid": config.DISTANCE_IGNORE_HYBRID,
+            "geo_exclusions": list(config.GEO_EXCLUSIONS),
+            "international": config.INTERNATIONAL,
+        },
+        "filters": {
+            "title_keywords": list(filters.DEFAULT_TITLE_KEYWORDS),
+            "description_keywords": list(filters.DEFAULT_DESCRIPTION_KEYWORDS),
+            "reject_keywords": list(filters.DEFAULT_TITLE_REJECT_KEYWORDS),
+            "description_reject_keywords": [],
+            "contract_types": list(filters.DEFAULT_CONTRACT_TYPES),
+            "work_durations": list(filters.DEFAULT_WORK_DURATIONS),
+            "remote_modes": list(filters.DEFAULT_REMOTE_MODES),
+            "min_description_hits": filters.DEFAULT_MIN_DESCRIPTION_HITS,
+        },
+        "scoring": scoring.default_settings(),
+        "discord": {
+            "min_score": config.DISCORD_MIN_SCORE,
+            "delay_seconds": config.DISCORD_DELAY_SECONDS,
+            "description_max_chars": config.DISCORD_DESCRIPTION_MAX_CHARS,
+            "webhook_url": _read_webhook(),
+        },
+        "schedule": {**scheduling.load(), "tasks": scheduling.tasks_status()},
+        "apec_cookie": _read_apec_cookie(),
+    }
+
+    saved = config.load_settings()
+    for section in ("search", "filters", "scoring", "discord"):
+        values = saved.get(section)
+        if isinstance(values, dict):
+            base[section].update(values)
+
+    # Un ancien réglage contenant les trois zones est ramené aux deux
+    # premières : l'interface ne doit jamais présenter trois cases cochées.
+    base["search"]["geo_exclusions"] = config._as_geo_exclusions(
+        base["search"].get("geo_exclusions")
+    )
+
+    # Option supprimée : les descriptions sont toujours téléchargées. On ignore
+    # une éventuelle valeur héritée d'un ancien settings.json.
+    base["search"].pop("fetch_descriptions", None)
+
+    # Profils créés avant les critères contrat / durée / télétravail :
+    # on traduit l'ancien `job_types` pour que l'interface montre les bonnes
+    # cases cochées (et le prochain enregistrement migre le fichier).
+    saved_filters = saved.get("filters")
+    if isinstance(saved_filters, dict):
+        migrated = filters.migrate_legacy_selection(saved_filters)
+        if migrated:
+            base["filters"].pop("job_types", None)
+            base["filters"].update(migrated)
+    return base
+
+
+def _as_dict(value: object) -> dict:
+    """Section du payload JSON (dict vide si absente ou de type invalide)."""
+    return value if isinstance(value, dict) else {}
+
+
+def _clean_strings(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _clean_keywords(value: object) -> list[str]:
+    cleaned = [normalize_text(item) for item in _clean_strings(value)]
+    return list(dict.fromkeys(item for item in cleaned if item))
+
+
+def _clamp_int(value: object, default: int, minimum: int, maximum: int) -> int:
+    try:
+        number = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, number))
+
+
+def _clamp_float(value: object, default: float, minimum: float, maximum: float) -> float:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, number))
+
+
+def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
+    """Valide et enregistre les réglages. Renvoie (réglages, erreurs)."""
+    errors: list[str] = []
+    search = _as_dict(payload.get("search"))
+    filter_values = _as_dict(payload.get("filters"))
+    scoring_values = _as_dict(payload.get("scoring"))
+    discord = _as_dict(payload.get("discord"))
+    schedule_block = _as_dict(payload.get("schedule"))
+    schedule_values = scheduling.load()
+    if schedule_block:
+        try:
+            schedule_values = {
+                **schedule_values,
+                "interval_hours": scheduling.normalize_interval(
+                    schedule_block.get("interval_hours")
+                ),
+            }
+        except ValueError as exc:
+            errors.append(str(exc))
+
+    sites = [
+        site for site in _clean_strings(search.get("sites")) if site in ALLOWED_SITES
+    ]
+    if not sites:
+        errors.append("Sélectionnez au moins un site valide.")
+
+    search_terms = _clean_strings(search.get("search_terms"))
+    if not search_terms:
+        errors.append("Ajoutez au moins un terme de recherche.")
+
+    location = str(search.get("location", "")).strip()
+    if not location:
+        errors.append("La localisation est obligatoire.")
+
+    geo_exclusions = [
+        value
+        for value in (
+            item.lower() for item in _clean_strings(search.get("geo_exclusions"))
+        )
+        if value in config.GEO_EXCLUSIONS_VALUES
+    ]
+    geo_exclusions = list(dict.fromkeys(geo_exclusions))
+    if len(geo_exclusions) > config.GEO_EXCLUSIONS_MAX:
+        errors.append(
+            "Cochez au maximum deux exclusions géographiques parmi "
+            "« Ignorer les DOM TOM », « Ignorer France métropolitaine » "
+            "et « Ignorer la Corse »."
+        )
+
+    country_indeed = str(search.get("country_indeed", "")).strip()
+    if not config.normalize_indeed_country(country_indeed):
+        errors.append(
+            "Pays pour Indeed non reconnu : indiquez un pays supporté par "
+            "JobSpy (france, belgium, switzerland, uk, usa…)."
+        )
+
+    title_keywords = _clean_keywords(filter_values.get("title_keywords"))
+    if not title_keywords:
+        errors.append("Ajoutez au moins un mot-clé de titre.")
+
+    contract_types = [
+        value
+        for value in _clean_strings(filter_values.get("contract_types"))
+        if value.lower() in filters.CONTRACT_TYPES
+    ]
+    contract_types = [value.lower() for value in contract_types]
+    if not contract_types:
+        errors.append("Sélectionnez au moins un type de contrat.")
+
+    work_durations = [
+        value
+        for value in _clean_strings(filter_values.get("work_durations"))
+        if value.lower() in filters.WORK_DURATIONS
+    ]
+    work_durations = [value.lower() for value in work_durations]
+    if not work_durations:
+        errors.append("Sélectionnez au moins une durée (temps plein / partiel).")
+
+    remote_modes = [
+        value
+        for value in _clean_strings(filter_values.get("remote_modes"))
+        if value.lower() in filters.REMOTE_MODES
+    ]
+    remote_modes = [value.lower() for value in remote_modes]
+    if not remote_modes:
+        errors.append("Sélectionnez au moins un mode de télétravail.")
+
+    webhook_url = str(discord.get("webhook_url", "")).strip()
+    if webhook_url and not webhook_url.startswith(WEBHOOK_PREFIXES):
+        errors.append("L'URL du webhook Discord est invalide.")
+
+    # Cookie APEC : stocké dans data/apec_cookie.txt (jamais dans settings.json).
+    # Le champ n'existe plus dans l'interface : si l'API ne fournit pas la clé,
+    # on conserve le fichier existant (utile pour le mode HTTP de secours).
+    apec_cookie_provided = "apec_cookie" in payload
+    apec_cookie = _read_apec_cookie()
+    if apec_cookie_provided:
+        apec_cookie = str(payload.get("apec_cookie") or "").strip()
+        if len(apec_cookie) > 8000:
+            errors.append("Le cookie APEC est trop long (8 000 caractères maximum).")
+
+    if errors:
+        return None, errors
+
+    settings = {
+        "search": {
+            "sites": sites,
+            "search_terms": search_terms,
+            "location": location,
+            "country_indeed": config.normalize_indeed_country(country_indeed)
+            or country_indeed,
+            "distance_km": _clamp_int(
+                search.get("distance_km"),
+                50,
+                config.DISTANCE_KM_MIN,
+                config.DISTANCE_KM_MAX,
+            ),
+            "reference_city": str(search.get("reference_city", "")).strip()
+            or config.REFERENCE_CITY,
+            "results_wanted": _clamp_int(search.get("results_wanted"), 100, 1, 100),
+            "search_delay_seconds": _clamp_float(
+                search.get("search_delay_seconds"), 0.5, 0.0, 60.0
+            ),
+            "hours_old": _clamp_int(search.get("hours_old"), 168, 1, 720),
+            "distance_ignore_hybrid": bool(
+                search.get("distance_ignore_hybrid", False)
+            ),
+            "geo_exclusions": geo_exclusions,
+            "international": bool(search.get("international", False)),
+            "description_format": (
+                search.get("description_format")
+                if search.get("description_format") in {"markdown", "plain"}
+                else "markdown"
+            ),
+            "proxies": _clean_strings(search.get("proxies")),
+            "verbose_jobspy": _clamp_int(search.get("verbose_jobspy"), 1, 0, 2),
+        },
+        "filters": {
+            "title_keywords": title_keywords,
+            "description_keywords": _clean_keywords(
+                filter_values.get("description_keywords")
+            ),
+            "reject_keywords": _clean_keywords(
+                filter_values.get("reject_keywords")
+            ),
+            "description_reject_keywords": _clean_keywords(
+                filter_values.get("description_reject_keywords")
+            ),
+            "contract_types": contract_types,
+            "work_durations": work_durations,
+            "remote_modes": remote_modes,
+            "min_description_hits": _clamp_int(
+                filter_values.get("min_description_hits"),
+                filters.MIN_DESCRIPTION_HITS,
+                1,
+                10,
+            ),
+        },
+        "scoring": {
+            "title_scores": scoring._clean_scores(
+                scoring_values.get("title_scores"),
+                scoring.DEFAULT_TITLE_SCORES,
+            ),
+            "description_scores": scoring._clean_scores(
+                scoring_values.get("description_scores"),
+                scoring.DEFAULT_DESCRIPTION_SCORES,
+            ),
+            "penalty_scores": scoring._clean_scores(
+                scoring_values.get("penalty_scores"),
+                scoring.DEFAULT_PENALTY_SCORES,
+            ),
+        },
+        "discord": {
+            "min_score": _clamp_int(discord.get("min_score"), 30, 0, 500),
+            "delay_seconds": _clamp_float(
+                discord.get("delay_seconds"), 2.0, 0.0, 60.0
+            ),
+            "description_max_chars": _clamp_int(
+                discord.get("description_max_chars"), 800, 200, 3500
+            ),
+        },
+        # Seule la fréquence est écrite dans le settings.json du profil ;
+        # l'état des tâches et le nom du profil restent dans la réponse API.
+        "schedule": {"interval_hours": schedule_values["interval_hours"]},
+    }
+
+    config.PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = config.SETTINGS_FILE.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(settings, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(config.SETTINGS_FILE)
+
+    if webhook_url:
+        config.DISCORD_WEBHOOK_FILE.write_text(webhook_url + "\n", encoding="utf-8")
+    elif config.DISCORD_WEBHOOK_FILE.exists():
+        config.DISCORD_WEBHOOK_FILE.unlink()
+
+    if apec_cookie_provided:
+        if apec_cookie:
+            config.APEC_COOKIE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            config.APEC_COOKIE_FILE.write_text(apec_cookie + "\n", encoding="utf-8")
+        elif config.APEC_COOKIE_FILE.exists():
+            config.APEC_COOKIE_FILE.unlink()
+
+    settings["discord"]["webhook_url"] = webhook_url
+    settings["apec_cookie"] = apec_cookie
+
+    # Réponse API : la fréquence, le profil concerné et l'état réel des tâches
+    # Windows (pour que le bandeau soit à jour dès l'enregistrement).
+    settings["schedule"] = {
+        **schedule_values,
+        "tasks": scheduling.tasks_status(force=True),
+    }
+
+    return settings, []
+
+
+class SettingsHandler(BaseHTTPRequestHandler):
+    """Serveur HTTP minimal : page de réglages + API JSON."""
+
+    server_version = "GalliJobsSearch/1.0"
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        logger.info("%s - %s", self.address_string(), format % args)
+
+    def _send_json(self, payload: dict, status: HTTPStatus = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_static(self, filename: str, content_type: str) -> None:
+        path = WEB_DIR / filename
+        if not path.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "Fichier introuvable")
+            return
+        body = path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_image(self, filename: str, content_type: str) -> None:
+        path = IMG_DIR / filename
+        if not path.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "Image introuvable")
+            return
+        body = path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_download(self, path: Path, filename: str) -> None:
+        """Télécharge un fichier de log sans le mettre en cache."""
+        if not path.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "Journal introuvable")
+            return
+        body = path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header(
+            "Content-Disposition", f'attachment; filename="{filename}"'
+        )
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlsplit(self.path).path
+        if path == "/api/settings":
+            self._send_json(current_settings())
+        elif path == "/api/status":
+            self._send_json(status_payload())
+        elif path == "/api/profiles":
+            self._send_json(profiles_payload())
+        elif path == "/api/activity":
+            self._send_json(activity_payload())
+        elif path == "/api/schedule":
+            self._send_json(
+                {"schedule": {**scheduling.load(), "tasks": scheduling.tasks_status()}}
+            )
+        elif path == "/api/countries":
+            self._send_json({"countries": config.indeed_country_options()})
+        elif path == "/api/run":
+            self._send_json(run_status())
+        elif path == "/api/debug":
+            self._send_json(debug_log.status())
+        elif path == "/debug.log":
+            self._send_download(debug_log.LOG_FILE, "galliJobs-debug.log")
+        elif path == "/favicon.ico":
+            # Redirige les navigateurs qui demandent l'icône par défaut.
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", "/favicon.png")
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        elif path in IMAGE_FILES:
+            filename, content_type = IMAGE_FILES[path]
+            self._send_image(filename, content_type)
+        elif path in STATIC_FILES:
+            filename, content_type = STATIC_FILES[path]
+            self._send_static(filename, content_type)
+        else:
+            self.send_error(HTTPStatus.NOT_FOUND, "Page inconnue")
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 1_000_000:
+            self._send_json({"errors": ["Requête invalide."]}, HTTPStatus.BAD_REQUEST)
+            return
+
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json({"errors": ["JSON invalide."]}, HTTPStatus.BAD_REQUEST)
+            return
+
+        if not isinstance(payload, dict):
+            self._send_json(
+                {"errors": ["Objet JSON attendu."]}, HTTPStatus.BAD_REQUEST
+            )
+            return
+
+        if self.path == "/api/debug":
+            enabled = payload.get("enabled") is True
+            try:
+                state = debug_log.save(enabled)
+            except OSError as exc:
+                self._send_json(
+                    {"errors": [f"Journal de débogage : {exc}"]},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+                return
+            logger.info(
+                "Journal de débogage : %s", "activé" if enabled else "désactivé"
+            )
+            self._send_json(state)
+            return
+
+        if self.path == "/api/run/all":
+            try:
+                status = start_run_all()
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            except (RuntimeError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.CONFLICT)
+                return
+            logger.info("Collecte lancée pour tous les profils.")
+            self._send_json(status)
+            return
+
+        if self.path == "/api/run":
+            profile = str(payload.get("profile") or STATE["profile"]).strip()
+            try:
+                status = start_run(profile)
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            except (RuntimeError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.CONFLICT)
+                return
+            logger.info("Collecte lancée : %s (Discord: oui)", profile)
+            self._send_json(status)
+            return
+
+        if self.path == "/api/run/stop":
+            status = stop_run()
+            logger.info("Collecte arrêtée à la demande.")
+            self._send_json(status)
+            return
+
+        if self.path == "/api/run/dismiss":
+            try:
+                status = dismiss_run()
+            except RuntimeError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.CONFLICT)
+                return
+            logger.info("Panneau d'activité masqué.")
+            self._send_json(status)
+            return
+
+        if self.path == "/api/run/show":
+            status = show_run()
+            logger.info("Panneau d'activité réaffiché.")
+            self._send_json(status)
+            return
+
+        if self.path == "/api/profiles/select":
+            slug = profiles.slugify(str(payload.get("name", "")))
+            if slug not in profiles.list_profiles():
+                self._send_json(
+                    {"errors": ["Profil introuvable."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            _apply_profile(slug)
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "settings": current_settings(),
+                    "status": status_payload(),
+                }
+            )
+            return
+
+        if self.path == "/api/profiles/enabled":
+            name = profiles.slugify(str(payload.get("name", "")))
+            if name not in profiles.list_profiles():
+                self._send_json(
+                    {"errors": ["Profil introuvable."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            enabled = payload.get("enabled")
+            if not isinstance(enabled, bool):
+                self._send_json(
+                    {"errors": ["État du profil invalide."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            if not enabled:
+                process = RUN.get("process")
+                if process is not None and RUN.get("profile") == name:
+                    self._send_json(
+                        {
+                            "errors": [
+                                "Une collecte est en cours pour ce profil : "
+                                "attendez la fin avant de le désactiver."
+                            ]
+                        },
+                        HTTPStatus.CONFLICT,
+                    )
+                    return
+                task_ok, task_message = scheduling.remove_profile_task(name)
+                if not task_ok:
+                    self._send_json(
+                        {"errors": [task_message]},
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                    )
+                    return
+            else:
+                task_ok, task_message = True, "Aucune tâche recréée automatiquement."
+            try:
+                profiles.set_profile_enabled(name, enabled)
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            logger.info(
+                "Profil %s : %s", name, "activé" if enabled else "désactivé"
+            )
+            message = (
+                f"Profil « {name} » activé. Appliquez la fréquence pour "
+                "recréer sa tâche planifiée."
+                if enabled
+                else f"Profil « {name} » désactivé ; sa tâche planifiée a été supprimée."
+            )
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "message": message,
+                    "task_ok": task_ok,
+                    "task_message": task_message,
+                }
+            )
+            return
+
+        if self.path == "/api/profiles/create":
+            name = str(payload.get("name", "")).strip()
+            copy_value = payload.get("copy_from")
+            copy_from = str(copy_value).strip() if copy_value else ""
+            if not copy_from or copy_from.lower() in {"none", "null"}:
+                copy_from = None
+            try:
+                slug = profiles.create_profile(name, copy_from)
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            _apply_profile(slug)
+            logger.info("Profil créé : %s", slug)
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "settings": current_settings(),
+                    "status": status_payload(),
+                }
+            )
+            return
+
+        if self.path == "/api/profiles/delete":
+            if payload.get("confirm") is not True:
+                self._send_json(
+                    {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            try:
+                profiles.delete_profile(str(payload.get("name", "")))
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            available = profiles.list_profiles()
+            if STATE["profile"] not in available:
+                _apply_profile(available[0])
+            logger.info("Profil supprimé (déplacé dans .trash).")
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "settings": current_settings(),
+                    "status": status_payload(),
+                }
+            )
+            return
+
+        if self.path == "/api/profiles/rename":
+            if RUN["process"] is not None or RUN.get("queue"):
+                self._send_json(
+                    {"errors": ["Collecte en cours : arrête-la avant de renommer."]},
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            try:
+                result = profiles.rename_profile(
+                    str(payload.get("name", "")),
+                    str(payload.get("new_name", "")),
+                )
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+
+            task_ok, task_message = True, ""
+            if result["bat"]:
+                task_ok, task_message = scheduling.rename_task(
+                    result["old"], result["new"], result["bat"]
+                )
+
+            if result["old"] == STATE["profile"]:
+                _apply_profile(result["new"])
+
+            logger.info(
+                "Profil renommé : %s -> %s (script %s, journal %s)",
+                result["old"],
+                result["new"],
+                result["bat"] or "absent",
+                "renommé" if result["log"] else "inchangé",
+            )
+            message = f"Profil « {result['old']} » renommé en « {result['new']} »."
+            if task_message:
+                message += " " + task_message
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "settings": current_settings(),
+                    "status": status_payload(),
+                    "message": message,
+                    "task_ok": task_ok,
+                }
+            )
+            return
+
+        if self.path == "/api/restart":
+            if RUN["process"] is not None or RUN.get("queue"):
+                self._send_json(
+                    {
+                        "errors": [
+                            "Collecte en cours : attendez la fin avant de "
+                            "redémarrer le serveur."
+                        ]
+                    },
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            logger.info("Redémarrage du serveur demandé depuis l'interface.")
+            self._send_json(
+                {"ok": True, "message": "Le serveur redémarre, la page va se reconnecter…"}
+            )
+            threading.Timer(0.5, _restart_process).start()
+            return
+
+        if self.path == "/api/server/stop":
+            if RUN["process"] is not None or RUN.get("queue"):
+                self._send_json(
+                    {
+                        "errors": [
+                            "Une collecte est en cours : arrêtez-la avant d'arrêter le serveur."
+                        ]
+                    },
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            external = run_state.snapshot()
+            if external and external.get("running"):
+                self._send_json(
+                    {
+                        "errors": [
+                            "Une collecte planifiée est en cours : arrêtez-la avant "
+                            "d'arrêter le serveur."
+                        ]
+                    },
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            if CONTROL_SERVER is None:
+                self._send_json(
+                    {
+                        "errors": [
+                            "Le service local de redémarrage est indisponible : "
+                            "le serveur ne peut pas être arrêté depuis la page."
+                        ]
+                    },
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            global CONTROL_KEEPALIVE
+            CONTROL_KEEPALIVE = True
+            logger.info("Arrêt du serveur demandé depuis l'interface.")
+            self._send_json(
+                {
+                    "ok": True,
+                    "message": "Le serveur est arrêté. Utilisez « Démarrer le serveur » pour le relancer.",
+                }
+            )
+            threading.Timer(0.4, stop_http_server).start()
+            return
+
+        if self.path == "/api/scoring/generate":
+            raw_terms = payload.get("terms")
+            if isinstance(raw_terms, str):
+                terms = [line.strip() for line in raw_terms.splitlines()]
+            elif isinstance(raw_terms, list):
+                terms = [str(value).strip() for value in raw_terms]
+            else:
+                terms = []
+            terms = [term for term in terms if term]
+            if not terms:
+                self._send_json(
+                    {
+                        "errors": [
+                            "Renseignez d'abord les termes de recherche : le "
+                            "générateur s'appuie dessus pour travailler."
+                        ]
+                    },
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            generated = scoring.generate_from_terms(terms)
+            if not generated["title_scores"]:
+                self._send_json(
+                    {
+                        "errors": [
+                            "Les termes de recherche ne contiennent aucun mot "
+                            "exploitable pour le scoring."
+                        ]
+                    },
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            logger.info(
+                "Scoring généré depuis %s terme(s) : %s mot(s)-clé(s) titre, "
+                "%s en description.",
+                len(terms),
+                len(generated["title_scores"]),
+                len(generated["description_scores"]),
+            )
+            self._send_json({"scoring": generated})
+            return
+
+        if self.path == "/api/discord-test":
+            success = discord_sender.send_test_message()
+            message = (
+                "Message de test envoyé sur Discord."
+                if success
+                else "Échec : vérifiez l'URL du webhook Discord du profil."
+            )
+            logger.info("Test Discord : %s", "OK" if success else "échec")
+            self._send_json({"ok": success, "message": message})
+            return
+
+        if self.path == "/api/schedule":
+            schedule_section = payload.get("schedule")
+            block = schedule_section if isinstance(schedule_section, dict) else payload
+            try:
+                # Filet de sécurité : le script de collecte est créé avec le
+                # profil, mais on le recrée s'il a été supprimé à la main.
+                profiles.ensure_collect_bat(config.PROFILE_NAME)
+                ok, message, schedule = scheduling.apply(block.get("interval_hours"))
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            # Relit les tâches réellement enregistrées (sans cache) pour que
+            # le bandeau affiche tout de suite la bonne prochaine exécution.
+            tasks = scheduling.tasks_status(force=True)
+            task = scheduling.profile_task(tasks)
+            if ok and task is None:
+                ok = False
+                message = (
+                    f"Aucune tâche créée pour « {config.PROFILE_NAME} » : vérifiez "
+                    "le journal et le Planificateur de tâches Windows."
+                )
+            elif ok and task:
+                next_run = str(task.get("next_run") or "")
+                if "T" in next_run:
+                    time_label = next_run.split("T", 1)[1][:5].replace(":", "h")
+                    message = (
+                        f"Tâche de « {config.PROFILE_NAME} » reprogrammée "
+                        f"({schedule['interval_hours']} h). Prochaine exécution "
+                        f"à {time_label}."
+                    )
+            schedule["tasks"] = tasks
+            logger.info("Planification : %s", message)
+            self._send_json(
+                {"ok": ok, "message": message, "schedule": schedule}
+            )
+            return
+
+        if self.path == "/api/settings":
+            settings, errors = save_settings(payload)
+            if errors:
+                self._send_json({"errors": errors}, HTTPStatus.BAD_REQUEST)
+                return
+            logger.info("Réglages enregistrés dans %s", config.SETTINGS_FILE)
+            self._send_json({"settings": settings})
+            return
+        if self.path == "/api/activity/clear":
+            if payload.get("confirm") is not True:
+                self._send_json(
+                    {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            deleted = activity.clear(STATE["profile"])
+            logger.info(
+                "Journal d'activité effacé pour le profil %s (%s entrée(s)).",
+                STATE["profile"],
+                deleted,
+            )
+            self._send_json(
+                {"deleted": deleted, "activity": activity_payload()}
+            )
+            return
+        if self.path == "/api/activity/clear/all":
+            if payload.get("confirm") is not True:
+                self._send_json(
+                    {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            deleted, profile_count = activity.clear_all()
+            logger.info(
+                "Journaux d'activité effacés pour tous les profils "
+                "(%s entrée(s), %s profil(s)).",
+                deleted,
+                profile_count,
+            )
+            self._send_json(
+                {
+                    "deleted": deleted,
+                    "profiles": profile_count,
+                    "activity": activity_payload(),
+                }
+            )
+            return
+        if self.path == "/api/reset-seen/all":
+            if payload.get("confirm") is not True:
+                self._send_json(
+                    {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            deleted, profile_count = reset_all_seen()
+            logger.info(
+                "Historique supprimé pour tous les profils (%s offre(s), %s profil(s)).",
+                deleted,
+                profile_count,
+            )
+            self._send_json(
+                {
+                    "deleted": deleted,
+                    "profiles": profile_count,
+                    "status": status_payload(),
+                }
+            )
+            return
+
+        elif self.path == "/api/reset-seen":
+            if payload.get("confirm") is not True:
+                self._send_json(
+                    {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            count = reset_seen()
+            logger.info("Historique supprimé (%s offre(s)).", count)
+            self._send_json({"deleted": count, "status": status_payload()})
+        else:
+            self.send_error(HTTPStatus.NOT_FOUND, "Action inconnue")
+
+
+def _start_http_server_from_control() -> tuple[HTTPStatus, dict]:
+    """Redémarre le serveur d'interface depuis le contrôle local."""
+    global SERVER
+
+    if SERVER is not None:
+        return HTTPStatus.OK, {
+            "ok": True,
+            "message": "Le serveur est déjà démarré.",
+            "already_running": True,
+        }
+    try:
+        server = start_server(SERVER_HOST, SERVER_PORT)
+    except OSError as exc:
+        logger.exception("Impossible de démarrer le serveur depuis le contrôle local.")
+        return HTTPStatus.INTERNAL_SERVER_ERROR, {
+            "errors": [f"Le serveur n'a pas pu démarrer : {exc}"]
+        }
+
+    threading.Thread(
+        target=server.serve_forever, name="webapp-http", daemon=True
+    ).start()
+    logger.info("Serveur d'interface redémarré depuis le contrôle local.")
+    return HTTPStatus.OK, {
+        "ok": True,
+        "message": "Le serveur démarre.",
+    }
+
+
+class ControlHandler(BaseHTTPRequestHandler):
+    """Petit serveur local qui permet de redémarrer l'interface après son arrêt.
+
+    Il n'expose que ``/api/server/start`` et reste actif lorsque le serveur
+    principal est arrêté, afin que la page déjà ouverte puisse le relancer.
+    """
+
+    server_version = "GalliJobsSearchControl/1.0"
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        logger.info("Contrôle - %s - %s", self.address_string(), format % args)
+
+    def _send_json(self, payload: dict, status: HTTPStatus = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers", "Cache-Control, Pragma, Content-Type"
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers", "Cache-Control, Pragma, Content-Type"
+        )
+        self.end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
+        if urlsplit(self.path).path == "/api/server/start":
+            status, payload = _start_http_server_from_control()
+            self._send_json(payload, status)
+            return
+        self._send_json({"errors": ["Action inconnue."]}, HTTPStatus.NOT_FOUND)
+
+
+def _restart_process() -> None:
+    """Relance l'interface dans un nouveau processus, puis quitte l'ancien.
+
+    En mode icône (lancé par tray_app.py), on relance tray_app.py avec le même
+    interpréteur (pythonw pour rester sans fenêtre). En mode console, le
+    nouveau processus hérite de la console (la fenêtre reste ouverte) et garde
+    le profil actif via JOBSPY_PROFILE. On ajoute --no-browser : la page déjà
+    ouverte se reconnecte toute seule, inutile d'ouvrir un onglet.
+    """
+    tray_mode = os.environ.get("GALLIJOBS_TRAY") == "1"
+    if tray_mode:
+        interpreter = sys.executable
+        pythonw = Path(interpreter).with_name("pythonw.exe")
+        if pythonw.is_file():
+            interpreter = str(pythonw)
+        command = [interpreter, str(BASE_DIR / "tray_app.py")]
+    else:
+        command = [sys.executable, *sys.argv]
+        if "--no-browser" not in command:
+            command.append("--no-browser")
+
+    environment = {**os.environ, "JOBSPY_PROFILE": STATE["profile"]}
+    environment["GALLIJOBS_TRAY"] = "1" if tray_mode else "0"
+    try:
+        subprocess.Popen(command, cwd=BASE_DIR, env=environment)
+    except OSError:
+        logger.exception("Impossible de relancer le serveur.")
+        return
+    os._exit(0)
+
+
+def _start_control_server() -> None:
+    """Démarre le contrôle local qui permet de relancer l'interface."""
+    global CONTROL_SERVER
+
+    if CONTROL_SERVER is not None:
+        return
+
+    last_error: OSError | None = None
+    for _ in range(20):
+        try:
+            CONTROL_SERVER = ThreadingHTTPServer(
+                ("127.0.0.1", CONTROL_PORT), ControlHandler
+            )
+            break
+        except OSError as exc:
+            last_error = exc
+            time.sleep(0.25)
+
+    if CONTROL_SERVER is None:
+        logger.warning(
+            "Contrôle local indisponible sur le port %s (%s) ; l'arrêt/démarrage "
+            "depuis l'interface sera désactivé.",
+            CONTROL_PORT,
+            last_error,
+        )
+        return
+
+    threading.Thread(
+        target=CONTROL_SERVER.serve_forever,
+        name="webapp-control",
+        daemon=False,
+    ).start()
+    logger.info("Contrôle local prêt sur http://127.0.0.1:%s/", CONTROL_PORT)
+
+
+def _stop_control_server() -> None:
+    global CONTROL_SERVER
+
+    server = CONTROL_SERVER
+    CONTROL_SERVER = None
+    if server is None:
+        return
+    try:
+        server.shutdown()
+    finally:
+        server.server_close()
+
+
+def stop_http_server() -> None:
+    """Arrête uniquement le serveur d'interface, sans couper le contrôle local."""
+    global SERVER
+
+    server = SERVER
+    SERVER = None
+    if server is None:
+        return
+    try:
+        server.shutdown()
+    finally:
+        server.server_close()
+
+
+def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
+    """Prépare l'état puis crée le serveur HTTP (sans lancer serve_forever)."""
+    global SERVER, SERVER_HOST, SERVER_PORT
+
+    _ensure_ready()
+    logger.info("Profil actif : %s", STATE["profile"])
+    # Les erreurs de l'interface (lancement, réglages…) rejoignent le journal
+    # du profil actif, comme celles du pipeline.
+    activity.attach_logger()
+
+    last_error: OSError | None = None
+    # Après un redémarrage depuis l'interface, l'ancien processus libère le
+    # port juste après le lancement du nouveau : on réessaie quelques fois.
+    for _ in range(20):
+        try:
+            SERVER = ThreadingHTTPServer((host, port), SettingsHandler)
+            SERVER_HOST = host
+            SERVER_PORT = port
+            _start_control_server()
+            return SERVER
+        except OSError as exc:
+            last_error = exc
+            time.sleep(0.25)
+    raise OSError(f"Port {port} indisponible : {last_error}")
+
+
+def stop_server() -> None:
+    """Arrête le serveur d'interface et le contrôle local (arrêt complet)."""
+    stop_http_server()
+    _stop_control_server()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Interface web locale des réglages GalliJobs Search."
+    )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-8s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+    try:
+        server = start_server(args.host, args.port)
+    except OSError as exc:
+        raise SystemExit(str(exc))
+
+    url = f"http://{args.host}:{args.port}/"
+    print(f"Interface de réglages : {url}  (Ctrl+C pour arrêter)")
+    print("Les modifications seront appliquées au prochain lancement de main.py.")
+
+    if not args.no_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nArrêt de l'interface.")
+    finally:
+        server.server_close()
+        if not CONTROL_KEEPALIVE:
+            _stop_control_server()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1050 @@
+param(
+    [ValidateSet("Menu", "Install", "Update", "Repair", "Uninstall")]
+    [string]$Action = "Menu",
+    [string]$InstallDir = "",
+    [string]$SourceZip = "",
+    [string]$RepoUrl = "",
+    [switch]$Silent,
+    [switch]$NoData,
+    [switch]$NoAutostart,
+    [switch]$NoShortcuts,
+    [switch]$NoLaunch,
+    [switch]$PurgeData,
+    [switch]$SkipTasks,
+    [switch]$NoPause,
+    [switch]$Force,
+    [switch]$DryRun
+)
+
+# GalliJobs Search - installateur / gestionnaire d'installation.
+# ASCII uniquement : Windows PowerShell 5.1 lit ce fichier sans probleme.
+# Actions : Menu (defaut), Install, Update, Repair, Uninstall.
+
+$ErrorActionPreference = "Stop"
+
+$script:Product = "GalliJobs Search"
+$script:Version = "1.0.0"
+$script:Root = $PSScriptRoot
+$script:RegPath = "HKCU:\Software\GalliJobs Search"
+$script:TaskPrefix = "GalliJobs Search - "
+$script:InterfaceTask = "GalliJobs Interface"
+$script:MarkerName = ".galli_jobs_install.json"
+$script:DefaultDir = Join-Path $env:LOCALAPPDATA "Programs\GalliJobs Search"
+$script:TempSource = $null
+# Renseigner l'URL du depot Git une fois le depot cree (sinon laisser vide).
+$script:DefaultRepoUrl = ""
+
+function Write-Title {
+    param([string]$Text)
+    Write-Host ""
+    Write-Host ("=" * 72) -ForegroundColor Cyan
+    Write-Host ("  " + $Text) -ForegroundColor Cyan
+    Write-Host ("=" * 72) -ForegroundColor Cyan
+}
+
+function Write-Step {
+    param([string]$Text)
+    Write-Host ""
+    Write-Host (">> " + $Text) -ForegroundColor Yellow
+}
+
+function Write-Ok {
+    param([string]$Text)
+    Write-Host ("   OK  " + $Text) -ForegroundColor Green
+}
+
+function Write-Warn {
+    param([string]$Text)
+    Write-Host ("   !   " + $Text) -ForegroundColor Yellow
+}
+
+function Write-Err {
+    param([string]$Text)
+    Write-Host ("   X   " + $Text) -ForegroundColor Red
+}
+
+function Read-YesNo {
+    param([string]$Question, [bool]$Default = $true)
+    if ($script:Silent) { return $Default }
+    $suffix = "[O/n]"
+    if (-not $Default) { $suffix = "[o/N]" }
+    while ($true) {
+        $answer = Read-Host ($Question + " " + $suffix)
+        if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
+        switch ($answer.Trim().ToLowerInvariant()) {
+            "o" { return $true }
+            "oui" { return $true }
+            "y" { return $true }
+            "yes" { return $true }
+            "n" { return $false }
+            "non" { return $false }
+            "no" { return $false }
+            default { Write-Warn "Repondez par O (oui) ou N (non)." }
+        }
+    }
+}
+
+function Read-Menu {
+    param([string[]]$Options, [int]$Default = 1)
+    if ($script:Silent) { return $Default }
+    Write-Host ""
+    for ($index = 0; $index -lt $Options.Count; $index++) {
+        Write-Host ("  " + ($index + 1) + ". " + $Options[$index])
+    }
+    while ($true) {
+        $answer = Read-Host ("Choix [" + $Default + "]")
+        if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
+        $number = 0
+        if ([int]::TryParse($answer.Trim(), [ref]$number) -and
+            $number -ge 1 -and $number -le $Options.Count) {
+            return $number
+        }
+        Write-Warn "Choix invalide."
+    }
+}
+
+function Resolve-FullPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+    $expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim().Trim('"'))
+    if (-not [IO.Path]::IsPathRooted($expanded)) {
+        $expanded = Join-Path (Get-Location).Path $expanded
+    }
+    return [IO.Path]::GetFullPath($expanded)
+}
+
+function Test-AppDir {
+    param([string]$Dir)
+    if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
+    return (Test-Path -LiteralPath (Join-Path $Dir "JobAggregator\main.py"))
+}
+
+function Get-MarkerPath {
+    param([string]$Dir)
+    return (Join-Path $Dir $script:MarkerName)
+}
+
+function Read-InstallMarker {
+    param([string]$Dir)
+    $path = Get-MarkerPath $Dir
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try {
+        return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+    } catch {
+        return $null
+    }
+}
+
+function Get-InstalledDir {
+    try {
+        $value = (Get-ItemProperty -Path $script:RegPath -Name InstallDir -ErrorAction Stop).InstallDir
+        $resolved = Resolve-FullPath $value
+        if ($resolved -and (Test-AppDir $resolved)) { return $resolved }
+    } catch {
+        # pas de cle de registre : on cherche un marqueur local
+    }
+
+    $candidates = @()
+    if (Test-AppDir $script:Root) { $candidates += $script:Root }
+    $candidates += $script:DefaultDir
+    $programs = Join-Path $env:LOCALAPPDATA "Programs"
+    if (Test-Path -LiteralPath $programs) {
+        foreach ($child in (Get-ChildItem -LiteralPath $programs -Directory -ErrorAction SilentlyContinue)) {
+            $candidates += $child.FullName
+        }
+    }
+    foreach ($candidate in $candidates) {
+        $resolved = Resolve-FullPath $candidate
+        if (-not $resolved) { continue }
+        $marker = Read-InstallMarker $resolved
+        if ($marker -and (Test-AppDir $resolved)) { return $resolved }
+    }
+    return $null
+}
+
+function Save-InstallMarker {
+    param([string]$Dir, [string]$Source)
+    $now = (Get-Date).ToString("o")
+    $existing = Read-InstallMarker $Dir
+    $installedAt = $now
+    if ($existing -and $existing.installed_at) { $installedAt = [string]$existing.installed_at }
+    $payload = [ordered]@{
+        product = $script:Product
+        version = $script:Version
+        install_dir = $Dir
+        source_dir = $Source
+        installed_at = $installedAt
+        updated_at = $now
+        python = (Get-VenvPython $Dir)
+    }
+    $json = ($payload | ConvertTo-Json -Depth 4)
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Get-MarkerPath $Dir), $json + "`n", $encoding)
+}
+
+function Save-Registry {
+    param([string]$Dir)
+    New-Item -Path $script:RegPath -Force | Out-Null
+    $current = $null
+    try { $current = Get-ItemProperty -Path $script:RegPath -ErrorAction Stop } catch { }
+    if (-not $current -or -not $current.InstallDate) {
+        Set-ItemProperty -Path $script:RegPath -Name InstallDate -Value ((Get-Date).ToString("s"))
+    }
+    Set-ItemProperty -Path $script:RegPath -Name InstallDir -Value $Dir
+    Set-ItemProperty -Path $script:RegPath -Name Version -Value $script:Version
+    Set-ItemProperty -Path $script:RegPath -Name UpdatedAt -Value ((Get-Date).ToString("s"))
+}
+
+function Remove-RegistryInstall {
+    if (Test-Path -Path $script:RegPath) {
+        Remove-Item -Path $script:RegPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-VenvPython {
+    param([string]$Dir)
+    return (Join-Path $Dir "JobAggregator\.venv\Scripts\python.exe")
+}
+
+function Get-VenvPythonw {
+    param([string]$Dir)
+    return (Join-Path $Dir "JobAggregator\.venv\Scripts\pythonw.exe")
+}
+
+function Stop-GalliJobs {
+    param([string]$Dir)
+    $needle = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    $boundary = $needle + "\"
+    $connection = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    $ownedPort = $false
+    if ($connection) {
+        $serverPid = [int]$connection.OwningProcess
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId = $serverPid" -ErrorAction SilentlyContinue
+        if ($process -and $process.CommandLine -and
+            $process.CommandLine.IndexOf($boundary, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $ownedPort = $true
+            $stopper = Join-Path $Dir "JobAggregator\Arreter_serveur.ps1"
+            if (Test-Path -LiteralPath $stopper) {
+                & powershell -NoProfile -ExecutionPolicy Bypass -File $stopper -Port 8000 | Out-Null
+            } else {
+                Stop-Process -Id $serverPid -Force -ErrorAction SilentlyContinue
+            }
+        } else {
+            Write-Warn "Le port 8000 est utilise par une autre installation : elle reste active."
+        }
+    }
+
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
+            Where-Object {
+                ($_.CommandLine -and
+                    $_.CommandLine.IndexOf($boundary, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or
+                ($_.ExecutablePath -and
+                    $_.ExecutablePath.StartsWith($boundary, [StringComparison]::OrdinalIgnoreCase))
+            } |
+            ForEach-Object {
+                Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+    } catch {
+        Write-Warn "Arret automatique impossible : fermez l'interface a la main."
+    }
+    if ($ownedPort) { Write-Ok "Serveur de l'installation arrete." }
+}
+
+function Test-SafeTarget {
+    param([string]$Target)
+    $full = [IO.Path]::GetFullPath($Target).TrimEnd('\')
+    if ($full.Length -lt 8) { return $false }
+    if ($full -match '^[A-Za-z]:$') { return $false }
+    $forbidden = @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:USERPROFILE, $env:LOCALAPPDATA)
+    foreach ($item in $forbidden) {
+        if ([string]::IsNullOrWhiteSpace($item)) { continue }
+        if ($full -eq ([IO.Path]::GetFullPath($item).TrimEnd('\'))) { return $false }
+    }
+    return $true
+}
+
+function Test-PythonCandidate {
+    param([string]$Exe, [string[]]$PrefixArgs)
+    if ([string]::IsNullOrWhiteSpace($Exe) -or -not (Test-Path -LiteralPath $Exe)) {
+        return $false
+    }
+    $testArgs = @($PrefixArgs) + @(
+        "-c",
+        "import sys; raise SystemExit(0 if sys.version_info >= (3,10) else 1)"
+    )
+    try {
+        & $Exe @testArgs *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Get-SystemPython {
+    $candidates = @()
+    $py = Get-Command py -ErrorAction SilentlyContinue
+    if ($py -and $py.Source) {
+        $candidates += @{ Exe = $py.Source; Args = @("-3") }
+    }
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python -and $python.Source) {
+        $candidates += @{ Exe = $python.Source; Args = @() }
+    }
+    foreach ($version in @("313", "312", "311", "310")) {
+        $path = Join-Path $env:LOCALAPPDATA ("Programs\Python\Python" + $version + "\python.exe")
+        if (Test-Path -LiteralPath $path) {
+            $candidates += @{ Exe = $path; Args = @() }
+        }
+    }
+
+    foreach ($candidate in $candidates) {
+        if (-not (Test-PythonCandidate $candidate.Exe $candidate.Args)) { continue }
+        $versionArgs = @($candidate.Args) + @(
+            "-c",
+            "import sys; print(str(sys.version_info[0])+'.'+str(sys.version_info[1]))"
+        )
+        $version = ""
+        try {
+            $version = (& $candidate.Exe @versionArgs 2>$null | Select-Object -Last 1)
+        } catch {
+            $version = "?"
+        }
+        return @{
+            Exe = $candidate.Exe
+            Args = $candidate.Args
+            Version = ([string]$version).Trim()
+        }
+    }
+    return $null
+}
+
+function Install-PythonWithWinget {
+    if ($script:Silent) { return $null }
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $winget -or -not $winget.Source) { return $null }
+    if (-not (Read-YesNo "Python 3.13 n'est pas installe. L'installer automatiquement avec winget ?" $true)) {
+        return $null
+    }
+
+    Write-Step "Installation de Python 3.13 avec winget..."
+    & $winget.Source install --id Python.Python.3.13 -e --scope user `
+        --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "Installation utilisateur refusee ; nouvelle tentative sans --scope."
+        & $winget.Source install --id Python.Python.3.13 -e `
+            --accept-package-agreements --accept-source-agreements
+    }
+    return (Get-SystemPython)
+}
+
+function Ensure-Python {
+    $python = Get-SystemPython
+    if (-not $python) { $python = Install-PythonWithWinget }
+    if (-not $python) {
+        throw "Python 3.10 ou plus recent est requis. Installez-le depuis https://www.python.org/downloads/windows/ puis relancez l'installateur."
+    }
+    Write-Ok ("Python " + $python.Version + " : " + $python.Exe)
+    return $python
+}
+
+function Invoke-Robocopy {
+    param(
+        [string]$Source,
+        [string]$Destination,
+        [string[]]$ExcludeDirs = @()
+    )
+    if (-not (Test-Path -LiteralPath $Source)) { return $true }
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+
+    $arguments = @(
+        $Source, $Destination, "/E", "/R:1", "/W:1", "/MT:8",
+        "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/XF", "*.pyc", "*.tmp"
+    )
+    if ($ExcludeDirs.Count -gt 0) {
+        $arguments += "/XD"
+        $arguments += $ExcludeDirs
+    }
+    & robocopy @arguments | Out-Null
+    return ($LASTEXITCODE -lt 8)
+}
+
+function Copy-Application {
+    param(
+        [string]$Source,
+        [string]$Destination,
+        [bool]$ImportData,
+        [bool]$IncludeGit
+    )
+    $srcApp = Join-Path $Source "JobAggregator"
+    $dstApp = Join-Path $Destination "JobAggregator"
+    $srcFull = [IO.Path]::GetFullPath($srcApp).TrimEnd('\')
+    $dstFull = [IO.Path]::GetFullPath($dstApp).TrimEnd('\')
+    if ($srcFull -ne $dstFull) {
+        Write-Step "Copie des fichiers du programme..."
+        $exclude = @(
+            (Join-Path $srcApp "data"),
+            (Join-Path $srcApp "logs"),
+            (Join-Path $srcApp "__pycache__"),
+            (Join-Path $srcApp ".venv"),
+            (Join-Path $srcApp ".git")
+        )
+        if (-not (Invoke-Robocopy $srcApp $dstApp $exclude)) {
+            throw "La copie des fichiers a echoue (robocopy)."
+        }
+        Write-Ok "Programme copie dans $dstApp"
+    }
+
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    foreach ($name in @(
+        "Manual.html",
+        "GalliJobs_Search_INSTALL.bat",
+        "GalliJobs_Search_INSTALL.ps1",
+        ".gitignore"
+    )) {
+        $from = Join-Path $Source $name
+        if (Test-Path -LiteralPath $from) {
+            Copy-Item -LiteralPath $from -Destination (Join-Path $Destination $name) -Force
+        }
+    }
+
+    if ($IncludeGit) {
+        $sourceGit = Join-Path $Source ".git"
+        if (Test-Path -LiteralPath $sourceGit) {
+            Write-Step "Copie de l'historique Git..."
+            if (Invoke-Robocopy $sourceGit (Join-Path $Destination ".git")) {
+                Write-Ok "Historique Git copie (les mises a jour pourront utiliser git pull)."
+            } else {
+                Write-Warn "Historique Git non copie."
+            }
+        }
+    }
+
+    if ($ImportData) {
+        $sourceData = Join-Path $srcApp "data"
+        if (Test-Path -LiteralPath $sourceData) {
+            Write-Step "Importation des donnees et des reglages existants..."
+            if (Invoke-Robocopy $sourceData (Join-Path $dstApp "data")) {
+                Write-Ok "Donnees importees (profils, historiques, webhook, cookie)."
+            } else {
+                Write-Warn "Certaines donnees n'ont pas pu etre copiees."
+            }
+        }
+    }
+}
+
+function Install-Dependencies {
+    param([string]$Dir, [hashtable]$Python)
+    $app = Join-Path $Dir "JobAggregator"
+    $requirements = Join-Path $app "requirements.txt"
+    if (-not (Test-Path -LiteralPath $requirements)) {
+        throw "Fichier introuvable : $requirements"
+    }
+    $venv = Join-Path $app ".venv"
+    $venvPython = Get-VenvPython $Dir
+    if (-not (Test-Path -LiteralPath $venvPython)) {
+        Write-Step "Creation de l'environnement Python (.venv)..."
+        $venvArgs = @($Python.Args) + @("-m", "venv", $venv)
+        & $Python.Exe @venvArgs
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $venvPython)) {
+            throw "Creation du venv impossible."
+        }
+        Write-Ok "Environnement cree : $venv"
+    }
+
+    Write-Step "Mise a jour de pip..."
+    & $venvPython -m pip install --upgrade pip --disable-pip-version-check
+    if ($LASTEXITCODE -ne 0) { Write-Warn "Mise a jour de pip ignoree." }
+
+    Write-Step "Installation des dependances (cela peut prendre quelques minutes)..."
+    & $venvPython -m pip install -r $requirements --disable-pip-version-check
+    if ($LASTEXITCODE -ne 0) {
+        throw "L'installation des dependances a echoue. Verifiez la connexion Internet, puis relancez l'installateur (option Reparer)."
+    }
+
+    Write-Step "Verification des modules..."
+    & $venvPython -c "import jobspy, pandas, requests, bs4, curl_cffi, pystray, PIL, playwright; print('modules OK')"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Des modules Python sont manquants apres l'installation."
+    }
+    Write-Ok "Dependances installees et verifiees."
+}
+
+function Write-CollecteBat {
+    param([string]$Path, [string]$Slug)
+    $content = @"
+@echo off
+setlocal
+cd /d "%~dp0"
+title GalliJobs Search - collecte $Slug
+if not exist "logs" mkdir "logs"
+set "PYTHON=%~dp0.venv\Scripts\python.exe"
+if not exist "%PYTHON%" set "PYTHON=python"
+"%PYTHON%" main.py --profile $Slug %* >> "logs\collecte_$Slug.log" 2>&1
+"@
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    $normalized = $content -replace "`r?`n", "`r`n"
+    [IO.File]::WriteAllText($Path, $normalized, $encoding)
+}
+
+function Repair-CollecteBats {
+    param([string]$Dir)
+    $app = Join-Path $Dir "JobAggregator"
+    $profilesRoot = Join-Path $app "data\profiles"
+    if (-not (Test-Path -LiteralPath $profilesRoot)) { return }
+    $created = 0
+    foreach ($profile in (Get-ChildItem -LiteralPath $profilesRoot -Directory -ErrorAction SilentlyContinue)) {
+        if ($profile.Name.StartsWith(".")) { continue }
+        $bat = Join-Path $app ("Collecte_" + $profile.Name + ".bat")
+        if (-not (Test-Path -LiteralPath $bat)) {
+            Write-CollecteBat $bat $profile.Name
+            $created++
+        }
+    }
+    if ($created -gt 0) {
+        Write-Ok ("Scripts de collecte crees pour " + $created + " profil(s).")
+    }
+}
+
+function Get-SourceRoot {
+    $explicitSource = (-not [string]::IsNullOrWhiteSpace($SourceZip)) -or (-not [string]::IsNullOrWhiteSpace($RepoUrl))
+    if (-not $explicitSource -and (Test-AppDir $script:Root)) { return $script:Root }
+
+    if (-not [string]::IsNullOrWhiteSpace($SourceZip)) {
+        $zip = Resolve-FullPath $SourceZip
+        if (-not (Test-Path -LiteralPath $zip)) { throw "Archive introuvable : $zip" }
+        $destination = Join-Path $env:TEMP ("GalliJobsSource_" + [guid]::NewGuid().ToString("N"))
+        Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
+        $script:TempSource = $destination
+        if (Test-AppDir $destination) { return $destination }
+        $found = Get-ChildItem -LiteralPath $destination -Directory -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+            Where-Object { Test-AppDir $_.FullName } |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+        throw "L'archive ne contient pas le dossier JobAggregator."
+    }
+
+    $url = $RepoUrl
+    if ([string]::IsNullOrWhiteSpace($url)) { $url = $script:DefaultRepoUrl }
+    if (-not [string]::IsNullOrWhiteSpace($url)) {
+        $destination = Join-Path $env:TEMP ("GalliJobsRepo_" + [guid]::NewGuid().ToString("N"))
+        $script:TempSource = $destination
+        if ($url -match '\.zip($|\?)') {
+            $zipPath = Join-Path $env:TEMP "GalliJobsSource.zip"
+            Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+            Expand-Archive -LiteralPath $zipPath -DestinationPath $destination -Force
+        } else {
+            $git = Get-Command git -ErrorAction SilentlyContinue
+            if (-not $git -or -not $git.Source) {
+                throw "Git est requis pour cloner le depot. Installez Git for Windows ou fournissez une archive ZIP avec -SourceZip."
+            }
+            & $git.Source clone --depth 1 $url $destination
+            if ($LASTEXITCODE -ne 0) { throw "Le clone du depot a echoue." }
+        }
+        if (Test-AppDir $destination) { return $destination }
+        $found = Get-ChildItem -LiteralPath $destination -Directory -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+            Where-Object { Test-AppDir $_.FullName } |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+        throw "Le depot telecharge ne contient pas le dossier JobAggregator."
+    }
+
+    if (Test-AppDir $script:Root) { return $script:Root }
+    return $null
+}
+
+function Get-ShortcutPaths {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $programs = [Environment]::GetFolderPath("Programs")
+    return @{
+        DesktopApp = Join-Path $desktop "GalliJobs Search.lnk"
+        StartFolder = Join-Path $programs "GalliJobs Search"
+    }
+}
+
+function New-Shortcut {
+    param(
+        [string]$Path,
+        [string]$Target,
+        [string]$WorkingDirectory,
+        [string]$Description
+    )
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+        $shortcut = $shell.CreateShortcut($Path)
+        $shortcut.TargetPath = $Target
+        $shortcut.WorkingDirectory = $WorkingDirectory
+        $shortcut.Description = $Description
+        $shortcut.Save()
+    } finally {
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+    }
+}
+
+function New-AppShortcuts {
+    param([string]$Dir)
+    $app = Join-Path $Dir "JobAggregator"
+    $launcher = Join-Path $app "Demarrer_interface.bat"
+    $manual = Join-Path $Dir "Manual.html"
+    $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.bat"
+    if (-not (Test-Path -LiteralPath $launcher)) { return }
+
+    $paths = Get-ShortcutPaths
+    New-Item -ItemType Directory -Path $paths.StartFolder -Force | Out-Null
+    New-Shortcut $paths.DesktopApp $launcher $app "GalliJobs Search - interface de reglages"
+    New-Shortcut (Join-Path $paths.StartFolder "GalliJobs Search.lnk") $launcher $app "GalliJobs Search - interface de reglages"
+    if (Test-Path -LiteralPath $manual) {
+        New-Shortcut (Join-Path $paths.StartFolder "Manuel.lnk") $manual $Dir "Manuel utilisateur de GalliJobs Search"
+    }
+    if (Test-Path -LiteralPath $manager) {
+        New-Shortcut (Join-Path $paths.StartFolder "Gerer l'installation.lnk") $manager $Dir "Mettre a jour, reparer ou desinstaller GalliJobs Search"
+    }
+    Write-Ok "Raccourcis crees (Bureau et menu Demarrer)."
+}
+
+function Remove-AppShortcuts {
+    $paths = Get-ShortcutPaths
+    if (Test-Path -LiteralPath $paths.DesktopApp) {
+        Remove-Item -LiteralPath $paths.DesktopApp -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $paths.StartFolder) {
+        Remove-Item -LiteralPath $paths.StartFolder -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Ok "Raccourcis supprimes."
+}
+
+function Remove-ScheduledTasks {
+    $names = @()
+    foreach ($pattern in @($script:TaskPrefix + "*", "JobSpy - *")) {
+        try {
+            $names += @(Get-ScheduledTask -TaskName $pattern -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.TaskName })
+        } catch {
+            # module indisponible : la boucle schtasks ci-dessous fera le menage
+        }
+    }
+    $names += $script:InterfaceTask
+    $unique = $names | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+
+    foreach ($name in $unique) {
+        $removed = $false
+        try {
+            Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction Stop
+            $removed = $true
+        } catch {
+            & schtasks /Delete /TN $name /F 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $removed = $true }
+        }
+        if ($removed) {
+            Write-Ok ("Tache planifiee supprimee : " + $name)
+        }
+    }
+}
+
+function Enable-Autostart {
+    param([string]$Dir)
+    $script = Join-Path $Dir "JobAggregator\Installer_demarrage_interface.ps1"
+    if (-not (Test-Path -LiteralPath $script)) {
+        Write-Warn "Script d'autostart introuvable : $script"
+        return
+    }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $script
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "Le demarrage automatique n'a pas pu etre installe."
+    } else {
+        Write-Ok "Demarrage automatique installe (tache GalliJobs Interface)."
+    }
+}
+
+function Start-Interface {
+    param([string]$Dir)
+    $launcher = Join-Path $Dir "JobAggregator\Demarrer_interface.bat"
+    if (-not (Test-Path -LiteralPath $launcher)) {
+        Write-Warn "Lanceur introuvable : $launcher"
+        return
+    }
+    Start-Process -FilePath $launcher -WorkingDirectory (Join-Path $Dir "JobAggregator")
+    Write-Ok "Interface lancee (icone dans la zone de notification)."
+}
+
+function Show-InstallInfo {
+    param([string]$Dir)
+    $marker = Read-InstallMarker $Dir
+    Write-Host ""
+    Write-Host ("  Installation detectee : " + $Dir) -ForegroundColor Green
+    if ($marker) {
+        if ($marker.version) { Write-Host ("  Version       : " + $marker.version) }
+        if ($marker.installed_at) { Write-Host ("  Installee le  : " + $marker.installed_at) }
+        if ($marker.updated_at) { Write-Host ("  Mise a jour   : " + $marker.updated_at) }
+    } else {
+        Write-Host "  (marqueur absent : installation partielle)"
+    }
+}
+
+function Install-NewInstallation {
+    param([string]$Source, [string]$Destination)
+    if (-not $Source) {
+        throw "Aucune source trouvee. Placez GalliJobs_Search_INSTALL dans le dossier du projet (a cote de JobAggregator), ou indiquez -SourceZip ou -RepoUrl."
+    }
+    if ([string]::IsNullOrWhiteSpace($Destination)) {
+        throw "Aucun dossier d'installation indique."
+    }
+    if (-not (Test-SafeTarget $Destination)) {
+        throw "Dossier d'installation refuse : $Destination"
+    }
+
+    $sourceFull = [IO.Path]::GetFullPath($Source).TrimEnd('\')
+    $destFull = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
+    if ($destFull.StartsWith($sourceFull + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Choisissez un dossier d'installation hors du dossier source."
+    }
+
+    $inPlace = ($destFull -eq $sourceFull)
+    if (-not $inPlace -and (Test-Path -LiteralPath $Destination)) {
+        $items = @(Get-ChildItem -LiteralPath $Destination -Force -ErrorAction SilentlyContinue)
+        if ($items.Count -gt 0 -and -not $Force) {
+            if ($Silent) {
+                throw "Le dossier $Destination n'est pas vide. Utilisez -Force pour installer malgre tout."
+            }
+            if (-not (Read-YesNo "Le dossier $Destination n'est pas vide. Continuer ?" $false)) {
+                Write-Warn "Installation annulee."
+                return
+            }
+        }
+    }
+
+    $importData = $true
+    if ($inPlace -or $NoData) {
+        $importData = $false
+    } elseif (-not $Silent -and (Test-Path -LiteralPath (Join-Path $Source "JobAggregator\data"))) {
+        $importData = Read-YesNo "Importer les donnees et reglages existants (profils, historiques, webhook, cookie) ?" $true
+    }
+
+    if ($DryRun) {
+        Write-Host "[simulation] Source       : $sourceFull"
+        Write-Host "[simulation] Destination  : $destFull"
+        Write-Host "[simulation] Donnees      : $importData"
+        Write-Host "[simulation] Venv          : creation et installation des dependances"
+        return
+    }
+
+    Write-Step "Installation de $($script:Product)"
+    if ($inPlace) {
+        Write-Warn "Installation sur place : le dossier source est conserve tel quel."
+    } else {
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        Copy-Application $Source $Destination $importData $true
+    }
+
+    $python = Ensure-Python
+    Install-Dependencies $Destination $python
+    Repair-CollecteBats $Destination
+
+    Save-InstallMarker $Destination $Source
+    Save-Registry $Destination
+
+    if (-not $NoShortcuts) {
+        if ($Silent) {
+            Write-Warn "Raccourcis non crees en mode -Silent (relancez sans -Silent pour les creer)."
+        } else {
+            New-AppShortcuts $Destination
+        }
+    }
+
+    $autostart = $false
+    if (-not $NoAutostart -and -not $Silent) {
+        $autostart = Read-YesNo "Demarrer l'icone automatiquement a l'ouverture de session ?" $true
+    }
+    if ($autostart) { Enable-Autostart $Destination }
+
+    if (-not $NoLaunch -and -not $Silent) {
+        if (Read-YesNo "Lancer l'interface maintenant ?" $true) { Start-Interface $Destination }
+    }
+
+    Write-Title "Installation terminee"
+    Write-Ok ("Programme installe dans : " + $Destination)
+    Write-Host ""
+    Write-Host "  Interface : JobAggregator\Demarrer_interface.bat"
+    Write-Host "  Manuel    : Manual.html"
+    Write-Host "  Gestion   : GalliJobs_Search_INSTALL.bat"
+}
+
+function Update-Installation {
+    param([string]$Dir, [string]$Source)
+    Write-Step "Mise a jour de $Dir"
+    if ($DryRun) {
+        Write-Host "[simulation] git pull si depot Git, sinon copie depuis la source."
+        Write-Host "[simulation] Reinstallation des dependances et conservation des donnees."
+        return
+    }
+
+    Stop-GalliJobs $Dir
+    $marker = Read-InstallMarker $Dir
+    if (-not $Source -and $marker -and $marker.source_dir) {
+        $Source = [string]$marker.source_dir
+    }
+
+    $pulled = $false
+    $gitDir = Join-Path $Dir ".git"
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ((Test-Path -LiteralPath $gitDir) -and $git -and $git.Source) {
+        Write-Step "Recuperation des dernieres sources (git pull)..."
+        & $git.Source -C $Dir pull --ff-only
+        if ($LASTEXITCODE -eq 0) {
+            $pulled = $true
+            Write-Ok "Depot Git mis a jour."
+        } else {
+            Write-Warn "git pull a echoue ; copie depuis la source locale."
+        }
+    }
+
+    if (-not $pulled) {
+        if (-not $Source) {
+            throw "Aucune source locale pour la mise a jour. Lancez l'installateur depuis une copie recente du projet, ou installez Git pour utiliser git pull."
+        }
+        if ([IO.Path]::GetFullPath($Source).TrimEnd('\') -eq [IO.Path]::GetFullPath($Dir).TrimEnd('\')) {
+            throw "L'installateur est lance depuis l'installation elle-meme : utilisez une copie source plus recente, ou git pull."
+        }
+        Copy-Application $Source $Dir $false $false
+    }
+
+    $python = Ensure-Python
+    Install-Dependencies $Dir $python
+    Repair-CollecteBats $Dir
+    Save-InstallMarker $Dir $Source
+    Save-Registry $Dir
+
+    if (-not $NoShortcuts -and -not $Silent) { New-AppShortcuts $Dir }
+
+    if (-not $NoLaunch -and -not $Silent) {
+        if (Read-YesNo "Relancer l'interface maintenant ?" $true) { Start-Interface $Dir }
+    }
+    Write-Title "Mise a jour terminee"
+    Write-Ok ("Installation a jour : " + $Dir)
+}
+
+function Repair-Installation {
+    param([string]$Dir, [string]$Source)
+    Write-Step "Reparation de $Dir"
+    if ($DryRun) {
+        Write-Host "[simulation] Suppression et recreation du venv."
+        Write-Host "[simulation] Recopie des fichiers manquants et reinstallation des dependances."
+        return
+    }
+
+    Stop-GalliJobs $Dir
+    $app = Join-Path $Dir "JobAggregator"
+    $venv = Join-Path $app ".venv"
+    if (Test-Path -LiteralPath $venv) {
+        Write-Step "Suppression de l'environnement Python..."
+        Remove-Item -LiteralPath $venv -Recurse -Force
+    }
+
+    $marker = Read-InstallMarker $Dir
+    if (-not $Source -and $marker -and $marker.source_dir) {
+        $Source = [string]$marker.source_dir
+    }
+    if ($Source -and ([IO.Path]::GetFullPath($Source).TrimEnd('\') -ne [IO.Path]::GetFullPath($Dir).TrimEnd('\'))) {
+        Copy-Application $Source $Dir $false $false
+    } elseif (-not (Test-AppDir $Dir)) {
+        throw "Fichiers du programme introuvables : lancez l'installateur depuis une copie source recente."
+    }
+
+    $python = Ensure-Python
+    Install-Dependencies $Dir $python
+    Repair-CollecteBats $Dir
+    Save-InstallMarker $Dir $Source
+    Save-Registry $Dir
+
+    if (-not $NoShortcuts -and -not $Silent) { New-AppShortcuts $Dir }
+
+    $hasAutostart = $false
+    try {
+        $hasAutostart = [bool](Get-ScheduledTask -TaskName $script:InterfaceTask -ErrorAction SilentlyContinue)
+    } catch { }
+    if ($hasAutostart) { Enable-Autostart $Dir }
+
+    Write-Title "Reparation terminee"
+    Write-Ok ("Installation reparee : " + $Dir)
+}
+
+function Uninstall-Installation {
+    param([string]$Dir)
+    Write-Title "Desinstallation de $($script:Product)"
+    Write-Host ("  Dossier : " + $Dir)
+    $confirmed = $true
+    if (-not $Silent) {
+        $confirmed = Read-YesNo "Supprimer le programme et ses raccourcis ?" $false
+    }
+    if (-not $confirmed) {
+        Write-Warn "Desinstallation annulee."
+        return
+    }
+    if ($DryRun) {
+        Write-Host "[simulation] Arret de l'interface, suppression des taches et raccourcis."
+        Write-Host "[simulation] Suppression du dossier (les donnees peuvent etre conservees)."
+        return
+    }
+
+    Stop-GalliJobs $Dir
+    if (-not $SkipTasks) { Remove-ScheduledTasks }
+    if (-not $NoShortcuts) { Remove-AppShortcuts }
+
+    $sourceFull = [IO.Path]::GetFullPath($script:Root).TrimEnd('\')
+    $destFull = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    $inPlace = ($destFull -eq $sourceFull)
+
+    $keepData = $true
+    if ($PurgeData) {
+        $keepData = $false
+    } elseif (-not $Silent) {
+        $keepData = Read-YesNo "Conserver une copie des donnees (profils, historiques, webhook, cookie) ?" $true
+    }
+
+    if ($keepData -and -not $inPlace) {
+        $data = Join-Path $Dir "JobAggregator\data"
+        if (Test-Path -LiteralPath $data) {
+            $documents = [Environment]::GetFolderPath("MyDocuments")
+            $backup = Join-Path $documents ("GalliJobs Search - donnees " + (Get-Date -Format "yyyy-MM-dd HHmm"))
+            Write-Step "Sauvegarde des donnees..."
+            if (Invoke-Robocopy $data $backup) {
+                Write-Ok ("Donnees conservees dans : " + $backup)
+            } else {
+                Write-Warn "La sauvegarde des donnees a echoue ; desinstallation interrompue."
+                return
+            }
+        }
+    }
+
+    Remove-RegistryInstall
+
+    if ($inPlace) {
+        $venv = Join-Path $Dir "JobAggregator\.venv"
+        if (Test-Path -LiteralPath $venv) {
+            Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $marker = Get-MarkerPath $Dir
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        Write-Warn "Installation sur place : le code source et les donnees sont conserves."
+    } else {
+        if (-not (Test-SafeTarget $Dir)) {
+            throw "Suppression refusee pour ce dossier : $Dir"
+        }
+        Write-Step "Suppression du dossier d'installation..."
+        Remove-Item -LiteralPath $Dir -Recurse -Force
+        Write-Ok ("Dossier supprime : " + $Dir)
+    }
+
+    Write-Title "Desinstallation terminee"
+    Write-Ok "$($script:Product) a ete desinstalle."
+}
+
+function Read-Destination {
+    if (-not [string]::IsNullOrWhiteSpace($script:InstallDir)) {
+        return Resolve-FullPath $script:InstallDir
+    }
+    if ($Silent) { return Resolve-FullPath $script:DefaultDir }
+
+    Write-Host ""
+    Write-Host ("  Dossier par defaut : " + $script:DefaultDir)
+    if (Test-AppDir $script:Root) {
+        Write-Host ("  Installation sur place (donnees actuelles) : " + $script:Root)
+    }
+    $answer = Read-Host "Dossier d'installation (Entree = defaut)"
+    if ([string]::IsNullOrWhiteSpace($answer)) {
+        return Resolve-FullPath $script:DefaultDir
+    }
+    return Resolve-FullPath $answer
+}
+
+function Invoke-Main {
+    Write-Title "$($script:Product) - installation et maintenance"
+    Write-Host "  Installation, mise a jour, reparation ou desinstallation."
+
+    $installed = Get-InstalledDir
+    $source = $null
+    if ($script:Action -ne "Uninstall") {
+        $source = Get-SourceRoot
+    }
+
+    if ($script:Action -eq "Menu") {
+        if ($installed) {
+            while ($true) {
+                Show-InstallInfo $installed
+                $choice = Read-Menu @(
+                    "Mettre a jour",
+                    "Reparer l'installation",
+                    "Desinstaller",
+                    "Quitter"
+                ) 4
+                switch ($choice) {
+                    1 { Update-Installation $installed $source }
+                    2 { Repair-Installation $installed $source }
+                    3 {
+                        Uninstall-Installation $installed
+                        return
+                    }
+                    4 { return }
+                }
+            }
+        }
+
+        Write-Host ""
+        Write-Warn "Aucune installation de $($script:Product) n'a ete detectee."
+        if (-not (Read-YesNo "Installer $($script:Product) maintenant ?" $true)) {
+            Write-Warn "Installation annulee."
+            return
+        }
+        $destination = Read-Destination
+        Install-NewInstallation $source $destination
+        return
+    }
+
+    switch ($script:Action) {
+        "Install" {
+            if ($installed) {
+                Write-Warn "Une installation existe deja : mise a jour de $installed."
+                Update-Installation $installed $source
+            } else {
+                $destination = Read-Destination
+                Install-NewInstallation $source $destination
+            }
+        }
+        "Update" {
+            if (-not $installed) { throw "Aucune installation detectee : lancez d'abord une installation." }
+            Update-Installation $installed $source
+        }
+        "Repair" {
+            if (-not $installed) { throw "Aucune installation detectee : lancez d'abord une installation." }
+            Repair-Installation $installed $source
+        }
+        "Uninstall" {
+            if (-not $installed) { throw "Aucune installation detectee." }
+            Uninstall-Installation $installed
+        }
+    }
+}
+
+$exitCode = 0
+try {
+    Invoke-Main
+} catch {
+    Write-Err $_.Exception.Message
+    Write-Host ""
+    Write-Host "  Aide : README.md (section Installation) ou Manual.html." -ForegroundColor DarkGray
+    $exitCode = 1
+} finally {
+    if ($script:TempSource -and (Test-Path -LiteralPath $script:TempSource)) {
+        Remove-Item -LiteralPath $script:TempSource -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+exit $exitCode
+
+
+
+
+
+
+
+

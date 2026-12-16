@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GalliJobs Search — Réglages</title>
+  <script>
+    (() => {
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("galliJobsTheme") || "dark";
+      } catch (error) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img class="brand-logo brand-logo-dark" src="../Img/Clair.png" alt="Logo GalliJobs Search">
+        <img class="brand-logo brand-logo-light" src="../Img/Sombre.png" alt="Logo GalliJobs Search">
+        <div class="brand-text">
+          <h1 class="brand-title"><span class="brand-name">GalliJobs</span><span class="brand-search">Search</span></h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="server-controls">
+          <div class="server-controls-title"><span>Serveur</span></div>
+          <div class="server-controls-buttons">
+            <span id="activity-button-wrap" class="activity-button-wrap" hidden>
+              <button id="activity-show" class="activity" type="button" aria-controls="run-panel" aria-pressed="false" title="Afficher de nouveau le journal des activités du serveur" hidden>Activité</button>
+              <div id="activity-hint" class="activity-hint" role="status" hidden>
+                Cliquez sur Activité pour afficher de nouveau le journal des activités du serveur
+              </div>
+            </span>
+            <button id="restart-server" class="warning" type="button" aria-label="Relancer le serveur">Relancer</button>
+            <button id="stop-server" class="danger" type="button" title="Arrêter le serveur local">Arrêter</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-toggles">
+      <div class="topbar-toggle-side">
+        <a id="debug-download" class="topbar-pill" href="/debug.log" download title="Télécharger le journal de débogage" hidden>Télécharger</a>
+        <button id="debug-toggle" class="topbar-pill" type="button" aria-pressed="false" title="Écrit un journal détaillé dans logs/debug.log">Journal de débogage</button>
+      </div>
+      <a class="help-link" href="/manual.html">Aide</a>
+      <div class="topbar-toggle-side">
+        <button id="theme-toggle" class="topbar-pill" type="button" aria-pressed="false" title="Passer au thème clair">Thème sombre</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner" class="banner" hidden></div>
+
+    <div id="schedule-banner" class="schedule-banner">
+      <div class="schedule-banner-info">
+        <span id="schedule-banner-text" class="schedule-banner-text" aria-live="polite">Aucune planification de prévue.</span>
+        <span id="schedule-next-run" class="schedule-next-run" aria-live="polite" hidden></span>
+      </div>
+      <div class="schedule-banner-actions">
+        <button id="run-now" class="primary" type="button">Lancer une recherche maintenant (ce profil uniquement)</button>
+        <button id="run-all" type="button" disabled>Lancer une recherche maintenant (tous les profils)</button>
+      </div>
+    </div>
+
+    <div class="profilebar">
+      <label class="field inline">
+        <span>Profil de recherche</span>
+        <select id="profile-select"></select>
+      </label>
+      <button type="button" id="profile-new">+ Nouveau</button>
+      <button type="button" id="profile-rename">Renommer</button>
+      <button type="button" id="profile-duplicate">Dupliquer</button>
+      <button id="profile-active" class="primary" type="button" aria-pressed="true">Actif</button>
+      <button type="button" id="profile-delete" class="danger">Supprimer</button>
+    </div>
+
+    <section id="run-panel" class="card run-panel" hidden>
+      <div class="run-head">
+        <h2>▶️ Activité serveur</h2>
+        <div
+          id="run-spinner"
+          class="run-spinner"
+          role="status"
+          aria-label="Recherche en cours"
+          hidden
+        ></div>
+        <span id="run-badge" class="badge">…</span>
+        <button type="button" id="run-stop" class="danger">Arrêter</button>
+      </div>
+      <p id="run-meta" class="hint"></p>
+      <div id="run-summary" class="run-summary" hidden>
+        <div class="run-summary-head">
+          <strong id="run-summary-title">Résumé de la dernière collecte</strong>
+        </div>
+        <div id="run-summary-list" class="run-summary-list"></div>
+      </div>
+      <div class="run-log-toolbar">
+        <button type="button" id="run-copy" class="run-copy" title="Copier le log de la collecte" aria-label="Copier le log de la collecte">⧉ Copier le log</button>
+      </div>
+      <pre id="run-log" class="run-log"></pre>
+    </section>
+
+    <form id="settings" onsubmit="return false;">
+      <section class="card">
+        <h2>🔎 Recherche</h2>
+        <div class="grid search-grid">
+          <label class="field">
+            <span>Termes de recherche (un par ligne)</span>
+            <textarea id="terms" rows="7" spellcheck="false"></textarea>
+          </label>
+          <div class="stack">
+            <label class="field">
+              <span>Localisation</span>
+              <input id="location" type="text" placeholder="France">
+            </label>
+            <label class="field">
+              <span>Pays (À renseigner pour Indeed et Glassdoor)</span>
+              <select id="country" aria-label="Pays renseigné pour Indeed et Glassdoor"></select>
+            </label>
+          </div>
+        </div>
+
+        <fieldset class="field sites-fieldset">
+          <legend>Sources</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="site" value="linkedin"> LinkedIn</label>
+            <label class="check"><input type="checkbox" name="site" value="indeed"> Indeed</label>
+            <label class="check"><input type="checkbox" name="site" value="glassdoor"> Glassdoor</label>
+            <label class="check"><input type="checkbox" name="site" value="hellowork"> HelloWork</label>
+            <label class="check"><input type="checkbox" name="site" value="wttj"> Welcome to the Jungle</label>
+            <label class="check"><input type="checkbox" name="site" value="profilculture"> Profil Culture</label>
+            <label class="check"><input type="checkbox" name="site" value="afjv"> AFJV</label>
+            <label class="check"><input type="checkbox" name="site" value="apec"> APEC</label>
+            <label class="check"><input type="checkbox" name="site" value="jooble"> Jooble</label>
+          </div>
+        </fieldset>
+
+        <div class="grid three">
+          <label class="field">
+            <span>Ville de référence</span>
+            <input id="reference-city" type="text" placeholder="Marseille">
+          </label>
+          <label class="field">
+            <span>Distance max (km)</span>
+            <input id="distance" type="number" min="0" max="2000" step="10">
+          </label>
+          <label class="field">
+            <span>Ancienneté max (jours)</span>
+            <input id="days" type="number" min="1" max="30">
+          </label>
+        </div>
+        <p class="hint">
+          La distance max est calculée depuis la ville de référence pour les
+          offres non télétravaillées. Les offres en télétravail complet ne sont
+          pas écartées par ce réglage ; les offres hybrides restent soumises au
+          rayon. La distance max va de 0 à 2 000 km : 2 000 km couvre toute la
+          France métropolitaine.
+        </p>
+
+        <fieldset id="geo-exclusions" class="field sites-fieldset">
+          <legend>Exclusions géographiques</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="dom_tom"> Ignorer les DOM TOM</label>
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="metropole"> Ignorer France métropolitaine</label>
+            <label class="check"><input type="checkbox" name="geo-exclusion" value="corse"> Ignorer la Corse</label>
+            <label class="check"><input id="international" type="checkbox"> International</label>
+          </div>
+          <p id="geo-exclusion-hint" class="hint">
+            Cochez au maximum deux exclusions. Laissez tout décoché pour ne
+            filtrer aucune zone. La Corse est traitée séparément de la France
+            métropolitaine.
+          </p>
+        </fieldset>
+      </section>
+
+      <section class="card">
+        <h2>🧹 Filtres</h2>
+        <p class="hint">Un mot-clé par ligne. Ils sont normalisés automatiquement (minuscules, sans accents).</p>
+        <div class="grid">
+          <label class="field">
+            <span>Mots-clés (titre et description)</span>
+            <textarea id="keywords" rows="12" spellcheck="false"></textarea>
+          </label>
+          <label class="field">
+            <span>Mots-clés interdits (titre et description)</span>
+            <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
+          </label>
+        </div>
+
+        <fieldset class="field sites-fieldset">
+          <legend>Types de contrat acceptés</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="contract" value="cdi"> CDI</label>
+            <label class="check"><input type="checkbox" name="contract" value="cdd"> CDD</label>
+            <label class="check"><input type="checkbox" name="contract" value="freelance"> Freelance</label>
+            <label class="check"><input type="checkbox" name="contract" value="stage"> Stage</label>
+            <label class="check"><input type="checkbox" name="contract" value="interim"> Intérim</label>
+            <label class="check"><input type="checkbox" name="contract" value="alternance"> Alternance</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field sites-fieldset">
+          <legend>Durée du travail</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="duration" value="fulltime"> Temps plein</label>
+            <label class="check"><input type="checkbox" name="duration" value="parttime"> Temps partiel</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field sites-fieldset">
+          <legend>Télétravail</legend>
+          <div class="site-grid">
+            <label class="check"><input type="checkbox" name="remote" value="none"> Pas de télétravail</label>
+            <label class="check"><input type="checkbox" name="remote" value="partial"> Télétravail partiel</label>
+            <label class="check"><input type="checkbox" name="remote" value="full"> Télétravail complet</label>
+          </div>
+          <label class="check big">
+            <input id="ignore-hybrid" type="checkbox">
+            Ignorer la distance pour les offres hybrides
+          </label>
+          <p class="hint">
+            Cochée, les offres hybrides ne sont plus écartées par le rayon de
+            distance ; seules les offres sans télétravail restent soumises au
+            rayon.
+          </p>
+        </fieldset>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>🎯 Scoring</h2>
+          <button type="button" id="generate-scoring">Générer un scoring</button>
+        </div>
+        <p class="hint">
+          Un mot-clé par ligne au format <code>mot-clé: points</code>.
+          Ces valeurs sont propres au profil sélectionné.
+        </p>
+        <p class="hint">
+          ⚠️ Le générateur s'appuie sur les <strong>termes de recherche</strong> :
+          renseignez-les d'abord. Les malus ne sont pas générés. Vous pouvez les
+          rentrer manuellement si vous constatez trop de bruit dans vos résultats
+          de recherche. (Exemple : <code>Ingénieur réseau : -50</code>)
+        </p>
+        <div class="grid">
+          <label class="field">
+            <span>Points dans le titre</span>
+            <textarea id="title-scores" rows="10" spellcheck="false"></textarea>
+          </label>
+          <label class="field">
+            <span>Points dans la description</span>
+            <textarea id="description-scores" rows="10" spellcheck="false"></textarea>
+          </label>
+        </div>
+        <label class="field">
+          <span>Malus (titre et description)</span>
+          <textarea id="penalty-scores" rows="8" spellcheck="false"></textarea>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>⏱️ Collecte et délais</h2>
+        <div class="grid">
+          <label class="field">
+            <span>Délai entre deux requêtes (s)</span>
+            <input id="search-delay" type="number" min="0" max="60" step="0.5">
+          </label>
+          <label class="field">
+            <span>Offres max par site/recherche</span>
+            <input id="results-wanted" type="number" min="1" max="100">
+          </label>
+        </div>
+        <p class="hint">
+          Le délai est une pause entre deux requêtes (site/terme) : 0 = aucune pause,
+          0,5 à 2 s est raisonnable. Augmentez-le si LinkedIn ou Indeed renvoie des
+          erreurs 429.
+        </p>
+        <p class="hint">
+          <strong>Offres max par site/recherche</strong> = nombre d'offres demandées à
+          chaque site pour chaque terme (pagination). Plus haut = plus de résultats,
+          mais aussi plus de temps et plus de risques d'erreur 429.
+        </p>
+        <p class="hint">
+          Les descriptions complètes sont toujours téléchargées (sources
+          compatibles, plus un fallback direct pour LinkedIn) : elles servent au
+          scoring et au contenu des notifications Discord.
+        </p>
+      </section>
+
+      <section id="schedule-card" class="card">
+        <h2>🗓️ Planification</h2>
+        <div class="grid planification-grid">
+          <label class="field">
+            <span>Fréquence de collecte pour ce profil (heures)</span>
+            <input id="schedule-interval" type="number" min="1" max="24" step="1">
+          </label>
+          <div class="stack">
+            <button id="apply-schedule" type="button">Appliquer la fréquence</button>
+          </div>
+        </div>
+        <p class="hint">
+          Chaque profil a sa propre fréquence de collecte. Appliquer la fréquence
+          programme la veille, qui démarre environ 1 min plus tard puis se répète
+          24 h/24. Modifier un profil ne réinitialise pas le chrono de fréquence.
+        </p>
+        <p id="schedule-current" class="hint" aria-live="polite" hidden></p>
+        <p id="schedule-health" class="hint" aria-live="polite" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2>💬 Discord</h2>
+        <div class="grid three">
+          <label class="field">
+            <span>Score minimum</span>
+            <input id="min-score" type="number" min="0" max="500">
+          </label>
+          <label class="field">
+            <span>Pause entre messages (s)</span>
+            <input id="delay" type="number" min="0" max="60" step="0.5">
+          </label>
+        </div>
+        <p class="hint">
+          Toutes les offres retenues partent sur Discord : un message par offre
+          nouvelle (ou repostée) au-dessus du score minimum, de la mieux notée à la
+          moins bonne. La pause évite la limite Discord (30 messages par minute) :
+          gardez au moins 2 s si beaucoup d'offres sortent d'un coup.
+        </p>
+        <label class="field">
+          <span>URL du webhook Discord (ce profil)</span>
+          <input id="webhook-url" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://discord.com/api/webhooks/...">
+        </label>
+        <p class="hint status-line"><span>Webhook :</span> <span id="webhook-badge" class="badge">…</span></p>
+        <div class="inline-actions">
+          <button type="button" id="test-discord">Tester le webhook</button>
+          <span class="hint">Envoie « Hello from GalliJobs Search » sur le salon.</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>🗂️ Historique</h2>
+        <p>Offres déjà vues : <strong id="seen-count">…</strong></p>
+        <p class="hint">Supprimer ce registre signifie que toutes les offres seront considérées comme nouvelles au prochain passage.</p>
+        <div class="inline-actions">
+          <button type="button" id="reset-seen" class="danger">Supprimer l'historique (profil actuel)</button>
+          <button type="button" id="reset-seen-all" class="danger">Supprimer l'historique (tous les profils)</button>
+        </div>
+      </section>
+      <section class="card activity-card">
+        <div class="card-head">
+          <h2>📋 Journal d'activité</h2>
+          <div class="inline-actions">
+            <span id="activity-count" class="badge">…</span>
+            <button type="button" id="activity-refresh">Rafraîchir</button>
+            <button type="button" id="activity-clear" class="danger">Effacer</button>
+            <button type="button" id="activity-clear-all" class="danger" title="Effacer les journaux d'activité de tous les profils">Effacer (Tous les journaux)</button>
+          </div>
+        </div>
+        <p class="hint">
+          Erreurs et avertissements importants du profil
+          <strong id="activity-profile">…</strong> (site inaccessible, HTTP 4xx/5xx,
+          DataDome, Discord, exception…). Chaque ligne est résumée sur une seule
+          ligne : cliquez dessus pour afficher le contenu complet.
+        </p>
+        <div class="activity-wrap">
+          <table class="activity-table" aria-label="Journal d'activité du profil">
+            <colgroup>
+              <col class="activity-col-date">
+              <col class="activity-col-level">
+              <col class="activity-col-source">
+              <col class="activity-col-message">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Niveau</th>
+                <th scope="col">Source</th>
+                <th scope="col">Message</th>
+              </tr>
+            </thead>
+            <tbody id="activity-body">
+              <tr class="activity-empty">
+                <td colspan="4">Chargement du journal…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint activity-path" id="activity-path"></p>
+      </section>
+    </form>
+
+    <footer class="site-credit" aria-label="Crédits et remerciements">
+      <span class="site-credit-mark" aria-hidden="true">JS</span>
+      <span class="site-credit-copy">
+        <span class="site-credit-title">Propulsé par <strong>JobSpy</strong></span>
+        <span class="site-credit-note">Bibliothèque open source (licence MIT) pour la collecte d’offres LinkedIn, Indeed, Glassdoor et HelloWork.</span>
+      </span>
+      <a class="site-credit-link" href="https://github.com/speedyapply/JobSpy" target="_blank" rel="noopener noreferrer" title="Ouvrir le dépôt JobSpy sur GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        <span>Voir le dépôt</span>
+        <span class="site-credit-arrow" aria-hidden="true">↗</span>
+      </a>
+    </footer>
+  </main>
+
+  <div id="save-bar" class="save-bar" hidden>
+    <button id="save" class="save-bar-action" type="button">Enregistrer les modifications</button>
+  </div>
+
+  <div id="activity-bubble" class="activity-bubble" role="dialog" aria-modal="false" aria-labelledby="activity-bubble-title" hidden>
+    <div class="activity-bubble-head">
+      <strong id="activity-bubble-title">Détail</strong>
+      <button type="button" id="activity-bubble-close" class="activity-bubble-close" aria-label="Fermer le détail">×</button>
+    </div>
+    <pre id="activity-bubble-details"></pre>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <div id="cursor-tooltip" class="cursor-tooltip" role="tooltip" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

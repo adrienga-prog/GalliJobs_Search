@@ -1,0 +1,286 @@
+"""Tests unitaires du matching des mots-clés métier et des critères d'offre.
+
+Lancer : python tests/test_filters.py
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pandas as pd
+
+import filters
+
+
+def make_row(**overrides: object) -> pd.Series:
+    """Ligne d'offre minimale pour les tests de détection."""
+    base: dict[str, object] = {
+        "title": "",
+        "description": "",
+        "company": "",
+        "job_type": "",
+        "work_from_home_type": "",
+        "is_remote": None,
+    }
+    base.update(overrides)
+    return pd.Series(base)
+
+
+class KeywordMatchingTests(unittest.TestCase):
+    def test_whole_word_3d(self) -> None:
+        self.assertEqual(
+            filters.find_keywords_word(
+                "architecte solution plm 3dexperience", ["3d"]
+            ),
+            [],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("infographiste 3d", ["3d"]), ["3d"]
+        )
+        self.assertEqual(
+            filters.find_keywords_word("3d artist", ["3d", "3d artist"]),
+            ["3d", "3d artist"],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("3ds max", ["3d"]), ["3d"]
+        )
+
+    def test_plural_variants(self) -> None:
+        self.assertEqual(
+            filters.find_keywords_word(
+                "environment artists", ["environment artist"]
+            ),
+            ["environment artist"],
+        )
+        self.assertEqual(filters.find_keywords_word("games", ["game"]), ["game"])
+        self.assertEqual(
+            filters.find_keywords_word("characters", ["character"]), ["character"]
+        )
+
+    def test_whole_word_avoids_partial_tool_names(self) -> None:
+        self.assertEqual(
+            filters.find_keywords_word("international internship", ["intern"]),
+            [],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("intern program", ["intern"]),
+            ["intern"],
+        )
+
+
+class ContractDetectionTests(unittest.TestCase):
+    def test_contract_from_title(self) -> None:
+        cases = {
+            "Développeur CDI (H/F)": {"cdi"},
+            "Chargé de mission CDD": {"cdd"},
+            "Stage - Assistant marketing": {"stage"},
+            "Alternance développeur web": {"alternance"},
+            "Intérim - Agent logistique": {"interim"},
+            "Mission freelance": {"freelance"},
+        }
+        for title, expected in cases.items():
+            with self.subTest(title=title):
+                self.assertEqual(
+                    filters.contract_types_of(make_row(title=title)), expected
+                )
+
+    def test_contract_word_boundaries(self) -> None:
+        self.assertEqual(
+            filters.contract_types_of(make_row(title="Coordinateur international")),
+            set(),
+        )
+
+    def test_contract_from_job_type(self) -> None:
+        cases = {
+            "fulltime": {"cdi"},
+            "contract": {"cdd"},
+            "temporary": {"interim"},
+            "internship": {"stage"},
+        }
+        for job_type, expected in cases.items():
+            with self.subTest(job_type=job_type):
+                row = make_row(title="Graphiste", job_type=job_type)
+                self.assertEqual(filters.contract_types_of(row), expected)
+        self.assertEqual(
+            filters.contract_types_of(
+                make_row(title="Graphiste", job_type="parttime")
+            ),
+            set(),
+        )
+
+    def test_contract_from_description(self) -> None:
+        row = make_row(
+            title="Graphiste",
+            description="Contrat à durée déterminée de 6 mois renouvelable.",
+        )
+        self.assertEqual(filters.contract_types_of(row), {"cdd"})
+
+
+class DurationDetectionTests(unittest.TestCase):
+    def test_duration(self) -> None:
+        self.assertEqual(
+            filters.work_duration_of(
+                make_row(description="Poste à temps partiel (20h/semaine).")
+            ),
+            "parttime",
+        )
+        self.assertEqual(
+            filters.work_duration_of(make_row(title="Graphiste à temps plein")),
+            "fulltime",
+        )
+        self.assertEqual(
+            filters.work_duration_of(make_row(job_type="parttime")), "parttime"
+        )
+        self.assertEqual(
+            filters.work_duration_of(make_row(job_type="fulltime")), "fulltime"
+        )
+        self.assertEqual(filters.work_duration_of(make_row(title="Graphiste")), "")
+
+
+class RemoteDetectionTests(unittest.TestCase):
+    def test_remote_from_platform_field(self) -> None:
+        self.assertEqual(
+            filters.remote_mode_of(make_row(work_from_home_type="Hybrid")), "partial"
+        )
+        self.assertEqual(
+            filters.remote_mode_of(make_row(work_from_home_type="Remote")), "full"
+        )
+
+    def test_remote_from_text(self) -> None:
+        cases = {
+            "100% télétravail": "full",
+            "Télétravail complet possible": "full",
+            "2 jours de télétravail par semaine": "partial",
+            "Poste en hybride": "partial",
+            "Pas de télétravail": "none",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(
+                    filters.remote_mode_of(make_row(description=text)), expected
+                )
+
+    def test_remote_from_flag(self) -> None:
+        self.assertEqual(filters.remote_mode_of(make_row(is_remote=True)), "full")
+        self.assertEqual(filters.remote_mode_of(make_row(is_remote=False)), "none")
+        self.assertEqual(filters.remote_mode_of(make_row(title="Graphiste")), "")
+
+
+class CriteriaFilteringTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved = {
+            name: getattr(filters, name)
+            for name in (
+                "TITLE_KEYWORDS",
+                "DESCRIPTION_KEYWORDS",
+                "TITLE_REJECT_KEYWORDS",
+                "DESCRIPTION_REJECT_KEYWORDS",
+                "ALLOWED_CONTRACT_TYPES",
+                "ALLOWED_WORK_DURATIONS",
+                "ALLOWED_REMOTE_MODES",
+            )
+        }
+
+    def tearDown(self) -> None:
+        for name, value in self._saved.items():
+            setattr(filters, name, value)
+
+    def _configure(self, **overrides: object) -> None:
+        for name, value in overrides.items():
+            setattr(filters, name, value)
+
+    def test_excluded_contract_is_rejected(self) -> None:
+        self._configure(
+            TITLE_KEYWORDS=["graphiste"],
+            DESCRIPTION_KEYWORDS=[],
+            TITLE_REJECT_KEYWORDS=[],
+            DESCRIPTION_REJECT_KEYWORDS=[],
+            ALLOWED_CONTRACT_TYPES=["cdi"],
+            ALLOWED_WORK_DURATIONS=[],
+            ALLOWED_REMOTE_MODES=[],
+        )
+        keep, reason = filters.evaluate_job(make_row(title="Graphiste en stage"))
+        self.assertFalse(keep)
+        self.assertIn("contrat exclu", reason)
+        keep, _ = filters.evaluate_job(make_row(title="Graphiste CDI"))
+        self.assertTrue(keep)
+
+    def test_unknown_criteria_are_kept(self) -> None:
+        self._configure(
+            TITLE_KEYWORDS=["graphiste"],
+            DESCRIPTION_KEYWORDS=[],
+            TITLE_REJECT_KEYWORDS=[],
+            DESCRIPTION_REJECT_KEYWORDS=[],
+            ALLOWED_CONTRACT_TYPES=["cdi"],
+            ALLOWED_WORK_DURATIONS=["fulltime"],
+            ALLOWED_REMOTE_MODES=["none"],
+        )
+        keep, _ = filters.evaluate_job(make_row(title="Graphiste"))
+        self.assertTrue(keep)
+
+    def test_duration_and_remote_filters(self) -> None:
+        self._configure(
+            TITLE_KEYWORDS=["graphiste"],
+            DESCRIPTION_KEYWORDS=[],
+            TITLE_REJECT_KEYWORDS=[],
+            DESCRIPTION_REJECT_KEYWORDS=[],
+            ALLOWED_CONTRACT_TYPES=[],
+            ALLOWED_WORK_DURATIONS=["fulltime"],
+            ALLOWED_REMOTE_MODES=["full"],
+        )
+        keep, reason = filters.evaluate_job(
+            make_row(title="Graphiste", description="Temps partiel, 100% télétravail")
+        )
+        self.assertFalse(keep)
+        self.assertIn("durée exclue", reason)
+        keep, reason = filters.evaluate_job(
+            make_row(title="Graphiste", description="Pas de télétravail")
+        )
+        self.assertFalse(keep)
+        self.assertIn("télétravail exclu", reason)
+        keep, _ = filters.evaluate_job(
+            make_row(title="Graphiste", description="100% télétravail")
+        )
+        self.assertTrue(keep)
+
+    def test_without_business_keywords_everything_passes(self) -> None:
+        self._configure(
+            TITLE_KEYWORDS=[],
+            DESCRIPTION_KEYWORDS=[],
+            TITLE_REJECT_KEYWORDS=[],
+            DESCRIPTION_REJECT_KEYWORDS=[],
+            ALLOWED_CONTRACT_TYPES=[],
+            ALLOWED_WORK_DURATIONS=[],
+            ALLOWED_REMOTE_MODES=[],
+        )
+        keep, reason = filters.evaluate_job(make_row(title="Plombier chauffagiste"))
+        self.assertTrue(keep)
+        self.assertIn("filtre désactivé", reason)
+
+
+class LegacyMigrationTests(unittest.TestCase):
+    def test_criteria_from_job_types(self) -> None:
+        migrated = filters.criteria_from_job_types(
+            ["fulltime", "parttime", "contract", "temporary", "perdiem", "other"]
+        )
+        self.assertEqual(
+            migrated["contract_types"], ["cdi", "cdd", "freelance", "interim"]
+        )
+        self.assertEqual(migrated["work_durations"], ["fulltime", "parttime"])
+        self.assertEqual(migrated["remote_modes"], ["none", "partial", "full"])
+
+    def test_migrate_legacy_selection(self) -> None:
+        self.assertEqual(
+            filters.migrate_legacy_selection({"contract_types": ["cdi"]}), {}
+        )
+        self.assertEqual(filters.migrate_legacy_selection({}), {})
+        migrated = filters.migrate_legacy_selection({"job_types": ["internship"]})
+        self.assertEqual(migrated["contract_types"], ["stage"])
+
+
+if __name__ == "__main__":
+    unittest.main()

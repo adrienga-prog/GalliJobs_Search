@@ -1,0 +1,344 @@
+"""profiles.py — profils de recherche (3D, Drone, ...).
+
+Chaque profil possède son dossier data/profiles/<profil>/ avec :
+    settings.json, jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
+    jobs_seen.json, discord_webhook.txt, plus son script
+    Collecte_<profil>.bat à la racine (créé automatiquement).
+
+Au premier lancement, les fichiers historiques de data/ sont migrés vers
+le profil par défaut ("archviz").
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import shutil
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+import config
+
+logger = logging.getLogger(__name__)
+
+LEGACY_FILES = (
+    "jobs_raw.csv",
+    "jobs_deduped.csv",
+    "jobs_filtered.csv",
+    "jobs_seen.json",
+    "settings.json",
+)
+
+PROFILE_STATE_FILE = "profile_state.json"
+
+
+def slugify(name: str) -> str:
+    """'3D & Archi' -> '3d-archi'."""
+    text = unicodedata.normalize("NFKD", str(name))
+    text = text.encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
+def profile_dir(name: str) -> Path:
+    return config.PROFILES_DIR / slugify(name)
+
+
+def list_profiles() -> list[str]:
+    """Profils existants (dossiers, hors .trash)."""
+    if not config.PROFILES_DIR.exists():
+        return []
+    return sorted(
+        path.name
+        for path in config.PROFILES_DIR.iterdir()
+        if path.is_dir() and not path.name.startswith(".")
+    )
+
+
+def profile_state_path(name: str) -> Path:
+    """Fichier d'état (profil actif/inactif) d'un profil."""
+    return profile_dir(name) / PROFILE_STATE_FILE
+
+
+def is_profile_enabled(name: str) -> bool:
+    """True si le profil participe aux collectes et à la planification."""
+    slug = slugify(name)
+    if not slug:
+        return False
+    path = profile_state_path(slug)
+    if not path.exists():
+        return True
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return True
+    return bool(data.get("enabled", True)) if isinstance(data, dict) else True
+
+
+def enabled_profiles() -> list[str]:
+    """Profils actifs, dans l'ordre alphabétique."""
+    return [name for name in list_profiles() if is_profile_enabled(name)]
+
+
+def set_profile_enabled(name: str, enabled: bool) -> None:
+    """Active ou désactive un profil sans modifier ses réglages de recherche."""
+    slug = slugify(name)
+    if slug not in list_profiles():
+        raise ValueError("Profil introuvable.")
+    path = profile_state_path(slug)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps({"enabled": bool(enabled)}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def load_active_profile() -> str | None:
+    """Profil actif mémorisé entre deux lancements (None si absent/invalide)."""
+    try:
+        name = config.ACTIVE_PROFILE_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return name if name in list_profiles() else None
+
+
+def save_active_profile(name: str) -> None:
+    """Mémorise le profil actif pour le prochain démarrage de l'interface."""
+    try:
+        config.ACTIVE_PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        config.ACTIVE_PROFILE_FILE.write_text(
+            str(name).strip() + "\n", encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def ensure_profiles() -> None:
+    """Crée data/profiles et migre les anciens fichiers vers le profil par défaut."""
+    config.PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+
+    if list_profiles():
+        ensure_collect_bats()
+        return
+
+    default_dir = config.PROFILES_DIR / config.DEFAULT_PROFILE
+    default_dir.mkdir(parents=True, exist_ok=True)
+
+    for filename in LEGACY_FILES:
+        source = config.DATA_DIR / filename
+        if source.exists() and not (default_dir / filename).exists():
+            shutil.move(str(source), str(default_dir / filename))
+
+    legacy_webhook = config.BASE_DIR / "discord_webhook.txt"
+    target_webhook = default_dir / "discord_webhook.txt"
+    if legacy_webhook.exists() and not target_webhook.exists():
+        shutil.move(str(legacy_webhook), str(target_webhook))
+
+    try:
+        ensure_collect_bat(config.DEFAULT_PROFILE)
+    except OSError as exc:
+        logger.warning(
+            "Script de collecte non créé pour %s : %s",
+            config.DEFAULT_PROFILE,
+            exc,
+        )
+
+
+def ensure_profile(name: str) -> str:
+    """Crée le dossier du profil s'il n'existe pas. Renvoie le slug."""
+    slug = slugify(name)
+    if not slug:
+        raise ValueError("Nom de profil invalide.")
+    (config.PROFILES_DIR / slug).mkdir(parents=True, exist_ok=True)
+    ensure_collect_bat(slug)
+    return slug
+
+
+def create_profile(name: str, copy_from: str | None = None) -> str:
+    """Crée un profil. copy_from copie uniquement settings.json (pas l'historique)."""
+    slug = slugify(name)
+    if not slug:
+        raise ValueError("Nom de profil invalide.")
+
+    target = config.PROFILES_DIR / slug
+    if target.exists():
+        raise ValueError(f"Le profil « {slug} » existe déjà.")
+
+    if copy_from:
+        source = config.PROFILES_DIR / slugify(copy_from)
+        if not source.is_dir():
+            raise ValueError("Profil source introuvable.")
+        shutil.copytree(
+            source,
+            target,
+            ignore=shutil.ignore_patterns(
+                "jobs_*.csv", "jobs_seen.json", "discord_webhook.txt"
+            ),
+        )
+    else:
+        target.mkdir(parents=True, exist_ok=True)
+
+    # Script de collecte planifiable : créé avec le profil pour que
+    # « Appliquer la fréquence » fonctionne immédiatement.
+    ensure_collect_bat(slug)
+    return slug
+
+
+def collect_bat(slug: str) -> Path:
+    """Script de collecte d'un profil (Collecte_<profil>.bat)."""
+    return config.BASE_DIR / f"Collecte_{slug}.bat"
+
+
+def _collect_bat_content(slug: str) -> str:
+    """Contenu du script de collecte (venv prioritaire, sinon Python du PATH)."""
+    return (
+        "@echo off\n"
+        "setlocal\n"
+        'cd /d "%~dp0"\n'
+        f"title GalliJobs Search - collecte {slug}\n"
+        'if not exist "logs" mkdir "logs"\n'
+        'set "PYTHONUTF8=1"\n'
+        'set "PYTHONIOENCODING=utf-8"\n'
+        'set "PYTHON=%~dp0.venv\\Scripts\\python.exe"\n'
+        'if not exist "%PYTHON%" set "PYTHON=python"\n'
+        f'"%PYTHON%" main.py --profile {slug} %* >> "logs\\collecte_{slug}.log" 2>&1\n'
+    )
+
+
+def ensure_collect_bat(slug: str) -> Path:
+    """Crée ou met à niveau Collecte_<slug>.bat. Renvoie le chemin du script."""
+    slug = slugify(slug)
+    if not slug:
+        raise ValueError("Nom de profil invalide.")
+    path = collect_bat(slug)
+    content = _collect_bat_content(slug).replace("\n", "\r\n")
+    current = ""
+    if path.is_file():
+        try:
+            current = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            current = ""
+    # Les scripts créés avant l'encodage forcé de la console n'écrivent pas
+    # les accents en UTF-8 : on met à niveau uniquement les scripts générés
+    # par l'application (un contenu personnalisé est conservé).
+    generated = (
+        "main.py --profile" in current
+        and f"collecte_{slug}.log" in current
+    )
+    if not path.is_file() or (
+        generated and "PYTHONIOENCODING=utf-8" not in current
+    ):
+        path.write_bytes(content.encode("utf-8"))
+    return path
+
+
+def ensure_collect_bats() -> list[str]:
+    """Crée les scripts manquants et met à niveau les scripts générés.
+
+    Renvoie la liste des slugs pour lesquels un fichier a été créé. Appelé au
+    démarrage de l'interface pour réparer les profils créés avant cette
+    fonctionnalité et pour forcer l'UTF-8 dans les anciens scripts.
+    """
+    created: list[str] = []
+    for slug in list_profiles():
+        existed = collect_bat(slug).is_file()
+        try:
+            ensure_collect_bat(slug)
+        except OSError as exc:
+            logger.warning("Script de collecte non créé pour %s : %s", slug, exc)
+            continue
+        if not existed:
+            created.append(slug)
+    return created
+
+
+def _rename_collect_bat(old_slug: str, new_slug: str) -> str | None:
+    """Renomme Collecte_<ancien>.bat et met à jour le profil qu'il lance.
+
+    Renvoie le nouveau nom de fichier, ou None si le profil n'a pas de
+    script de collecte (ou si la cible existe déjà).
+    """
+    source = collect_bat(old_slug)
+    if not source.is_file():
+        return None
+    target = collect_bat(new_slug)
+    if target.exists():
+        return None
+
+    content = source.read_bytes()
+    for old_value, new_value in (
+        (f"--profile {old_slug}", f"--profile {new_slug}"),
+        (f"collecte_{old_slug}.log", f"collecte_{new_slug}.log"),
+        (f"collecte {old_slug}", f"collecte {new_slug}"),
+    ):
+        content = content.replace(old_value.encode(), new_value.encode())
+    target.write_bytes(content)
+    source.unlink()
+    return target.name
+
+
+def _rename_collect_log(old_slug: str, new_slug: str) -> bool:
+    """Renomme logs/collecte_<ancien>.log pour garder la continuité du journal."""
+    source = config.LOG_DIR / f"collecte_{old_slug}.log"
+    if not source.is_file():
+        return False
+    target = config.LOG_DIR / f"collecte_{new_slug}.log"
+    if target.exists():
+        return False
+    source.rename(target)
+    return True
+
+
+def rename_profile(name: str, new_name: str) -> dict:
+    """Renomme un profil : dossier, script de collecte et journal de log.
+
+    L'historique (jobs_seen.json), le webhook Discord et les CSV suivent le
+    dossier. Renvoie {"old", "new", "bat", "log"} où "bat" est le nouveau nom
+    du script de collecte (None s'il n'y en a pas) et "log" indique si le
+    journal a été renommé.
+    """
+    old_slug = slugify(name)
+    new_slug = slugify(new_name)
+    if not new_slug:
+        raise ValueError("Nom de profil invalide.")
+    profiles = list_profiles()
+    if old_slug not in profiles:
+        raise ValueError("Profil introuvable.")
+    if new_slug == old_slug:
+        raise ValueError("Le nouveau nom est identique à l'ancien.")
+    if new_slug in profiles:
+        raise ValueError(f"Le profil « {new_slug} » existe déjà.")
+
+    (config.PROFILES_DIR / old_slug).rename(config.PROFILES_DIR / new_slug)
+
+    return {
+        "old": old_slug,
+        "new": new_slug,
+        "bat": _rename_collect_bat(old_slug, new_slug),
+        "log": _rename_collect_log(old_slug, new_slug),
+    }
+
+
+def delete_profile(name: str) -> None:
+    """Déplace le profil dans data/profiles/.trash (récupérable à la main)."""
+    slug = slugify(name)
+    profiles = list_profiles()
+    if slug not in profiles:
+        raise ValueError("Profil introuvable.")
+    if len(profiles) <= 1:
+        raise ValueError("Impossible de supprimer le dernier profil.")
+
+    trash = config.PROFILES_DIR / ".trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    target = trash / f"{slug}-{datetime.now():%Y%m%d-%H%M%S}"
+    (config.PROFILES_DIR / slug).rename(target)
+
+    # Le script de collecte du profil supprimé ne doit pas rester : sinon il
+    # pourrait être replanifié ou recréer une tâche fantôme.
+    try:
+        collect_bat(slug).unlink()
+    except OSError:
+        pass

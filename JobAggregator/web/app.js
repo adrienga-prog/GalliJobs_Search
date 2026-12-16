@@ -1,0 +1,2021 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let profilesState = { profiles: [], current: null, enabled: {} };
+let countriesState = [];
+let runRunning = false;
+let runPollTimer = null;
+let runLastSignature = "";
+let copyResetTimer = null;
+let activityHintTimer = null;
+let activityHintPending = false;
+let activityHintViews = 0;
+try {
+  const storedHintViews = Number(
+    window.localStorage.getItem("galliJobsActivityHintViews")
+  );
+  activityHintViews =
+    Number.isFinite(storedHintViews) && storedHintViews > 0
+      ? Math.floor(storedHintViews)
+      : 0;
+} catch (error) {
+  activityHintViews = 0;
+}
+let activityButtonUnlocked = false;
+let activityPanelCollapsed = false;
+let serverStopped = false;
+const CONTROL_URL = "http://127.0.0.1:8765";
+let savedSnapshot = null;
+let internationalAutoChecked = false;
+try {
+  activityButtonUnlocked =
+    window.localStorage.getItem("galliJobsActivityUnlocked") === "1";
+} catch (error) {
+  activityButtonUnlocked = false;
+}
+let scheduleBannerState = { schedule: {}, configured: false };
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (error) {
+    data = {};
+  }
+
+  if (!response.ok) {
+    const messages = Array.isArray(data.errors)
+      ? data.errors
+      : ["Erreur inconnue."];
+    throw new Error(messages.join("\n"));
+  }
+  return data;
+}
+
+function lines(textarea) {
+  return textarea.value
+    .split(/\r?\n/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function unique(values) {
+  return [...new Set(values)];
+}
+
+function setLines(textarea, values) {
+  textarea.value = (values || []).join("\n");
+}
+
+function setScoreLines(textarea, scores) {
+  textarea.value = Object.entries(scores || {})
+    .map(([keyword, points]) => `${keyword}: ${points}`)
+    .join("\n");
+}
+
+function renderDebugStatus(status) {
+  const button = $("debug-toggle");
+  const link = $("debug-download");
+  if (!button || !link) return;
+
+  const enabled = Boolean(status?.enabled);
+  button.setAttribute("aria-pressed", enabled ? "true" : "false");
+  button.title = enabled
+    ? "Journal détaillé activé (logs/debug.log). Cliquez pour le désactiver."
+    : "Écrit un journal détaillé dans logs/debug.log";
+  link.hidden = !enabled;
+  if (status?.path) {
+    link.title = `Télécharger le journal : ${status.path}`;
+  }
+}
+
+async function loadDebugStatus() {
+  try {
+    renderDebugStatus(await api("/api/debug"));
+  } catch (error) {
+    // Ancienne version du serveur : l'option sera disponible après redémarrage.
+  }
+}
+
+async function saveDebugStatus(enabled) {
+  const button = $("debug-toggle");
+  button.disabled = true;
+  try {
+    const status = await api("/api/debug", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    renderDebugStatus(status);
+    toast(
+      enabled
+        ? "Journal de débogage activé. Il sera pris en compte au prochain lancement."
+        : "Journal de débogage désactivé."
+    );
+  } catch (error) {
+    renderDebugStatus({ enabled: !enabled });
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const THEME_KEY = "galliJobsTheme";
+
+function renderThemeButton(theme) {
+  const button = $("theme-toggle");
+  if (!button) return;
+  const light = theme === "light";
+  // Le libellé décrit le thème courant ; le clic bascule sur l'autre thème.
+  button.textContent = light ? "Thème clair" : "Thème sombre";
+  button.setAttribute("aria-pressed", light ? "true" : "false");
+  button.title = light ? "Passer au thème sombre" : "Passer au thème clair";
+}
+
+function applyTheme(theme) {
+  const normalized = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = normalized;
+  try {
+    localStorage.setItem(THEME_KEY, normalized);
+  } catch (error) {
+    // stockage indisponible : le thème reste appliqué pour cette page
+  }
+  renderThemeButton(normalized);
+}
+
+function initTheme() {
+  let theme = "dark";
+  try {
+    theme = localStorage.getItem(THEME_KEY) || "dark";
+  } catch (error) {
+    theme = "dark";
+  }
+  applyTheme(theme);
+  const button = $("theme-toggle");
+  if (button) {
+    button.addEventListener("click", () => {
+      const current = document.documentElement.dataset.theme;
+      applyTheme(current === "light" ? "dark" : "light");
+    });
+  }
+}
+
+function frequencyLabel(hours) {
+  const value = Number(hours);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return value === 1 ? "toutes les heures" : `toutes les ${value} heures`;
+}
+
+function scheduleSummary(schedule) {
+  const interval = Number(schedule?.interval_hours);
+  if (!Number.isInteger(interval) || interval < 1) {
+    return "";
+  }
+
+  const frequency =
+    interval === 1 ? "Toutes les heures" : `Toutes les ${interval} heures`;
+  return `${frequency}.`;
+}
+
+function scheduleTaskState(schedule) {
+  const tasks = schedule && typeof schedule === "object" ? schedule.tasks : null;
+  const list = tasks && Array.isArray(tasks.tasks) ? tasks.tasks : [];
+  const profile = String(schedule?.profile || "");
+  const task = profile
+    ? list.find((item) => item && item.name === `GalliJobs Search - ${profile}`)
+    : null;
+  const savedHours = Number(schedule?.interval_hours);
+  const taskHours = Number(task?.interval_hours);
+  const hasTaskHours = Number.isFinite(taskHours) && taskHours > 0;
+  return {
+    known: Boolean(tasks && tasks.checked === true),
+    applied: Boolean(task),
+    nextRun: typeof task?.next_run === "string" ? task.next_run : "",
+    taskHours: hasTaskHours ? taskHours : null,
+    // Écart entre la fréquence enregistrée pour ce profil et celle de sa tâche
+    // Windows (cas typique : réglages modifiés sans « Appliquer la fréquence »).
+    intervalMismatch:
+      Boolean(task) &&
+      hasTaskHours &&
+      Number.isFinite(savedHours) &&
+      savedHours > 0 &&
+      Math.abs(savedHours - taskHours) > 1e-9,
+  };
+}
+
+function formatIsoTime(value) {
+  const match = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})/.exec(String(value || ""));
+  return match ? `${match[1]}h${match[2]}` : "";
+}
+
+function parseIsoDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(
+    String(value || "")
+  );
+  if (!match) return null;
+  return new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6] || 0)
+  );
+}
+
+function remainingLabel(iso, now = new Date()) {
+  const target = parseIsoDate(iso);
+  if (!target) return "";
+  const minutes = Math.round((target.getTime() - now.getTime()) / 60000);
+  if (minutes <= 0) return "maintenant";
+  if (minutes < 60) return `dans ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0
+    ? `dans ${hours} h`
+    : `dans ${hours} h ${String(rest).padStart(2, "0")}`;
+}
+
+function renderScheduleCurrent(schedule, configured = true) {
+  if (serverStopped) return;
+  const element = $("schedule-current");
+  if (!element) return;
+
+  const summary = scheduleSummary(schedule);
+  if (!configured || !summary) {
+    element.hidden = true;
+    element.textContent = "";
+    return;
+  }
+
+  const tasks = scheduleTaskState(schedule);
+  if (tasks.known && !tasks.applied) {
+    element.textContent = `Fréquence enregistrée mais non appliquée (en attente) : ${summary}`;
+  } else if (tasks.intervalMismatch) {
+    element.textContent =
+      `Fréquence enregistrée : ${summary} ` +
+      `Tâche Windows : ${frequencyLabel(tasks.taskHours)} (à appliquer).`;
+  } else {
+    element.textContent = `Fréquence actuelle : ${summary}`;
+  }
+  element.hidden = false;
+}
+
+function renderScheduleHealth(schedule) {
+  const element = $("schedule-health");
+  if (!element) return;
+  const tasks = scheduleTaskState(schedule);
+  const raw = schedule && typeof schedule === "object" ? schedule.tasks : null;
+  const list = raw && Array.isArray(raw.tasks) ? raw.tasks : [];
+  if (!tasks.known || !list.length) {
+    element.hidden = true;
+    element.textContent = "";
+    return;
+  }
+
+  const missed = list.reduce(
+    (total, task) => total + (Number(task?.missed_runs) || 0),
+    0
+  );
+  const policy =
+    list.map((task) => String(task?.multiple_instances || "")).find(Boolean) ||
+    "IgnoreNew";
+  const battery = list.some((task) => task?.disallow_on_battery === true);
+
+  const parts = [
+    policy === "IgnoreNew"
+      ? "Planificateur : une seule collecte à la fois"
+      : `Planificateur : ${policy}`,
+  ];
+  if (missed > 0) {
+    parts.push(
+      `⚠️ ${missed} déclenchement(s) manqué(s) (PC éteint, endormi ou tâche bloquée)`
+    );
+  }
+  if (battery) {
+    parts.push("ne démarre pas sur batterie");
+  }
+  element.textContent = `${parts.join(" · ")}.`;
+  element.hidden = false;
+}
+
+function renderScheduleBanner(schedule, configured = true) {
+  if (serverStopped) return;
+  const element = $("schedule-banner-text");
+  if (!element) return;
+
+  scheduleBannerState = { schedule: schedule || {}, configured };
+  const summary = scheduleSummary(schedule);
+  const tasks = scheduleTaskState(schedule);
+
+  if (!configured || !summary) {
+    element.textContent = "Aucune planification de prévue.";
+  } else if (tasks.known && !tasks.applied) {
+    element.textContent = "Planification en attente. ⚠️ Attention, veille inactive !";
+  } else {
+    element.textContent = `Fréquence actuelle : ${summary}`;
+  }
+  renderScheduleHealth(schedule);
+  updateScheduleNextRun();
+}
+
+function updateScheduleNextRun() {
+  if (serverStopped) return;
+  const element = $("schedule-next-run");
+  if (!element) return;
+
+  const { schedule, configured } = scheduleBannerState;
+  const tasks = scheduleTaskState(schedule);
+  let text = "";
+
+  if (!configured) {
+    text = "";
+  } else if (!tasks.known) {
+    // Serveur qui ne renvoie pas l'état des tâches (interface à redémarrer)
+    // ou Planificateur illisible : on le signale au lieu de masquer la ligne.
+    text = "Prochaine collecte planifiée : inconnue (état du Planificateur indisponible).";
+  } else if (!tasks.applied) {
+    text = "Prochaine collecte planifiée : en attente…";
+  } else if (!tasks.nextRun) {
+    text = "Prochaine collecte planifiée : aucune exécution prévue (tâche désactivée ?).";
+  } else {
+    const remaining = remainingLabel(tasks.nextRun);
+    const suffix = runRunning ? " (collecte en cours)" : "";
+    text =
+      `Prochaine collecte planifiée à ${formatIsoTime(tasks.nextRun)}` +
+      (remaining ? ` (${remaining})` : "") +
+      `.` +
+      suffix;
+  }
+
+  if (!text) {
+    element.hidden = true;
+    element.textContent = "";
+    return;
+  }
+
+  element.textContent = text;
+  element.hidden = false;
+}
+
+function setScheduleServerDisabled(disabled) {
+  const containers = [$("schedule-banner"), $("schedule-card")].filter(Boolean);
+  containers.forEach((container) => {
+    container.classList.toggle("server-disabled", disabled);
+    container.setAttribute("aria-disabled", disabled ? "true" : "false");
+    container.querySelectorAll("button, input, select, textarea").forEach((control) => {
+      control.disabled = disabled;
+    });
+  });
+  if (!disabled) {
+    updateRunAllAvailability();
+    const runNow = $("run-now");
+    if (runNow) runNow.disabled = runRunning;
+  }
+}
+
+async function refreshScheduleState() {
+  if (serverStopped) return;
+  try {
+    const data = await api("/api/schedule");
+    if (serverStopped) return;
+    if (!data || !data.schedule) return;
+    const schedule = data.schedule;
+    const configured = schedule.configured !== false;
+    renderScheduleCurrent(schedule, configured);
+    renderScheduleBanner(schedule, configured);
+  } catch (error) {
+    // Serveur plus ancien : on garde l'estimation locale.
+  }
+}
+
+function limitGeoExclusions(notify = false) {
+  const checkboxes = [
+    ...document.querySelectorAll('input[name="geo-exclusion"]'),
+  ];
+  const checked = checkboxes.filter((checkbox) => checkbox.checked);
+  if (checked.length <= 2) {
+    return true;
+  }
+  checked.slice(2).forEach((checkbox) => {
+    checkbox.checked = false;
+  });
+  if (notify) {
+    toast(
+      "Deux exclusions géographiques maximum. Décochez une option avant d’en cocher une autre.",
+      "error"
+    );
+  }
+  return false;
+}
+
+function normalizeSearchText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function isForeignSearchLocation(value) {
+  const text = normalizeSearchText(value);
+  if (!text || /\bfrance\b/.test(text)) {
+    return false;
+  }
+  const foreignTerms = new Set([
+    "allemagne",
+    "germany",
+    "belgique",
+    "belgium",
+    "suisse",
+    "switzerland",
+    "espagne",
+    "spain",
+    "italie",
+    "italy",
+    "luxembourg",
+    "royaume uni",
+    "uk",
+    "etats unis",
+    "usa",
+    "canada",
+    "portugal",
+    "pays bas",
+    "netherlands",
+    "autriche",
+    "austria",
+    "irlande",
+    "ireland",
+    "pologne",
+    "poland",
+  ]);
+  (countriesState || []).forEach((country) => {
+    if (!country || String(country.value).toLowerCase() === "france") return;
+    [country.value, country.label].forEach((term) => {
+      const normalized = normalizeSearchText(term);
+      if (normalized) foreignTerms.add(normalized);
+    });
+  });
+  return [...foreignTerms].some((term) => {
+    const normalized = normalizeSearchText(term);
+    if (!normalized) return false;
+    return ` ${text} `.includes(` ${normalized} `);
+  });
+}
+
+function updateGeoExclusionAvailability() {
+  const fieldset = $("geo-exclusions");
+  const international = $("international");
+  const hint = $("geo-exclusion-hint");
+  if (!fieldset || !international) return;
+  const foreign = isForeignSearchLocation($("location").value);
+  const blocked = international.checked || foreign;
+  fieldset.classList.toggle("geo-disabled", blocked);
+  // Hors France, la case International elle-même est gelée : il faut revenir
+  // à une localisation française pour pouvoir modifier les exclusions.
+  international.disabled = foreign;
+  document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
+    checkbox.disabled = blocked;
+  });
+  if (hint) {
+    hint.textContent = blocked
+      ? "Recherche internationale : les exclusions DOM TOM, France métropolitaine et Corse ne s’appliquent pas."
+      : "Cochez au maximum deux exclusions. Laissez tout décoché pour ne filtrer aucune zone. La Corse est traitée séparément de la France métropolitaine.";
+  }
+}
+
+function syncInternationalFromLocation() {
+  const international = $("international");
+  if (!international) return;
+  const foreign = isForeignSearchLocation($("location").value);
+  if (foreign && !international.checked) {
+    international.checked = true;
+    internationalAutoChecked = true;
+  } else if (!foreign && internationalAutoChecked && international.checked) {
+    international.checked = false;
+    internationalAutoChecked = false;
+  }
+  updateGeoExclusionAvailability();
+}
+
+function setSaveBarVisible(visible) {
+  const bar = $("save-bar");
+  if (!bar) return;
+  bar.hidden = !visible;
+  document.body.classList.toggle("save-bar-visible", visible);
+}
+
+function rememberSavedState() {
+  savedSnapshot = JSON.stringify(collect());
+  setSaveBarVisible(false);
+}
+
+function refreshSavedState() {
+  if (savedSnapshot === null) return;
+  setSaveBarVisible(JSON.stringify(collect()) !== savedSnapshot);
+}
+
+function fill(settings) {
+  const search = settings.search;
+  document.querySelectorAll('input[name="site"]').forEach((checkbox) => {
+    checkbox.checked = (search.sites || []).includes(checkbox.value);
+  });
+
+  setLines($("terms"), search.search_terms);
+  $("location").value = search.location;
+  setCountry(search.country_indeed);
+  $("distance").value = search.distance_km;
+  $("reference-city").value = search.reference_city || "Marseille";
+  $("days").value = Math.max(1, Math.round((search.hours_old || 168) / 24));
+  $("search-delay").value = search.search_delay_seconds ?? 0.5;
+  $("results-wanted").value = search.results_wanted ?? 100;
+  $("ignore-hybrid").checked = Boolean(search.distance_ignore_hybrid);
+  const geoExclusions = new Set(search.geo_exclusions || []);
+  document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
+    checkbox.checked = geoExclusions.has(checkbox.value);
+  });
+  limitGeoExclusions();
+  $("international").checked = Boolean(search.international);
+  internationalAutoChecked = false;
+  syncInternationalFromLocation();
+  updateGeoExclusionAvailability();
+
+  const filters = settings.filters;
+  setLines(
+    $("keywords"),
+    unique([
+      ...(filters.title_keywords || []),
+      ...(filters.description_keywords || []),
+    ])
+  );
+  setLines(
+    $("reject-keywords"),
+    unique([
+      ...(filters.reject_keywords || []),
+      ...(filters.description_reject_keywords || []),
+    ])
+  );
+  document.querySelectorAll('input[name="contract"]').forEach((checkbox) => {
+    checkbox.checked = (filters.contract_types || []).includes(checkbox.value);
+  });
+  document.querySelectorAll('input[name="duration"]').forEach((checkbox) => {
+    checkbox.checked = (filters.work_durations || []).includes(checkbox.value);
+  });
+  document.querySelectorAll('input[name="remote"]').forEach((checkbox) => {
+    checkbox.checked = (filters.remote_modes || []).includes(checkbox.value);
+  });
+
+  const scoringSettings = settings.scoring || {};
+  setScoreLines($("title-scores"), scoringSettings.title_scores);
+  setScoreLines($("description-scores"), scoringSettings.description_scores);
+  setScoreLines($("penalty-scores"), scoringSettings.penalty_scores);
+
+  const discord = settings.discord;
+  $("min-score").value = discord.min_score;
+  $("delay").value = discord.delay_seconds;
+  $("webhook-url").value = discord.webhook_url || "";
+
+  const schedule = settings.schedule || {};
+  $("schedule-interval").value = schedule.interval_hours ?? 2;
+  const scheduleConfigured = schedule.configured !== false;
+  renderScheduleCurrent(schedule, scheduleConfigured);
+  renderScheduleBanner(schedule, scheduleConfigured);
+  rememberSavedState();
+}
+
+function collect() {
+  const keywords = lines($("keywords"));
+  const rejectKeywords = lines($("reject-keywords"));
+
+  return {
+    search: {
+      sites: [...document.querySelectorAll('input[name="site"]:checked')].map(
+        (checkbox) => checkbox.value
+      ),
+      search_terms: lines($("terms")),
+      location: $("location").value,
+      country_indeed: $("country").value,
+      distance_km: Number($("distance").value),
+      reference_city: $("reference-city").value.trim(),
+      hours_old: Math.max(1, Number($("days").value)) * 24,
+      search_delay_seconds: Number($("search-delay").value),
+      results_wanted: Number($("results-wanted").value),
+      distance_ignore_hybrid: $("ignore-hybrid").checked,
+      geo_exclusions: [
+        ...document.querySelectorAll('input[name="geo-exclusion"]:checked'),
+      ].map((checkbox) => checkbox.value),
+      international: $("international").checked,
+    },
+    filters: {
+      title_keywords: keywords,
+      description_keywords: keywords,
+      reject_keywords: rejectKeywords,
+      description_reject_keywords: rejectKeywords,
+      contract_types: [
+        ...document.querySelectorAll('input[name="contract"]:checked'),
+      ].map((checkbox) => checkbox.value),
+      work_durations: [
+        ...document.querySelectorAll('input[name="duration"]:checked'),
+      ].map((checkbox) => checkbox.value),
+      remote_modes: [
+        ...document.querySelectorAll('input[name="remote"]:checked'),
+      ].map((checkbox) => checkbox.value),
+    },
+    scoring: {
+      title_scores: $("title-scores").value,
+      description_scores: $("description-scores").value,
+      penalty_scores: $("penalty-scores").value,
+    },
+    discord: {
+      min_score: Number($("min-score").value),
+      delay_seconds: Number($("delay").value),
+      webhook_url: $("webhook-url").value.trim(),
+    },
+    schedule: {
+      interval_hours: Number($("schedule-interval").value),
+    },
+  };
+}
+
+let toastTimer = null;
+function toast(message, kind = "success") {
+  const element = $("toast");
+  element.textContent = message;
+  element.className = `toast show ${kind}`;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    element.className = "toast";
+  }, 6000);
+}
+
+function renderStatus(status) {
+  $("seen-count").textContent = status.seen_count;
+  const badge = $("webhook-badge");
+  badge.textContent = status.webhook_configured ? "configuré" : "absent";
+  badge.className = "badge " + (status.webhook_configured ? "ok" : "warn");
+}
+
+async function refreshStatus() {
+  renderStatus(await api("/api/status"));
+}
+
+function formatActivityDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function activityLevelClass(level) {
+  if (level === "CRITICAL" || level === "ERROR") return "err";
+  if (level === "WARNING") return "warn";
+  return "ok";
+}
+
+function closeActivityBubble() {
+  const bubble = $("activity-bubble");
+  if (!bubble || bubble.hidden) return;
+  bubble.hidden = true;
+  document.querySelectorAll('.activity-row[aria-expanded="true"]').forEach((row) => {
+    row.setAttribute("aria-expanded", "false");
+  });
+}
+
+function openActivityBubble(entry, row) {
+  const bubble = $("activity-bubble");
+  if (!bubble) return;
+  closeActivityBubble();
+  $("activity-bubble-title").textContent = [
+    entry.level_label || entry.level,
+    entry.category || entry.source,
+    formatActivityDate(entry.timestamp),
+  ].join(" · ");
+  $("activity-bubble-details").textContent = entry.details || entry.summary || "";
+  bubble.hidden = false;
+  row.setAttribute("aria-expanded", "true");
+
+  const rect = row.getBoundingClientRect();
+  const margin = 12;
+  const width = bubble.offsetWidth;
+  let left = Math.min(
+    Math.max(margin, rect.left),
+    Math.max(margin, window.innerWidth - width - margin)
+  );
+  let top = rect.bottom + 8;
+  if (top + bubble.offsetHeight > window.innerHeight - margin) {
+    top = Math.max(margin, rect.top - bubble.offsetHeight - 8);
+  }
+  bubble.style.left = `${left}px`;
+  bubble.style.top = `${top}px`;
+}
+
+function renderActivity(data) {
+  closeActivityBubble();
+  const entries = Array.isArray(data?.entries) ? data.entries : [];
+  const body = $("activity-body");
+  const count = $("activity-count");
+  const profile = $("activity-profile");
+  const path = $("activity-path");
+  if (!body) return;
+
+  if (profile) {
+    profile.textContent = data?.profile || profilesState.current || "…";
+  }
+  if (count) {
+    count.textContent = `${entries.length} événement${entries.length === 1 ? "" : "s"}`;
+    count.className = "badge " + (entries.length ? "warn" : "ok");
+  }
+  if (path) {
+    path.textContent = data?.journal ? `Fichier : ${data.journal}` : "";
+  }
+
+  body.innerHTML = "";
+  if (!entries.length) {
+    const row = document.createElement("tr");
+    row.className = "activity-empty";
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "Aucune erreur enregistrée pour ce profil.";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+
+  entries.forEach((entry, index) => {
+    const row = document.createElement("tr");
+    row.className = "activity-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-expanded", "false");
+    row.dataset.index = String(index);
+
+    const dateCell = document.createElement("td");
+    dateCell.textContent = formatActivityDate(entry.timestamp);
+
+    const levelCell = document.createElement("td");
+    const levelBadge = document.createElement("span");
+    levelBadge.className = `badge ${activityLevelClass(entry.level)}`;
+    levelBadge.textContent = entry.level_label || entry.level || "Avertissement";
+    levelCell.appendChild(levelBadge);
+
+    const sourceCell = document.createElement("td");
+    sourceCell.textContent = entry.category || entry.source || "Pipeline";
+
+    const messageCell = document.createElement("td");
+    messageCell.textContent = entry.summary || "—";
+    messageCell.title = entry.summary || "";
+
+    row.append(dateCell, levelCell, sourceCell, messageCell);
+    row.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openActivityBubble(entry, row);
+    });
+    row.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openActivityBubble(entry, row);
+      }
+      if (event.key === "Escape") {
+        closeActivityBubble();
+      }
+    });
+    body.appendChild(row);
+  });
+}
+
+async function loadActivity() {
+  try {
+    renderActivity(await api("/api/activity"));
+  } catch (error) {
+    const body = $("activity-body");
+    if (!body) return;
+    body.innerHTML = "";
+    const row = document.createElement("tr");
+    row.className = "activity-empty";
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent =
+      "Journal indisponible : redémarrez l'interface si elle utilise une ancienne version.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+}
+
+async function clearActivity(allProfiles = false) {
+  const confirmed = window.confirm(
+    allProfiles
+      ? "Effacer les journaux d'activité de tous les profils ?\n" +
+          "Les erreurs des collectes précédentes ne seront plus affichées pour aucun profil."
+      : "Effacer le journal d'activité du profil actuel ?\n" +
+          "Les erreurs des collectes précédentes ne seront plus affichées."
+  );
+  if (!confirmed) {
+    return;
+  }
+
+  const buttons = [$("activity-clear"), $("activity-clear-all")].filter(Boolean);
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  try {
+    const data = await api(
+      allProfiles ? "/api/activity/clear/all" : "/api/activity/clear",
+      {
+        method: "POST",
+        body: JSON.stringify({ confirm: true }),
+      }
+    );
+    closeActivityBubble();
+    renderActivity(data.activity);
+    if (allProfiles) {
+      toast(
+        `${data.deleted} entrée(s) effacée(s) dans ${data.profiles} profil(s).`
+      );
+    } else {
+      toast(`${data.deleted} entrée(s) effacée(s).`);
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+  }
+}
+
+function updateRunAllAvailability() {
+  const button = $("run-all");
+  if (!button) return;
+  const enabledCount = (profilesState.profiles || []).filter((name) =>
+    profileEnabled(name)
+  ).length;
+  const unavailable = enabledCount < 2;
+  button.disabled = runRunning || serverStopped || unavailable;
+  button.title = unavailable
+    ? "Ajoutez au moins deux profils actifs pour lancer tous les profils."
+    : "Lancer une recherche sur tous les profils actifs.";
+}
+
+function profileEnabled(name = profilesState.current) {
+  const enabled = profilesState.enabled || {};
+  return enabled[name] !== false;
+}
+
+function showCursorTooltip(event, text) {
+  const tooltip = $("cursor-tooltip");
+  if (!tooltip) return;
+  tooltip.textContent = text;
+  tooltip.hidden = false;
+  positionCursorTooltip(event);
+}
+
+function positionCursorTooltip(event) {
+  const tooltip = $("cursor-tooltip");
+  if (!tooltip || tooltip.hidden) return;
+  const margin = 8;
+  const offset = 14;
+  const rect = tooltip.getBoundingClientRect();
+  let left = (event.clientX || 0) + offset;
+  let top = (event.clientY || 0) + offset;
+  if (left + rect.width > window.innerWidth - margin) {
+    left = (event.clientX || 0) - rect.width - offset;
+  }
+  if (top + rect.height > window.innerHeight - margin) {
+    top = (event.clientY || 0) - rect.height - offset;
+  }
+  tooltip.style.left = `${Math.max(margin, left)}px`;
+  tooltip.style.top = `${Math.max(margin, top)}px`;
+}
+
+function hideCursorTooltip() {
+  const tooltip = $("cursor-tooltip");
+  if (tooltip) tooltip.hidden = true;
+}
+
+function updateProfileRunControls() {
+  const enabled = profileEnabled();
+  const runNow = $("run-now");
+  if (runNow) {
+    runNow.disabled = runRunning || serverStopped || !enabled;
+    runNow.title = enabled
+      ? ""
+      : "Profil inactif : activez-le avant de lancer une collecte.";
+  }
+  const apply = $("apply-schedule");
+  if (apply) {
+    apply.disabled = serverStopped || !enabled;
+    apply.title = enabled
+      ? ""
+      : "Profil inactif : activez-le avant d'appliquer une fréquence.";
+  }
+}
+
+function renderProfileActive() {
+  const button = $("profile-active");
+  if (!button) return;
+  const hasProfile = Boolean(profilesState.current);
+  button.hidden = !hasProfile;
+  if (!hasProfile) {
+    updateProfileRunControls();
+    return;
+  }
+  const enabled = profileEnabled();
+  button.textContent = enabled ? "Actif" : "Inactif";
+  button.className = enabled ? "primary" : "warning";
+  button.disabled = runRunning || serverStopped;
+  button.setAttribute("aria-pressed", String(enabled));
+  button.setAttribute(
+    "aria-label",
+    enabled
+      ? "Profil actif. Cliquez pour désactiver le profil."
+      : "Profil inactif. Cliquez pour activer le profil."
+  );
+  updateProfileRunControls();
+}
+
+function profileActiveTooltip(event) {
+  const text = profileEnabled()
+    ? "Cliquez pour désactiver le profil"
+    : "Cliquez pour activer le profil";
+  showCursorTooltip(event, text);
+}
+
+function renderActivityButton(dismissed, notify = false) {
+  const button = $("activity-show");
+  const hint = $("activity-hint");
+  if (!button || !hint) return;
+  const wrapper = button.closest(".activity-button-wrap");
+  const shouldShow = activityButtonUnlocked || dismissed;
+  button.hidden = !shouldShow;
+  if (wrapper) wrapper.hidden = !shouldShow;
+  if (!shouldShow) {
+    hint.hidden = true;
+    window.clearTimeout(activityHintTimer);
+    return;
+  }
+  if (dismissed && !activityButtonUnlocked) {
+    activityButtonUnlocked = true;
+    try {
+      window.localStorage.setItem("galliJobsActivityUnlocked", "1");
+    } catch (error) {
+      // Navigation privée ou stockage indisponible : le bouton reste visible
+      // pendant la session, sans mémorisation.
+    }
+  }
+  if (!dismissed) {
+    hint.hidden = true;
+    window.clearTimeout(activityHintTimer);
+    return;
+  }
+  if (notify) {
+    if (activityHintViews >= 2) {
+      hint.hidden = true;
+      window.clearTimeout(activityHintTimer);
+      return;
+    }
+    activityHintViews += 1;
+    try {
+      window.localStorage.setItem(
+        "galliJobsActivityHintViews",
+        String(activityHintViews)
+      );
+    } catch (error) {
+      // Stockage indisponible : la limitation reste valable pour la session.
+    }
+    hint.hidden = false;
+    window.clearTimeout(activityHintTimer);
+    activityHintTimer = window.setTimeout(() => {
+      hint.hidden = true;
+    }, 9000);
+  }
+}
+
+function setActivityButtonActive(active) {
+  const button = $("activity-show");
+  if (!button) return;
+  // État visuel : bleu accent quand le journal est ouvert (actif), bleu
+  // ardoise et graisse normale quand il est fermé.
+  button.setAttribute("aria-pressed", active ? "true" : "false");
+}
+
+function renderProfiles() {
+  const select = $("profile-select");
+  select.innerHTML = "";
+
+  const names = profilesState.profiles || [];
+  if (!names.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "— aucun profil —";
+    select.appendChild(option);
+    updateRunAllAvailability();
+    renderProfileActive();
+    return;
+  }
+
+  names.forEach((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = profileEnabled(name) ? name : `${name} (inactif)`;
+    select.appendChild(option);
+  });
+  select.value = profilesState.current;
+  updateRunAllAvailability();
+  renderProfileActive();
+}
+
+function applyProfileData(data) {
+  profilesState = data.profiles;
+  renderProfiles();
+  fill(data.settings);
+  if (data.status) {
+    renderStatus(data.status);
+  }
+  renderProfileActive();
+  void loadActivity();
+}
+
+function renderCountries() {
+  const select = $("country");
+  if (!select) return;
+  select.innerHTML = "";
+  countriesState.forEach((country) => {
+    const option = document.createElement("option");
+    option.value = country.value;
+    option.textContent = country.label;
+    select.appendChild(option);
+  });
+}
+
+function setCountry(value) {
+  const select = $("country");
+  if (!select) return;
+  const key = String(value || "").trim().toLowerCase();
+  const known = [...select.options].some((option) => option.value === key);
+  if (!known && key) {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = `${value} (inconnu)`;
+    select.appendChild(option);
+  }
+  select.value = key || (select.options[0]?.value ?? "");
+}
+
+async function loadCountries() {
+  const data = await api("/api/countries");
+  countriesState = data.countries || [];
+  renderCountries();
+}
+
+async function loadProfiles() {
+  profilesState = await api("/api/profiles");
+  renderProfiles();
+}
+
+$("profile-select").addEventListener("change", async () => {
+  try {
+    const data = await api("/api/profiles/select", {
+      method: "POST",
+      body: JSON.stringify({ name: $("profile-select").value }),
+    });
+    applyProfileData(data);
+    toast(`Profil « ${profilesState.current} » chargé.`);
+  } catch (error) {
+    toast(error.message, "error");
+    renderProfiles();
+  }
+});
+
+$("profile-new").addEventListener("click", async () => {
+  const name = window.prompt("Nom du nouveau profil (ex. drone) :");
+  if (!name) {
+    return;
+  }
+  const copy = window.confirm(
+    "Copier les réglages du profil actuel ?\n" +
+      "OK = copier les réglages, Annuler = valeurs par défaut."
+  );
+  try {
+    const data = await api("/api/profiles/create", {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        copy_from: copy ? profilesState.current : null,
+      }),
+    });
+    applyProfileData(data);
+    toast(`Profil « ${profilesState.current} » créé.`);
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("profile-rename").addEventListener("click", async () => {
+  const current = profilesState.current;
+  const name = window.prompt(
+    `Nouveau nom du profil « ${current} » :`,
+    current
+  );
+  if (!name || name.trim() === current) {
+    return;
+  }
+  try {
+    const data = await api("/api/profiles/rename", {
+      method: "POST",
+      body: JSON.stringify({ name: current, new_name: name }),
+    });
+    applyProfileData(data);
+    toast(
+      data.message || `Profil « ${current} » renommé.`,
+      data.task_ok === false ? "error" : "success"
+    );
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("profile-duplicate").addEventListener("click", async () => {
+  const name = window.prompt(
+    "Nom du profil dupliqué :",
+    `${profilesState.current}-copie`
+  );
+  if (!name) {
+    return;
+  }
+  try {
+    const data = await api("/api/profiles/create", {
+      method: "POST",
+      body: JSON.stringify({ name, copy_from: profilesState.current }),
+    });
+    applyProfileData(data);
+    toast("Profil dupliqué (réglages copiés, historique et webhook non copiés).");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("profile-active").addEventListener("click", async () => {
+  const name = profilesState.current;
+  if (!name) return;
+  const target = !profileEnabled(name);
+  const button = $("profile-active");
+  button.disabled = true;
+  try {
+    const data = await api("/api/profiles/enabled", {
+      method: "POST",
+      body: JSON.stringify({ name, enabled: target }),
+    });
+    profilesState = data.profiles || profilesState;
+    renderProfiles();
+    renderProfileActive();
+    updateRunAllAvailability();
+    const message =
+      data.message || `Profil « ${name} » ${target ? "activé" : "désactivé"}.`;
+    toast(message, data.task_ok === false ? "error" : "success");
+  } catch (error) {
+    toast(error.message, "error");
+    renderProfileActive();
+  }
+});
+
+$("profile-delete").addEventListener("click", async () => {
+  const name = profilesState.current;
+  const confirmed = window.confirm(
+    `Supprimer le profil « ${name} » ?\n` +
+      "Il sera déplacé dans data/profiles/.trash (récupérable à la main)."
+  );
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const data = await api("/api/profiles/delete", {
+      method: "POST",
+      body: JSON.stringify({ name, confirm: true }),
+    });
+    applyProfileData(data);
+    toast("Profil supprimé (déplacé dans .trash).");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+function showBanner(message) {
+  const banner = $("banner");
+  banner.textContent = message;
+  banner.hidden = false;
+}
+
+async function load() {
+  try {
+    await loadCountries();
+  } catch (error) {
+    toast("Impossible de charger la liste des pays.", "error");
+  }
+
+  try {
+    await loadProfiles();
+  } catch (error) {
+    renderProfiles();
+    showBanner(
+      "Impossible de charger les profils de recherche.\n" +
+        "Le serveur de l'interface tourne probablement encore sur une ancienne version : " +
+        "fermez le terminal puis relancez GalliJobs Search.bat, " +
+        "et rechargez cette page."
+    );
+  }
+
+  try {
+    const settings = await api("/api/settings");
+    fill(settings);
+    if (!settings.schedule) {
+      showBanner(
+        "Le serveur de réglages ne connaît pas encore la planification : " +
+          "fermez le terminal puis relancez GalliJobs Search.bat, " +
+          "et rechargez cette page."
+      );
+    }
+    await loadDebugStatus();
+    await refreshStatus();
+    await loadActivity();
+    await pollRun();
+  } catch (error) {
+    showBanner(error.message);
+  }
+}
+
+function summaryCount(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString("fr-FR") : "–";
+}
+
+function resetRunCopy() {
+  window.clearTimeout(copyResetTimer);
+  const button = $("run-copy");
+  if (!button) return;
+  button.classList.remove("copied");
+  button.textContent = "⧉ Copier le log";
+}
+
+function fallbackCopyText(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch (error) {
+    copied = false;
+  } finally {
+    area.remove();
+  }
+  return copied;
+}
+
+async function copyRunLog() {
+  const log = $("run-log");
+  const button = $("run-copy");
+  const text = log ? log.textContent || "" : "";
+  if (!text.trim()) {
+    toast("Aucun log à copier.", "error");
+    return;
+  }
+
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (error) {
+    copied = false;
+  }
+  if (!copied) {
+    copied = fallbackCopyText(text);
+  }
+  if (!copied) {
+    toast("Copie impossible : vérifiez les permissions du presse-papiers.", "error");
+    return;
+  }
+
+  if (button) {
+    button.classList.add("copied");
+    button.textContent = "✓ Copié";
+  }
+  toast("Log copié dans le presse-papiers.");
+  window.clearTimeout(copyResetTimer);
+  copyResetTimer = window.setTimeout(resetRunCopy, 2500);
+}
+
+// Blocs affichés dans le résumé, dans l'ordre (le dernier est mis en avant).
+const SUMMARY_STATS = [
+  ["Offres trouvées", "offers_found"],
+  ["Doublons supprimés", "duplicates_removed"],
+  ["Rejetées filtres métier", "offers_rejected_business"],
+  ["Rejetées distance", "offers_rejected_distance"],
+  ["Nouvelles", "new_offers"],
+  ["Déjà vues", "already_seen"],
+  ["Repostées", "reposted_offers"],
+  ["Sous score min.", "below_min_score"],
+  ["Échecs Discord", "discord_failed"],
+  ["Envoyées à Discord", "discord_sent"],
+];
+
+function summaryCard(summary) {
+  const card = document.createElement("article");
+  card.className = "run-summary-card";
+
+  const head = document.createElement("div");
+  head.className = "run-summary-card-head";
+  const name = document.createElement("strong");
+  name.textContent = summary.profile || "Profil";
+  const date = document.createElement("span");
+  date.className = "hint";
+  date.textContent = summary.finished_display
+    ? `Terminée le ${summary.finished_display}`
+    : "";
+  head.append(name, date);
+
+  const grid = document.createElement("div");
+  grid.className = "run-summary-grid";
+  SUMMARY_STATS.forEach(([label, key]) => {
+    const stat = document.createElement("div");
+    stat.className = "run-summary-stat";
+    if (key === "discord_sent") stat.classList.add("run-summary-success");
+    const labelElement = document.createElement("span");
+    labelElement.textContent = label;
+    const valueElement = document.createElement("strong");
+    valueElement.textContent = summaryCount(summary[key]);
+    stat.append(labelElement, valueElement);
+    grid.appendChild(stat);
+  });
+
+  card.append(head, grid);
+  return card;
+}
+
+function renderRunSummary(summaries) {
+  const box = $("run-summary");
+  const list = $("run-summary-list");
+  const title = $("run-summary-title");
+  if (!box || !list) return;
+
+  const entries = (Array.isArray(summaries) ? summaries : []).filter(Boolean);
+  list.innerHTML = "";
+  if (!entries.length) {
+    box.hidden = true;
+    return;
+  }
+  entries.forEach((summary) => list.appendChild(summaryCard(summary)));
+  if (title) {
+    title.textContent =
+      entries.length > 1
+        ? `Résumé de la collecte (${entries.length} profils)`
+        : "Résumé de la dernière collecte";
+  }
+  box.hidden = false;
+}
+
+function renderRun(data) {
+  const dismissed = Boolean(data?.dismissed);
+  const running = Boolean(data?.running);
+  const panelOpen = Boolean(data?.has_run) && !dismissed && !activityPanelCollapsed;
+  renderActivityButton(Boolean(data?.has_run) && dismissed, activityHintPending);
+  setActivityButtonActive(panelOpen);
+  activityHintPending = false;
+  if (!data || !data.has_run || dismissed || activityPanelCollapsed) {
+    $("run-panel").hidden = true;
+    $("run-spinner").hidden = true;
+    renderRunSummary(null);
+    resetRunCopy();
+    const copyButton = $("run-copy");
+    if (copyButton) copyButton.disabled = true;
+    const stopServerButton = $("stop-server");
+    if (stopServerButton) {
+      stopServerButton.disabled = running;
+      stopServerButton.title = running
+        ? "Arrêtez d'abord la collecte en cours"
+        : "Arrêter le serveur local";
+    }
+    runRunning = running;
+    $("save").disabled = running;
+    $("restart-server").disabled = running;
+    $("run-now").disabled = running || !profileEnabled();
+    renderProfileActive();
+    updateRunAllAvailability();
+    [
+      "profile-select",
+      "profile-new",
+      "profile-rename",
+      "profile-duplicate",
+      "profile-delete",
+      "generate-scoring",
+    ].forEach((id) => {
+      $(id).disabled = running;
+    });
+    return;
+  }
+
+  runRunning = running;
+  $("run-panel").hidden = false;
+
+  const badge = $("run-badge");
+  if (data.running) {
+    badge.textContent = "En cours de collecte";
+    badge.className = "badge warn";
+  } else if (data.returncode === 0) {
+    badge.textContent = "Collecte terminée";
+    badge.className = "badge ok";
+  } else {
+    badge.textContent = "Collecte en erreur";
+    badge.className = "badge err";
+  }
+
+  $("run-stop").hidden = !data.has_run;
+  $("run-stop").textContent = data.running ? "Arrêter" : "Fermer";
+  $("run-stop").title = data.running
+    ? "Arrêter la collecte en cours"
+    : "Fermer le panneau d'activité";
+  $("run-stop").className = "danger";
+  $("run-spinner").hidden = !data.running;
+
+  const meta = [];
+  if (data.profile) {
+    meta.push(`Profil : ${data.profile}`);
+  }
+  if (data.started_at) {
+    meta.push(`Démarrée : ${data.started_at}`);
+  }
+  meta.push(`Durée : ${data.elapsed_seconds}s`);
+  const progress = data.progress;
+  if (data.running && progress && progress.total > 0 && progress.label) {
+    meta.push(`Étape ${progress.step}/${progress.total} : ${progress.label}`);
+  }
+  if (data.returncode !== null && data.returncode !== undefined) {
+    meta.push(`Code retour : ${data.returncode}`);
+  }
+  if (Array.isArray(data.profiles) && data.profiles.length > 1) {
+    meta.push(`Séquence : ${data.profiles.join(" → ")}`);
+  } else if (data.queue_total > 1) {
+    const done = Math.max(0, data.queue_total - (data.queue_remaining || 0));
+    meta.push(`Séquence : ${done}/${data.queue_total}`);
+  }
+  const scheduled = data.source === "scheduled" || Boolean(data.external);
+  meta.push(
+    scheduled
+      ? "Lancée par le planificateur Windows"
+      : "Lancée depuis l'interface"
+  );
+  $("run-meta").textContent = meta.join(" · ");
+  // Un bloc par profil du lot ; repli sur l'ancien champ « summary » si le
+  // serveur n'expose pas encore « summaries ».
+  const summaries = Array.isArray(data.summaries)
+    ? data.summaries
+    : data.summary
+      ? [data.summary]
+      : [];
+  renderRunSummary(summaries);
+
+  const log = $("run-log");
+  const wasAtBottom =
+    log.scrollHeight - log.scrollTop - log.clientHeight <= 8;
+  const previousScrollTop = log.scrollTop;
+  const logText = (data.log_tail || []).join("\n");
+  if (log.textContent !== logText) {
+    log.textContent = logText;
+  }
+  log.scrollTop = wasAtBottom ? log.scrollHeight : previousScrollTop;
+  const copyButton = $("run-copy");
+  if (copyButton) {
+    copyButton.disabled = !log.textContent.trim();
+  }
+
+  $("save").disabled = data.running;
+  $("restart-server").disabled = data.running;
+  const stopServerButton = $("stop-server");
+  if (stopServerButton) {
+    stopServerButton.disabled = Boolean(data.running);
+    stopServerButton.title = data.running
+      ? "Arrêtez d'abord la collecte en cours"
+      : "Arrêter le serveur local";
+  }
+  $("run-now").disabled = data.running || !profileEnabled();
+  renderProfileActive();
+  updateRunAllAvailability();
+  [
+    "profile-select",
+    "profile-new",
+    "profile-rename",
+    "profile-duplicate",
+    "profile-delete",
+    "generate-scoring",
+  ].forEach((id) => {
+    $(id).disabled = data.running;
+  });
+}
+
+function scheduleRunPolling() {
+  window.clearTimeout(runPollTimer);
+  runPollTimer = window.setTimeout(pollRun, 2000);
+}
+
+async function pollRun() {
+  try {
+    const data = await api("/api/run");
+    const signature = [
+      data?.has_run ? "1" : "0",
+      data?.running ? "1" : "0",
+      data?.dismissed ? "1" : "0",
+      data?.profile || "",
+      data?.started_at || "",
+      data?.returncode ?? "",
+    ].join("|");
+    const changed = signature !== runLastSignature;
+    runLastSignature = signature;
+    renderRun(data);
+    if (changed && data?.has_run && !data?.running) {
+      await refreshStatus();
+      await loadActivity();
+    }
+  } catch (error) {
+    // silencieux : le panneau se mettra à jour au prochain passage
+  } finally {
+    // On continue à interroger l'état : une tâche planifiée peut démarrer
+    // sans passer par le bouton « Lancer une recherche ».
+    scheduleRunPolling();
+  }
+}
+
+$("generate-scoring").addEventListener("click", async () => {
+  const terms = lines($("terms"));
+  if (!terms.length) {
+    toast(
+      "Attention : renseignez d'abord vos termes de recherche, le générateur " +
+        "s'appuie dessus pour travailler.",
+      "error"
+    );
+    $("terms").focus();
+    return;
+  }
+
+  const button = $("generate-scoring");
+  button.disabled = true;
+  try {
+    const data = await api("/api/scoring/generate", {
+      method: "POST",
+      body: JSON.stringify({ terms }),
+    });
+    const generated = data.scoring || {};
+    setScoreLines($("title-scores"), generated.title_scores);
+    setScoreLines($("description-scores"), generated.description_scores);
+    refreshSavedState();
+    const titleCount = Object.keys(generated.title_scores || {}).length;
+    const descriptionCount = Object.keys(generated.description_scores || {}).length;
+    toast(
+      `Scoring généré : ${titleCount} mot(s)-clé(s) dans le titre, ` +
+        `${descriptionCount} en description. Enregistrez pour l'appliquer.`
+    );
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = runRunning;
+  }
+});
+
+async function saveSettings() {
+  const data = await api("/api/settings", {
+    method: "POST",
+    body: JSON.stringify(collect()),
+  });
+  fill(data.settings);
+  return data;
+}
+
+$("save").addEventListener("click", async () => {
+  const button = $("save");
+  button.disabled = true;
+  try {
+    await saveSettings();
+    toast("Réglages enregistrés.");
+    await refreshStatus();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function saveAndRun(allProfiles = false) {
+  const saveButton = $("save");
+  const nowButton = $("run-now");
+  const allButton = $("run-all");
+  saveButton.disabled = true;
+  nowButton.disabled = true;
+  allButton.disabled = true;
+  try {
+    await saveSettings();
+    await refreshStatus();
+    const data = await api(allProfiles ? "/api/run/all" : "/api/run", {
+      method: "POST",
+      body: JSON.stringify(
+        allProfiles ? {} : { profile: profilesState.current }
+      ),
+    });
+    renderRun(data);
+    scheduleRunPolling();
+    // Une collecte manuelle remet le chrono à zéro : on recharge tout de
+    // suite la prochaine exécution planifiée.
+    void refreshScheduleState();
+    toast(
+      allProfiles
+        ? "Réglages enregistrés, collecte lancée pour tous les profils."
+        : "Réglages enregistrés, collecte lancée."
+    );
+  } catch (error) {
+    toast(error.message, "error");
+    saveButton.disabled = false;
+    nowButton.disabled = false;
+    updateRunAllAvailability();
+    await pollRun();
+  }
+}
+
+$("run-now").addEventListener("click", () => saveAndRun(false));
+$("run-all").addEventListener("click", () => saveAndRun(true));
+async function showActivityPanel() {
+  const panel = $("run-panel");
+  if (panel && !panel.hidden) {
+    if (runRunning) {
+      // Pendant une collecte, on peut replier le panneau localement ; la
+      // collecte continue et le bouton Activité permet de le rouvrir.
+      activityPanelCollapsed = true;
+      panel.hidden = true;
+      setActivityButtonActive(false);
+      return;
+    }
+    try {
+      const data = await api("/api/run/dismiss", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      renderRun(data);
+      toast("Panneau d'activité masqué.");
+      await pollRun();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+    return;
+  }
+
+  activityPanelCollapsed = false;
+  try {
+    const data = await api("/api/run/show", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    renderRun(data);
+    await pollRun();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+$("run-copy").addEventListener("click", copyRunLog);
+$("activity-show").addEventListener("click", showActivityPanel);
+
+function setServerLifecycle(stopped) {
+  serverStopped = Boolean(stopped);
+  const restart = $("restart-server");
+  const stop = $("stop-server");
+  if (!restart || !stop) return;
+  stop.hidden = serverStopped;
+  stop.disabled = false;
+  restart.disabled = false;
+  restart.textContent = serverStopped ? "Démarrer" : "Relancer";
+  restart.className = serverStopped ? "primary" : "warning";
+  restart.title = serverStopped
+    ? "Démarrer le serveur local"
+    : "Redémarrer le serveur local";
+  setScheduleServerDisabled(serverStopped);
+  renderProfileActive();
+  hideCursorTooltip();
+  const activityButton = $("activity-show");
+  if (activityButton) {
+    activityButton.disabled = serverStopped;
+    activityButton.title = serverStopped
+      ? "Serveur arrêté"
+      : "Afficher ou masquer le journal des activités du serveur";
+  }
+}
+
+async function waitForRestart() {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 500));
+    try {
+      await api("/api/status");
+      window.location.reload();
+      return;
+    } catch (error) {
+      // serveur en cours de redémarrage : on réessaie
+    }
+  }
+  toast(
+    "Le serveur ne répond pas : relancez GalliJobs Search.bat à la main.",
+    "error"
+  );
+  $("restart-server").disabled = false;
+}
+
+async function startStoppedServer() {
+  const button = $("restart-server");
+  button.disabled = true;
+  try {
+    const response = await fetch(`${CONTROL_URL}/api/server/start`, {
+      cache: "no-store",
+    });
+    let data = {};
+    try {
+      data = await response.json();
+    } catch (error) {
+      data = {};
+    }
+    if (!response.ok) {
+      const messages = Array.isArray(data.errors)
+        ? data.errors
+        : ["Le serveur n'a pas pu démarrer."];
+      throw new Error(messages.join("\n"));
+    }
+    toast(data.message || "Le serveur démarre…");
+    await waitForRestart();
+  } catch (error) {
+    toast(
+      `Impossible de démarrer le serveur : ${error.message}`,
+      "error"
+    );
+    button.disabled = false;
+  }
+}
+
+async function stopServer() {
+  if (serverStopped) return;
+  const confirmed = window.confirm(
+    "Arrêter le serveur ?\n" +
+      "L'interface de réglages ne répondra plus jusqu'au redémarrage."
+  );
+  if (!confirmed) {
+    return;
+  }
+  const button = $("stop-server");
+  button.disabled = true;
+  try {
+    const data = await api("/api/server/stop", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    setServerLifecycle(true);
+    toast(data.message || "Le serveur est arrêté.");
+  } catch (error) {
+    toast(error.message, "error");
+    button.disabled = false;
+  }
+}
+
+$("restart-server").addEventListener("click", async () => {
+  if (serverStopped) {
+    await startStoppedServer();
+    return;
+  }
+  const confirmed = window.confirm(
+    "Relancer le serveur ?\n" +
+      "Les réglages non enregistrés seront perdus et la page va se reconnecter."
+  );
+  if (!confirmed) {
+    return;
+  }
+  const button = $("restart-server");
+  button.disabled = true;
+  try {
+    const data = await api("/api/restart", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    toast(data.message || "Le serveur redémarre…");
+    await waitForRestart();
+  } catch (error) {
+    toast(error.message, "error");
+    button.disabled = false;
+  }
+});
+
+$("stop-server").addEventListener("click", stopServer);
+
+$("run-stop").addEventListener("click", async () => {
+  if (!runRunning) {
+    try {
+      activityHintPending = true;
+      const data = await api("/api/run/dismiss", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      renderRun(data);
+      toast("Panneau d'activité masqué. Utilisez « Activité » pour le rouvrir.");
+      await pollRun();
+    } catch (error) {
+      activityHintPending = false;
+      toast(error.message, "error");
+      await pollRun();
+    }
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "Arrêter la collecte en cours ?\n" +
+      "Les offres déjà envoyées ne seront pas renvoyées, mais l'historique de cette collecte peut être incomplet."
+  );
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const data = await api("/api/run/stop", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    renderRun(data);
+    toast("Collecte arrêtée.");
+    await pollRun();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("apply-schedule").addEventListener("click", async () => {
+  const button = $("apply-schedule");
+  button.disabled = true;
+  try {
+    const data = await api("/api/schedule", {
+      method: "POST",
+      body: JSON.stringify({
+        schedule: {
+          interval_hours: Number($("schedule-interval").value),
+        },
+      }),
+    });
+    $("schedule-interval").value = data.schedule.interval_hours;
+    if (data.ok) {
+      renderScheduleCurrent(data.schedule, true);
+      renderScheduleBanner(data.schedule, true);
+      toast(data.message);
+    } else {
+      toast(data.message, "error");
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("test-discord").addEventListener("click", async () => {
+  const button = $("test-discord");
+  button.disabled = true;
+  try {
+    await saveSettings();
+    const data = await api("/api/discord-test", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    await refreshStatus();
+    if (data.ok) {
+      toast(data.message);
+    } else {
+      toast(data.message, "error");
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("reset-seen").addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    "Supprimer définitivement l'historique des offres déjà vues ?\n" +
+      "Toutes les offres seront considérées comme nouvelles au prochain passage."
+  );
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    const data = await api("/api/reset-seen", {
+      method: "POST",
+      body: JSON.stringify({ confirm: true }),
+    });
+    toast(`${data.deleted} offre(s) retirée(s) de l'historique.`);
+    await refreshStatus();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("reset-seen-all").addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    "Supprimer définitivement l'historique de tous les profils ?\n" +
+      "Toutes les offres seront considérées comme nouvelles au prochain passage pour chaque profil."
+  );
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    const data = await api("/api/reset-seen/all", {
+      method: "POST",
+      body: JSON.stringify({ confirm: true }),
+    });
+    toast(
+      `${data.deleted} offre(s) retirée(s) de l'historique de ${data.profiles} profil(s).`
+    );
+    await refreshStatus();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+});
+
+$("debug-toggle").addEventListener("click", () => {
+  const button = $("debug-toggle");
+  saveDebugStatus(button.getAttribute("aria-pressed") !== "true");
+});
+
+$("activity-refresh").addEventListener("click", () => {
+  closeActivityBubble();
+  loadActivity();
+});
+
+$("activity-clear").addEventListener("click", () => clearActivity(false));
+$("activity-clear-all").addEventListener("click", () => clearActivity(true));
+
+$("activity-bubble-close").addEventListener("click", closeActivityBubble);
+
+document.addEventListener("click", (event) => {
+  const bubble = $("activity-bubble");
+  if (!bubble || bubble.hidden) return;
+  if (bubble.contains(event.target) || event.target.closest(".activity-row")) {
+    return;
+  }
+  closeActivityBubble();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeActivityBubble();
+  }
+});
+
+window.addEventListener("resize", closeActivityBubble);
+
+document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
+  checkbox.addEventListener("change", () => {
+    limitGeoExclusions(true);
+  });
+});
+
+$("settings").addEventListener("input", refreshSavedState);
+$("settings").addEventListener("change", refreshSavedState);
+
+$("location").addEventListener("input", syncInternationalFromLocation);
+$("location").addEventListener("change", syncInternationalFromLocation);
+$("international").addEventListener("change", () => {
+  internationalAutoChecked = false;
+  updateGeoExclusionAvailability();
+});
+
+const profileActiveButton = $("profile-active");
+if (profileActiveButton) {
+  profileActiveButton.addEventListener("mouseenter", profileActiveTooltip);
+  profileActiveButton.addEventListener("mousemove", profileActiveTooltip);
+  profileActiveButton.addEventListener("mouseleave", hideCursorTooltip);
+  profileActiveButton.addEventListener("blur", hideCursorTooltip);
+  profileActiveButton.addEventListener("click", hideCursorTooltip);
+}
+window.addEventListener("scroll", hideCursorTooltip, true);
+
+initTheme();
+load();
+window.setInterval(updateScheduleNextRun, 30_000);
+window.setInterval(refreshScheduleState, 60_000);

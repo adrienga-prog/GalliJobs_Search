@@ -1,0 +1,1029 @@
+# GalliJobs Search
+
+Agrégateur personnel d'offres d'emploi 3D / CGI / Archviz / jeu vidéo / drone (France).
+
+> **GalliJobs Search** est le nom de l'application. **JobSpy** reste le nom de
+> la bibliothèque open-source utilisée pour interroger LinkedIn, Indeed,
+> Glassdoor et HelloWork ; les mentions « JobSpy » dans le code technique
+> font référence à cette bibliothèque.
+
+Pipeline cible :
+
+```
+Sources (LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble)
+        ↓
+Collecte            ← étape 1, implémentée
+        ↓
+Déduplication       ← étape 2, implémentée
+        ↓
+Filtrage des offres ← étape 3, implémentée
+        ↓
+Filtre de distance  ← étape 3b, implémentée
+        ↓
+Scoring             ← étape 4, implémentée
+        ↓
+Suivi des vues      ← étape 5, implémentée
+        ↓
+Discord             ← étape 6, implémentée
+```
+
+## Structure
+
+```
+JobAggregator/
+├── main.py             # point d'entrée : orchestration + export
+├── config.py           # tous les réglages (sites, termes, chemins...)
+├── collector.py        # étape 1 : appels JobSpy + sources françaises
+├── custom_sources.py   # WTTJ, Profil Culture, AFJV, APEC, Jooble (hors JobSpy)
+├── dedup.py            # étape 2 : doublons inter-plateformes
+├── filters.py          # étape 3 : filtrage des offres
+├── geo_filter.py       # étape 3b : exclusions DOM/Corse + filtre de distance
+├── scoring.py          # étape 4 : score + tri
+├── seen.py             # étape 5 : offres déjà vues
+├── discord_sender.py   # étape 6 : envoi Discord via webhook
+├── activity.py         # journal d'activité des erreurs (par profil)
+├── linkedin_probe.py   # mesure des recherches LinkedIn (tentatives HTTP, 429, délais)
+├── analyze_linkedin_429.py # analyse des 429 LinkedIn (rapport + CSV)
+├── run_state.py        # état des collectes (interface + tâches planifiées, panneau masqué)
+├── run_summary.py      # compteurs de la dernière collecte (et par profil)
+├── profiles.py         # profils de recherche (3D, Drone...)
+├── webapp.py           # interface web locale des réglages (API JSON)
+├── tray_app.py         # icône de la barre des tâches (serveur + menu)
+├── scheduling.py       # fréquence par profil + tâches Windows
+├── diagnose_schedule.py # vérifie qu'aucune collecte ne s'accumule (tâches, verrou, processus)
+├── web/                # page HTML/CSS/JS de l'interface
+│   ├── settings.html
+│   ├── style.css
+│   └── app.js
+├── tests/              # tests unitaires (sources, geo_filter, filters)
+│   ├── test_activity.py
+│   ├── test_collector_rate_limit.py
+│   ├── test_custom_sources.py
+│   ├── test_geo_filter.py
+│   ├── test_filters.py
+│   ├── test_scheduling.py
+│   └── test_tray_app.py
+├── GalliJobs Search.bat       # interface en mode console (débogage)
+├── Demarrer_interface.bat    # interface en mode icône (sans fenêtre)
+├── Installer_demarrage_interface.ps1  # icône au démarrage de session
+├── Arreter_serveur.ps1       # arrêt/relance du serveur du port 8000
+├── Collecte_<profil>.bat     # collecte planifiable (créé avec le profil)
+├── Planifier_collecte.ps1    # (re)crée les tâches Windows (une par profil)
+│
+├── data/
+│   ├── geo_cache.json  # cache de géocodage partagé entre les profils
+│   ├── apec_browser_profile/ # profil Edge DataDome (créé à la 1re collecte)
+│   ├── jooble_browser_profile/ # profil Edge Jooble (Cloudflare)
+│   ├── apec_cookie.txt # cookie APEC du mode HTTP de secours (optionnel)
+│   ├── run_state.json # état de la dernière collecte (en cours, terminée, masquée)
+│   ├── run_summary.json # compteurs de la dernière collecte
+│   ├── run_summaries.json # dernier résumé de chaque profil (collecte « tous les profils »)
+│   ├── linkedin_probe.jsonl # mesures des recherches LinkedIn (429, tentatives, délais)
+│   ├── schedule.json   # ancienne fréquence globale (repli uniquement)
+│   └── profiles/       # un dossier par recherche
+│       ├── archviz/    # profil par défaut (historique + webhook conservés)
+│       ├── jeu-video/  # level design / environment design
+│       ├── drone/      # télépilote de drone
+│       │               # jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
+│       │               # jobs_seen.json, settings.json, discord_webhook.txt,
+│       │               # activity.jsonl (journal d'activité du profil)
+└── logs/               # aggregator.log (rotation automatique)
+```
+
+Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
+
+- `Manual.html` : ouvre le manuel utilisateur dans le navigateur ;
+- `GalliJobs_Search_INSTALL.bat` / `.ps1` : installateur et gestionnaire
+  (installation, mise à jour, réparation, désinstallation).
+
+## Installation
+
+Le plus simple : à la racine du dépôt, **double-cliquez sur
+`GalliJobs_Search_INSTALL.bat`**.
+
+- **Aucune installation détectée** : il propose d'installer le programme,
+  demande le dossier de destination (par défaut
+  `%LOCALAPPDATA%\Programs\GalliJobs Search`), crée un environnement Python
+  isolé (`.venv`), installe toutes les dépendances, puis propose les
+  raccourcis et le démarrage automatique.
+- **Installation détectée** : menu **Mettre à jour** / **Réparer** /
+  **Désinstaller**. Les données (profils, historiques, webhook, profils Edge
+  APEC/Jooble, cookie APEC de secours) sont conservées ; à la désinstallation,
+  elles peuvent être sauvegardées dans `Documents`.
+- Si Python 3.10+ est absent, l'installateur propose de l'installer avec
+  `winget` ; sinon installez-le depuis python.org puis relancez.
+- Mise à jour d'une installation issue d'une archive ZIP : téléchargez la
+  nouvelle archive, débloquez-la, puis lancez son
+  `GalliJobs_Search_INSTALL.bat` ; il détecte l'installation existante et
+  propose **Mettre à jour**.
+
+`Manual.html` (racine du dépôt) ouvre le manuel utilisateur. Guide détaillé
+(terminal/Git, archive ZIP, venv) : **Aide → Installation** dans l'interface,
+ou `web/manual.html` (section « Installation »).
+
+Installation manuelle, dans VS Code avec un terminal positionné sur
+`JobAggregator` :
+
+```powershell
+pip install -r requirements.txt
+```
+
+Le mode APEC par défaut utilise **Playwright** avec **Microsoft Edge** (déjà
+installé sur Windows 10/11) : aucun téléchargement de navigateur
+supplémentaire n’est nécessaire. Si Edge est absent, installez-le ou passez
+APEC en mode HTTP avec `APEC_USE_BROWSER=0`.
+
+## Tests
+
+Tests unitaires (sans réseau ; le géocodage est simulé) :
+
+```powershell
+python tests\test_filters.py
+python tests\test_geo_filter.py
+python tests\test_custom_sources.py
+
+# ou tous les tests d'un coup
+python -m unittest discover -s tests -v
+```
+
+Ils vérifient le matching en limites de mots (`3d` vs `3DEXPERIENCE`), le
+calcul Haversine, les offres dans/hors rayon, le télétravail complet, les
+offres hybrides et les villes inconnues, ainsi que le mapping des quatre
+sources (WTTJ, Profil Culture, AFJV, APEC, Jooble).
+
+## Lancer la collecte
+
+Test rapide (1 site, 1 terme, 3 offres) :
+
+```powershell
+python main.py --sites indeed --terms "3D Artist" --results 3
+```
+
+Collecte complète avec les réglages de `config.py` :
+
+```powershell
+python main.py
+```
+
+Variantes utiles :
+
+```powershell
+# Uniquement deux sites et deux termes
+python main.py --sites linkedin indeed --terms "3D Artist" "Archviz" --results 15
+
+# Sources françaises hors JobSpy
+python main.py --sites wttj afjv profilculture --terms "3D Artist" --results 20
+
+# Rejouer le pipeline sans refaire la collecte (rapide)
+python main.py --reuse-raw
+
+# Envoyer un message de test sur Discord puis s'arrêter
+python main.py --discord-test
+
+# Utiliser un autre profil de recherche (ex. drone)
+python main.py --profile drone
+```
+
+Résultat, dans le dossier du profil actif `data/profiles/<profil>/` :
+`jobs_raw.csv`, `jobs_deduped.csv`, `jobs_filtered.csv` (offres retenues,
+scorées, triées, marquées `seen_status`, avec `distance_km` et
+`geo_status`), `jobs_seen.json` (historique), plus un envoi Discord et le
+journal `logs/aggregator.log`. Les CSV sont en UTF-8 avec BOM, donc
+lisibles dans Excel.
+
+## Journal de débogage
+
+Dans le **header de l’interface**, cliquez sur la pastille **Journal de
+débogage** (à gauche de **Aide**) : elle s’affiche en bleu et devient active.
+L’option est globale et persistante : elle s’applique au prochain lancement de
+la collecte (y compris les lancements planifiés).
+
+- Les logs détaillés sont écrits dans `logs/debug.log`, en plus du journal
+  habituel `logs/aggregator.log`.
+- Le bouton **Télécharger** du header permet de récupérer le fichier pour le
+  transmettre en cas de problème.
+- Le mode debug active aussi les messages `DEBUG` des bibliothèques utilisées,
+  notamment JobSpy. Il peut donc produire un fichier volumineux ; désactive-le
+  après le diagnostic.
+- Équivalent en ligne de commande : `JOBSPY_DEBUG=1` avant de lancer `main.py`.
+
+## Analyser les 429 LinkedIn
+
+LinkedIn répond souvent **HTTP 429** (limitation temporaire) en cours de
+recherche. JobSpy interroge les résultats page par page (`start=0`,
+`start=10`…) avec une pause aléatoire de 3 à 7 s : le blocage peut donc arriver
+dès la première page ou après plusieurs pages réussies, et les offres déjà
+reçues sont conservées.
+
+Chaque recherche LinkedIn est mesurée dans `data/linkedin_probe.jsonl` (une
+ligne JSON) : profil, rang de la recherche dans le run, nombre de requêtes
+HTTP, statuts, **rang du premier 429**, délais entre pages et entre recherches,
+temps depuis le début du run, offres obtenues avant le blocage. La mesure ne
+dépend pas du journal de débogage ; elle se coupe avec
+`GALLIJOBS_LINKEDIN_PROBE=0`.
+
+Pour obtenir un rapport (et éventuellement un CSV) :
+
+```powershell
+python analyze_linkedin_429.py                      # tout l'historique
+python analyze_linkedin_429.py --days 7 --verbose    # 7 jours + détail par run
+python analyze_linkedin_429.py --profile archviz     # un seul profil
+python analyze_linkedin_429.py --csv data/linkedin_429.csv
+```
+
+Le script croise la sonde avec les journaux existants (`logs/aggregator.log*`,
+`logs/collecte_*.log`, `logs/webapp_run.log`) et, quand il est présent,
+`logs/debug.log*` (détail HTTP des pages). Il affiche :
+
+- **au bout de combien de tentatives** survient le premier 429 (rang de la page
+  HTTP et rang de la recherche dans le run, nombre de recherches réussies avant
+  le blocage) ;
+- **des données temporelles** : intervalles entre recherches et entre pages,
+  durée des recherches, délai entre le début du run et le premier 429, heures
+  des 429 et synthèse par jour.
+
+Le CSV (séparateur `;`, UTF-8 BOM) contient une ligne par recherche et
+s'ouvre directement dans Excel.
+
+## Profils de recherche
+
+Chaque « univers » de recherche (3D/Archi, Drone, ...) est un **profil**
+indépendant, avec ses propres réglages, son historique, ses CSV et son
+webhook Discord.
+
+- les profils vivent dans `data/profiles/<profil>/` ;
+- le profil par défaut est `archviz` (les anciens fichiers de `data/` ont été
+  migrés automatiquement dedans) ;
+- pour lancer un profil : `python main.py --profile jeu-video` ;
+- pour l'interface : `python webapp.py`, puis choisir le profil en haut de
+  la page (création, renommage, duplication, suppression) ;
+- renommer un profil déplace son dossier (l'historique, les CSV et le webhook
+  suivent), renomme son `Collecte_<profil>.bat` et son journal, et met à jour
+  la tâche Windows s'il en avait une ;
+- dupliquer un profil copie **uniquement les réglages** (pas l'historique,
+  ni le webhook) : pratique pour créer un nouvel univers avec la même
+  structure, puis changer termes, filtres et webhook.
+
+Trois profils sont fournis :
+
+- **`archviz`** (défaut) : archviz / visualisation architecturale, rendu
+  hors temps réel. Rejette Unreal, Unity, Twinmotion, Lumion, jeu vidéo,
+  personnages et web 3D. Historique et webhook du profil existant conservés.
+- **`jeu-video`** : orienté **level design / environment design**, avec les
+  moteurs et outils du jeu vidéo (Unreal, Unity, Blender, Substance...).
+  Historique vide, webhook à renseigner.
+- **`drone`** : **télépilote / pilote / opérateur drone**, photogrammétrie,
+  cartographie et inspection. Historique vide, webhook à renseigner.
+
+## Réglages importants (`config.py`)
+
+Valeurs **par défaut** : chaque profil peut les surcharger via
+`data/profiles/<profil>/settings.json` (interface web).
+
+- `SEARCH_TERMS` : un terme = une recherche lancée sur chaque site.
+- `RESULTS_WANTED` : limite technique d'offres par site et par recherche
+  (100 par défaut, réglable dans l'interface).
+- `LINKEDIN_RESULTS_WANTED` : plafond propre à LinkedIn (10 par défaut) ;
+  JobSpy interroge les résultats page par page (10 par page), donc demander
+  10 évite la requête de page 2, qui déclenche une partie des 429.
+- `SEARCH_DELAY_SECONDS` : pause entre deux requêtes site/terme (0,5 s par
+  défaut, réglable dans l'interface).
+- `RANDOMIZE_QUERY_ORDER` : ordre aléatoire des termes et des sites à chaque
+  passage (LinkedIn n'est plus systématiquement interrogé en premier).
+- `SEARCH_DELAY_JITTER` : variation aléatoire du délai (±40 % par défaut).
+- `LINKEDIN_EXTRA_DELAY_MIN` / `LINKEDIN_EXTRA_DELAY_MAX` : pause
+  supplémentaire de 4 à 12 s avant chaque recherche LinkedIn.
+- `COLLECT_LOCK_WAIT_SECONDS` : attente maximale (15 min par défaut) d'une
+  collecte si une autre tourne déjà ; les passages s'enchaînent au lieu de se
+  chevaucher.
+- `HOURS_OLD` : ancienneté par défaut, en heures (168 = 7 jours) ;
+  l'interface la saisit en jours.
+- `REFERENCE_CITY` : ville de départ du calcul de distance (`Marseille` par
+  défaut) ; chaque profil peut choisir la sienne dans l'interface.
+- `DISTANCE_KM` : rayon accepté en kilomètres (50 par défaut, de 0 à 2 000
+  dans l'interface ; 2 000 km couvre toute la France métropolitaine).
+- `DISTANCE_IGNORE_HYBRID` : `False` par défaut ; `True` pour ignorer aussi
+  la distance sur les offres hybrides (réglable dans l'interface).
+- `GEO_EXCLUSIONS` : liste des zones à exclure (`dom_tom`, `metropole`,
+  `corse`) ; deux valeurs maximum, réglable dans l'interface. La Corse est
+  distincte de la France métropolitaine.
+- `GEO_CACHE_FILE` : cache de géocodage (`data/geo_cache.json`) ; il peut
+  être supprimé sans risque, il sera reconstruit.
+- `WTTJ_ALGOLIA_APP_ID`, `WTTJ_ALGOLIA_API_KEY`, `WTTJ_ALGOLIA_INDEX` :
+  accès Algolia public de Welcome to the Jungle (valeurs visibles dans le
+  JS du site, susceptibles de changer).
+- `AFJV_RSS_URL` et `AFJV_LIST_URL` : flux RSS récent et page métier
+  Infographie 2D/3D de l'AFJV.
+- `PROFILCULTURE_MAX_PAGES` : nombre maximum de pages de listes Profil
+  Culture parcourues (la pagination s'arrête aussi à `HOURS_OLD`).
+- `APEC_API_URL` : endpoint de recherche APEC. Par défaut, APEC passe par
+  un **vrai Edge** piloté par Playwright (`APEC_USE_BROWSER`, activé) : le
+  cookie DataDome est lié à l'empreinte du navigateur, un cookie rejoué en
+  HTTP est refusé. Le profil persistant `data/apec_browser_profile/` conserve
+  le jeton entre les collectes ; supprimez-le pour repartir de zéro.
+  `APEC_BROWSER_HEADLESS` doit rester `False` (DataDome bloque headless).
+  `APEC_BROWSER_SILENT` (activé) place la fenêtre Edge **hors de l'écran** :
+  la collecte reste silencieuse. Mettez-le à `False`, ou définissez
+  `APEC_BROWSER_SILENT=0`, pour voir la fenêtre (captcha DataDome).
+  `APEC_USE_BROWSER=0` (variable d'environnement) revient au mode HTTP avec
+  cookie. `APEC_COOKIE` et `APEC_USER_AGENT` ne servent que dans ce mode de
+  secours avancé : il n'y a plus de champ dans l'interface ; utilisez
+  `data/apec_cookie.txt` (commun à tous les profils) ou la variable
+  d'environnement `APEC_COOKIE`, prioritaire sur le fichier.
+- `JOOBLE_BASE_URL`, `JOOBLE_BROWSER_PROFILE`, `JOOBLE_BROWSER_TIMEOUT` :
+  Jooble France via un vrai Edge et un profil persistant
+  (`data/jooble_browser_profile/`). La recherche utilise `REFERENCE_CITY`
+  comme lieu ; aucune clé API n'est nécessaire. `JOOBLE_BROWSER_HEADLESS`
+  doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
+  (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
+  l'affiche (vérification Cloudflare).
+
+## Interface de réglages (webapp.py)
+
+Une petite interface web locale permet de modifier les réglages sans
+toucher au code :
+
+**Le plus simple** : ouvrir le dossier `JobAggregator` dans l'explorateur
+Windows et **double-cliquer sur `Demarrer_interface.bat`**. L'interface démarre
+**sans fenêtre** et affiche une **icône dans la zone de notification** :
+
+- double-clic sur l'icône (ou « Ouvrir les réglages ») : ouvre
+  `http://127.0.0.1:8000` ;
+- « Mettre les collectes en pause » / « Reprendre les collectes » : désactive
+  ou réactive les tâches Windows `GalliJobs Search - …` (une collecte déjà
+  lancée va au bout) ;
+- « Quitter le serveur » : arrête l'interface et retire l'icône.
+
+Pour un **démarrage automatique à l'ouverture de session** :
+
+```powershell
+cd c:\JobSpy\JobAggregator
+powershell -ExecutionPolicy Bypass -File .\Installer_demarrage_interface.ps1
+# vérifier sans rien créer :
+powershell -ExecutionPolicy Bypass -File .\Installer_demarrage_interface.ps1 -WhatIf
+# supprimer le démarrage automatique :
+powershell -ExecutionPolicy Bypass -File .\Installer_demarrage_interface.ps1 -Desinstaller
+```
+
+La tâche créée s'appelle **GalliJobs Interface** : elle est indépendante des
+tâches de collecte (`GalliJobs Search - …`) et `Planifier_collecte.ps1` ne la
+supprime pas. En mode icône, les messages sont écrits dans
+`logs/interface.log` et l'interface n'a pas besoin de console.
+
+**Mode console (débogage)** : double-cliquer sur `GalliJobs Search.bat`.
+Une fenêtre noire s'ouvre et le navigateur affiche
+`http://127.0.0.1:8000`. Laisse la fenêtre ouverte pendant l'utilisation
+(Ctrl+C ou fermer la fenêtre pour arrêter).
+
+Si un serveur tourne déjà sur le port 8000 (l'icône ou une ancienne console),
+le script propose **« Voulez-vous l'arrêter et relancer le serveur ? »**.
+En répondant oui, il vérifie que le processus est bien GalliJobs Search
+(jamais un autre programme), l'arrête, puis relance l'interface : en mode
+**icône** si c'était l'icône, sinon dans cette console. Le script utilisé est
+`Arreter_serveur.ps1` (`-WhatIf` pour voir ce qu'il ferait).
+
+Sinon, en terminal :
+
+```powershell
+cd c:\JobSpy\JobAggregator
+python webapp.py                 # http://127.0.0.1:8000 (ouvre le navigateur)
+python webapp.py --port 9000
+python webapp.py --no-browser
+```
+
+Un bandeau vert fixe en bas de l'écran, **Enregistrer les modifications**,
+apparaît dès qu'un réglage du profil a été modifié et disparaît après
+sauvegarde. Le bouton du bandeau est désactivé pendant une collecte.
+**Relancer** (nouvelle couleur) redémarre l'interface dans le même
+port — pratique après une modification du code, la page se reconnecte seule.
+Ce redémarrage ne lance aucune collecte (utilise le bandeau de fréquence pour
+ça) et conserve le profil sélectionné ; il est refusé pendant une collecte.
+En mode icône, il relance `tray_app.py` (l'icône réapparaît après quelques
+secondes). Le profil sélectionné est mémorisé dans `data/active_profile.txt`
+et repris au démarrage suivant.
+
+Le bouton rouge **Arrêter**, à droite, arrête l'interface locale.
+La page reste ouverte : le bouton disparaît, **Relancer** devient
+**Démarrer** (vert), et un clic sur ce dernier redémarre le serveur
+puis recharge l'interface. Un petit contrôle local reste actif uniquement pour
+cette fonction ; l'arrêt est refusé pendant une collecte. Pendant l'arrêt, le
+bloc de fréquence actuelle et la planification sont grisés et désactivés.
+
+Pendant une collecte, le panneau **▶️ Activité serveur** affiche l'étape en cours
+avec son numéro (par exemple « Étape 4/8 : Filtre de distance »), la durée
+écoulée et le journal en direct. Il s'ouvre aussi automatiquement lorsqu'une
+collecte planifiée démarre, même si elle n'a pas été lancée depuis l'interface.
+Une fois terminé, le bouton **Arrêter** devient **Fermer** au même emplacement et
+avec le même style ; il masque le panneau. Un bouton bleu ardoise **Activité**
+(bleu accent lorsqu'il est actif), à gauche
+de **Relancer**, apparaît alors avec une bulle d'aide et permet de
+rouvrir le journal. Il reste ensuite affiché en permanence, même après
+réouverture du panneau ou rechargement de la page (mémorisé dans le
+navigateur). Cliquer sur **Activité** ouvre ou referme le panneau ; le bouton
+est désactivé et grisé lorsque le serveur est arrêté. La bulle d'aide ne
+s'affiche que les deux premières fois, puis le bouton reste seul. À la fin, le bloc
+**Résumé de la dernière collecte** affiche les offres trouvées, les
+doublons, les rejets par filtres métier et distance, les nouvelles/déjà vues,
+les offres sous le score minimum et les envois Discord. Pour une collecte
+**« tous les profils »**, le panneau affiche **un bloc de résultats par
+profil** (nom du profil et heure de fin), dans l'ordre de la séquence, et les
+blocs des profils déjà terminés apparaissent pendant que les suivants
+tournent. Le dernier indicateur,
+**Envoyées à Discord**, utilise une teinte verte discrète car c'est le résultat
+final de la collecte. Un petit bouton **⧉ Copier le log**, placé juste
+au-dessus du journal, copie son contenu dans le presse-papiers et devient vert
+quelques secondes pour confirmer.
+
+Elle permet de régler :
+
+- **Profils** : choisir un profil de recherche (ex. `archviz`,
+  `jeu-video`, `drone`), en créer un (avec ou sans copie des réglages du
+  profil courant), le **renommer**, le dupliquer ou le supprimer (déplacé dans
+  `data/profiles/.trash`). Un bouton **Actif/Inactif** permet de désactiver un
+  profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
+  supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
+  propres réglages, son historique et son webhook ;
+- **Recherche** : termes de recherche, localisation, **pays interrogé par
+  Indeed et Glassdoor** (menu déroulant des 62 pays gérés par JobSpy, en
+  français : France, Belgique, Suisse… ; Indeed a un site par pays, Glassdoor
+  n'en couvre que 20 — ailleurs elle est simplement ignorée), sites
+  (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
+  Culture, AFJV, APEC, Jooble), **ville de référence**, **distance max** (le rayon est
+  calculé depuis cette ville pour les offres non télétravaillées), ancienneté
+  en **jours**, et trois cases d'**exclusions géographiques** :
+  **Ignorer les DOM TOM**, **Ignorer France métropolitaine** et
+  **Ignorer la Corse** (0 à 2 cases maximum ; la Corse est traitée
+  séparément de la métropole), plus la case **International** pour une
+  recherche hors de France (les exclusions françaises sont alors ignorées) ;
+- **Filtres** : listes de **mots-clés métier** et de **mots-clés interdits**
+  (titre et description), puis trois groupes de cases à cocher
+  **types de contrat** (CDI, CDD, freelance, stage, intérim, alternance),
+  **durée** (temps plein, temps partiel) et **télétravail** (aucun, partiel,
+  complet), avec l'option **« Ignorer la distance pour les offres hybrides »**.
+  Ces critères sont détectés dans l'annonce et restent indulgents : une offre
+  sans mention est conservée ;
+- **Scoring** : barème de points propre à chaque profil, avec des lignes
+  `mot-clé: points` pour le titre, la description et les malus ;
+- **Collecte et délais** : pause entre deux requêtes (pour limiter les
+  erreurs 429) et nombre d'offres maximum par site/recherche ; les
+  descriptions complètes sont toujours téléchargées. À chaque passage, l'ordre
+  des termes et des sites est **aléatoire** et les pauses varient (±40 %), avec
+  4 à 12 s supplémentaires avant LinkedIn ; LinkedIn est plafonné à 10 offres
+  par terme. Un 429 sur un site **n'arrête pas le passage** : la collecte
+  continue avec les autres sites et les termes suivants (les offres déjà
+  reçues sont conservées), sans désactiver le site pour tout le run ;
+- **Planification** : fréquence de collecte propre à chaque profil (pas d'heure
+  de départ), avec un bouton **Appliquer la fréquence** qui recrée la tâche
+  Windows du profil (démarrage ~1 min plus tard). Le script
+  `Collecte_<profil>.bat` est créé automatiquement avec le profil (et recréé au
+  démarrage s'il manque) ; lorsque plusieurs profils sont programmés ensemble,
+  ils sont décalés de 10 minutes ;
+- **Discord** : score minimum, pause entre messages et **URL du webhook
+  propre au profil** (un salon par recherche) ; toutes les offres retenues
+  sont envoyées, sans limite de nombre ;
+- **Historique** : nombre d'offres déjà vues et boutons **Supprimer
+  l'historique (profil actuel)** / **(tous les profils)**, avec confirmation ;
+- **Journal d'activité** : en bas de page, un tableau propre au profil
+  affiche les avertissements et erreurs importants (site inaccessible, HTTP
+  4xx/5xx, DataDome, Discord, exception). Une entrée par ligne, avec date,
+  niveau, source et résumé ; un clic ouvre une bulle contenant le message
+  complet. Le bouton **Effacer** vide le journal courant ; **Effacer (Tous
+  les journaux)** vide celui de tous les profils, après confirmation. Le
+  journal est écrit dans
+  `data/profiles/<profil>/activity.jsonl`, limité aux 500 dernières entrées,
+  et peut être rafraîchi ou effacé depuis l'interface. Il est distinct des
+  journaux techniques `logs/aggregator.log` et `logs/debug.log` ;
+- **Crédits** : un bloc discret en bas de page indique que la collecte est
+  propulsée par **JobSpy** (licence MIT), avec un lien vers le dépôt GitHub
+  `speedyapply/JobSpy`.
+- **Thème** : pastille **Thème sombre** / **Thème clair** à droite de
+  **Aide**, dans le header. Le libellé décrit le thème courant (nuances
+  sombres ou claires) ; un clic bascule sur l'autre thème. Le choix est
+  mémorisé dans le navigateur (`localStorage`) et s'applique à toute
+  l'interface.
+- **Aide** : pastille au centre du header ouvrant le manuel utilisateur HTML
+  (`web/manual.html`) ; les logos clair/sombre sont servis depuis `Img/`.
+  La pastille **Journal de débogage** est à sa gauche, celle du thème à sa
+  droite.
+
+Les réglages sont enregistrés dans `data/profiles/<profil>/settings.json`
+et **appliqués au prochain lancement de `main.py --profile <profil>`**.
+La fréquence de planification est enregistrée séparément dans
+`data/schedule.json`. L'interface écoute uniquement sur `127.0.0.1` : elle
+n'est pas accessible depuis le réseau et ne doit pas être exposée telle
+quelle (pas d'authentification).
+
+## Déduplication (étape 2)
+
+Deux offres sont considérées identiques si elles ont le même **titre**, la
+même **société** et la même **ville**, une fois normalisés (minuscules, sans
+accents ni ponctuation). La ville évite de fusionner deux postes identiques
+dans deux villes différentes.
+
+Dans chaque groupe de doublons :
+
+- on garde l'offre avec la **description la plus complète** (souvent Indeed
+  ou Glassdoor) ;
+- les champs vides (salaire, logo, type de contrat...) sont complétés depuis
+  les autres offres du groupe ;
+- deux colonnes sont ajoutées : `merged_sites` (plateformes d'origine) et
+  `merged_count` (nombre d'offres fusionnées).
+
+Limites connues :
+
+- une offre dont le titre diffère fortement d'une plateforme à l'autre
+  (ex. « 3D Artist » vs « Artiste 3D ») n'est pas fusionnée ;
+- la société peut changer de nom selon la plateforme (ex. « MACK One » sur
+  Glassdoor et « Europa-Park GmbH & Co Mack KG » sur Indeed) ;
+- LinkedIn indique parfois seulement « France » comme localisation, alors
+  qu'Indeed précise la ville : la ville faisant partie de la clé, les deux
+  offres ne sont pas fusionnées.
+
+## Filtrage des offres (étape 3)
+
+Règles, dans l'ordre (`filters.py`) :
+
+1. le **titre** (ou l'entreprise) contient un mot-clé interdit → rejet ;
+2. la **description** contient un mot-clé interdit → rejet (liste séparée) ;
+3. le **type de contrat** détecté n'est pas accepté → rejet. Valeurs :
+   `cdi`, `cdd`, `freelance`, `stage`, `interim`, `alternance` ;
+4. la **durée** détectée n'est pas acceptée → rejet (`fulltime`, `parttime`) ;
+5. le **télétravail** détecté n'est pas accepté → rejet (`none`, `partial`,
+   `full`) ;
+6. le **titre** contient un mot-clé métier du profil → conservé ;
+7. sinon, la **description** contient au moins `min_description_hits`
+   mots-clés métier (2 par défaut) → conservé ;
+8. sinon → rejeté. Si aucune liste de mots-clés métier n'est renseignée, le
+   filtre métier est désactivé et toutes les offres passent (outil
+   généraliste).
+
+**Détection des critères 3 à 5** (aucune donnée fiable n'existe côté
+plateformes) :
+
+- contrat : mentions du **titre** d'abord (`CDI`, `CDD`, `stage`,
+  `alternance`, `intérim`, `freelance`, `contrat à durée déterminée`...),
+  puis de la **description** — mais seulement si elle ne cite **qu'un seul**
+  contrat (une annonce qui liste « CDI, CDD, alternance » reste
+  indéterminée) ; en dernier recours le `job_type` JobSpy (`fulltime` → cdi,
+  `contract` → cdd, `temporary` → intérim, `internship` → stage) ;
+- durée : « temps plein », « temps partiel », « mi-temps », sinon le
+  `job_type` (`fulltime` / `parttime`) ;
+- télétravail : `work_from_home_type` (hybride / remote), puis le texte
+  (« 100 % télétravail », « télétravail complet », « 2 jours de télétravail »,
+  « pas de télétravail »), puis `is_remote`.
+
+Ces trois critères sont **fail-open** : une offre dont le critère est
+inconnu est conservée. Ils n'écartent que ce qui est explicitement hors
+critères.
+
+Les mots-clés interdits et métier sont normalisés (minuscules, sans accents)
+et comparés en **limites de mots** : `3d` ne matche plus `3DEXPERIENCE`,
+`intern` ne matche plus `international`. Une colonne `match_reason` indique
+pourquoi chaque offre est retenue (`titre : graphiste`,
+`aucun mot-clé métier (filtre désactivé)`...).
+
+Les profils créés avant ces critères (ancien réglage `job_types`) sont
+migrés automatiquement à la lecture : l'interface affiche les bonnes cases
+et le prochain enregistrement réécrit `settings.json`.
+
+### Filtre de distance (étape 3b)
+
+Après le filtrage, `geo_filter.py` calcule la distance entre la
+**ville de référence** du profil (interface → Recherche) et la ville de
+chaque offre, puis retire celles qui dépassent le rayon `DISTANCE_KM`.
+
+Avant ce calcul, les cases **Ignorer les DOM TOM**, **Ignorer France
+métropolitaine** et **Ignorer la Corse** retirent les offres des zones
+cochées (0 à 2 cases maximum). La Corse est une zone distincte de la France
+métropolitaine ; une localisation inconnue ou étrangère reste conservée par
+sécurité. Ces exclusions s'appliquent aussi aux offres en télétravail.
+La case **International** (ou une localisation hors de France, par exemple
+« Allemagne ») désactive ces exclusions : le bloc est alors grisé et les
+filtres français ne sont pas appliqués.
+
+- **Télétravail complet** (`is_remote` ou type « remote / télétravail ») :
+  la distance est ignorée, l'offre est conservée ;
+- **Hybride / télétravail partiel** : la distance s'applique (une offre
+  hybride à 300 km reste un trajet). Cocher « Ignorer la distance pour les
+  offres hybrides » dans l'interface (ou `DISTANCE_IGNORE_HYBRID = True`)
+  pour les traiter comme du télétravail complet ;
+- **Ville de l'offre introuvable** (ex. « France » seule) : l'offre est
+  conservée (`ville_inconnue`), pour ne pas perdre une annonce à cause d'un
+  géocodage incomplet ;
+- **Ville de référence introuvable ou API indisponible** : le filtre est
+  ignoré et un avertissement est écrit dans le log, aucune offre n'est
+  perdue.
+
+Le géocodage utilise l'API officielle française
+`https://api-adresse.data.gouv.fr` (sans clé) et un cache local partagé
+`data/geo_cache.json`. Les villes inconnues sont mémorisées pour éviter de
+réinterroger l'API à chaque collecte. Deux colonnes sont ajoutées au CSV :
+`distance_km` (distance à vol d'oiseau) et `geo_status` (`dans_rayon`,
+`hors_rayon`, `teletravail`, `ville_inconnue`, `hybride_dans_rayon`,
+`hybride_hors_rayon`, `reference_inconnue`). Quand des exclusions
+géographiques sont actives, la colonne `geo_zone` indique aussi la zone
+détectée (`metropole`, `dom_tom`, `corse` ou vide).
+
+Limite : le géocodage couvre la **France métropolitaine**. Une offre dont
+la localisation est un pays ou une région sans ville précise est conservée
+par sécurité. En cas de changement de ville de référence, les distances
+sont recalculées ; le cache ne dépend que des villes, pas du profil.
+
+## Scoring (étape 4)
+
+Chaque offre retenue reçoit un score (`scoring.py`), puis le CSV est trié du
+meilleur au moins bon :
+
+- **titre** : bonus fort pour les intitulés de poste ;
+- **description** : bonus par outil ou compétence, **plafonné à 60 pts** pour
+  que le titre reste déterminant ;
+- **malus** : points négatifs pour les termes hors sujet, cherchés dans le
+  titre et la description (modérés : une offre peut mentionner un terme
+  adjacent sans être hors sujet) ;
+- score plancher à 0 et pas de double comptage (« femme de ménage » n'ajoute
+  pas « ménage »).
+
+Deux colonnes sont ajoutées : `score` (entier) et `score_details` (détail du
+calcul, ex. `titre: femme de menage (50) | description: menage (15),
+nettoyage (12)`).
+
+**Aucun barème par défaut** : l'outil est généraliste (3D, drone, ménage,
+n'importe quel métier). Le barème vit dans le bloc `scoring` de
+`data/profiles/<profil>/settings.json` et se remplit de deux façons :
+
+- **à la main** dans l'interface, une ligne `mot-clé: points` par entrée
+  (titre, description, malus) ;
+- **avec le bouton « Générer un scoring »** du bloc Scoring : le générateur
+  (`scoring.generate_from_terms`) part des **termes de recherche** du profil
+  et produit le barème titre + description — un terme vaut 50 pts dans le
+  titre et 15 pts en description, ses mots significatifs 25 et 10 pts, la
+  mention de contrat finale (« H/F », « CDI ») est retirée, les mots vides
+  (« de », « pour »...) sont ignorés et un pluriel ajoute son singulier. Les
+  malus ne sont pas générés (ils restent à la main) et **les termes de
+  recherche doivent être renseignés** pour que le générateur travaille :
+  sinon l'interface affiche un avertissement et rien n'est modifié.
+
+Exemple : pour les termes `ménage`, `femme de ménage`, `technicien de
+surface`, le générateur produit `femme de menage: 50`, `menage: 50`,
+`technicien de surface: 50`, puis `femme: 25`, `technicien: 25`,
+`surface: 25` dans le titre, et les mêmes clés à 15 et 10 pts en description.
+
+Le `min_score` du bloc `discord` (30 par défaut) reste le second filtre : une
+offre bien notée mais sous ce seuil n'est pas envoyée.
+
+## Suivi des offres déjà vues (étape 5)
+
+`seen.py` évite de notifier deux fois la même offre. La clé est la même que
+pour la déduplication : **titre + société + ville** normalisés (repli sur
+l'URL si le titre ou la société manque).
+
+`data/profiles/<profil>/jobs_seen.json` mémorise pour chaque offre : date
+de publication connue, `first_seen`, `last_seen`, sites, titre et société.
+
+Une colonne `seen_status` est ajoutée au CSV :
+
+- `nouvelle` : jamais vue ;
+- `deja_vue` : déjà présente dans l'historique avec la même date de
+  publication (ou une date plus ancienne) ;
+- `repostee` : déjà vue, mais **republiée avec une date plus récente** —
+  elle sera donc renvoyée.
+
+Pour repartir de zéro (tout considérer comme nouveau), il suffit de
+supprimer `data/profiles/<profil>/jobs_seen.json` (ou d'utiliser le bouton
+dans l'interface). Le fichier est écrit de façon atomique ; s'il est
+illisible, il est sauvegardé en `.corrompu-...` et l'historique repart à
+vide.
+
+Limites connues : si le titre change trop entre deux collectes (ex.
+« Concept Artist (m|f|d) » puis « (h|f) »), l'offre est considérée comme
+nouvelle ; une republication avec une date identique n'est pas détectée.
+
+## Discord (étape 6)
+
+Envoi des offres `nouvelle` et `repostee` via un **webhook** (pas de bot,
+pas de mot de passe).
+
+### Mise en place
+
+1. Discord → clic droit sur le salon → **Modifier le salon** →
+   **Intégrations** → **Webhooks** → **Nouveau webhook**.
+2. Copier l'URL du webhook.
+3. La coller dans le champ **URL du webhook** du profil, dans l'interface
+   (ou dans `data/profiles/<profil>/discord_webhook.txt`). La variable
+   d'environnement `DISCORD_WEBHOOK_URL` reste prioritaire si elle est
+   définie.
+4. Tester : bouton **Tester le webhook** dans le bloc Discord de l'interface
+   (envoie « Hello from GalliJobs Search »), ou
+   `python main.py --profile <profil> --discord-test`.
+
+Chaque profil peut pointer vers un salon différent (un salon archviz, un
+salon jeu vidéo, un salon drone...). Le webhook est un secret : il n'est
+jamais écrit dans le code, ni loggé en entier. S'il est exposé, supprimez-le
+dans Discord et créez-en un autre.
+
+### Mise en page
+
+**Un message par offre** :
+
+```
+🔗 Annonce https://…                  ← dans le message : aperçu du site par Discord
+🎯 Titre : Titre de l'offre (cliquable)
+🏢 Entreprise : …
+📍 Lieu : …
+📄 Contrat : Temps plein / Contrat / Stage…
+💰 Salaire : …
+💻 Télétravail : Oui / Non / Partiel / NC
+🌐 Source : Indeed, LinkedIn
+⭐ Score : 91/100
+📝 Descriptif :
+Extrait de l'annonce (environ 800 caractères)… [Cliquez pour voir la suite]
+```
+
+Chaque information est sur **sa propre ligne** (pas en colonnes). Précisions :
+
+- **Descriptif** : le libellé `📝 Descriptif :` est seul sur sa ligne et le
+  texte commence en dessous. L'extrait est limité à
+  `DISCORD_DESCRIPTION_MAX_CHARS` (800 caractères, soit un paragraphe).
+  S'il est tronqué, il se termine par « … » puis par un lien
+  **[Cliquez pour voir la suite](…)** vers l'annonce.
+- **Lien** : l'URL brute est placée dans le message (hors embed) pour que
+  Discord génère l'aperçu du site, comme un lien collé à la main. Le titre
+  de l'offre reste cliquable.
+- **Score** : affiché sur 100 (score brut ÷ 1,6, plafonné à 100) ; le score
+  brut et son détail restent dans les colonnes `score` et `score_details`
+  du CSV.
+- **Contrat** : les plateformes n'exposent pas CDI/CDD ; traduction depuis
+  `job_type` (Temps plein, Temps partiel, Contrat / Freelance, Stage,
+  Intérim...). « Non précisé » si absent.
+- **Télétravail** : `Partiel` si un type hybride est fourni, `Oui` si
+  l'offre est marquée remote, `Non` sinon, `NC` si l'information manque.
+- **Lieu** : ville + région, sans code postal (non fourni par les sites ;
+  Indeed renvoie un code interne, pas le département).
+- **Descriptif** : extrait nettoyé du markdown/HTML, tronqué à 380
+  caractères.
+
+### Règles d'envoi (`config.py`)
+
+- seules les offres `nouvelle` et `repostee` sont envoyées (jamais les
+  `deja_vue`) ; l'envoi Discord n'est pas une option désactivable dans
+  l'interface ou le lancement web ;
+- score minimum : `DISCORD_MIN_SCORE` (30 par défaut, réglable dans
+  l'interface ; mets 0 pour tout envoyer) ;
+- **aucune limite de nombre** : toutes les offres nouvelles/repostées
+  au-dessus du score minimum partent, de la mieux notée à la moins bonne, avec
+  une pause de `DISCORD_DELAY_SECONDS` (2 s) entre deux messages pour
+  respecter la limite de débit Discord (30 messages/minute).
+
+Si l'envoi échoue totalement (réseau, webhook invalide), l'historique
+n'est **pas** sauvegardé : les offres seront retentées au prochain
+passage. En cas d'échec partiel, les offres déjà parties sont mémorisées,
+les autres restent visibles dans le CSV mais ne sont pas renvoyées. Une
+erreur 429 (limite Discord) est retentée une fois automatiquement.
+
+## Sources
+
+### Via JobSpy
+- **LinkedIn, Indeed, Glassdoor, HelloWork**. HelloWork est français et
+  renvoie souvent une localisation avec le département.
+- Les descriptions sont récupérées pour **Indeed, Glassdoor, HelloWork**
+  (JobSpy), **Profil Culture et AFJV** (fiches), **WTTJ** (résumé/profil/
+  missions de l'API), **APEC** et **Jooble** (extraits tronqués). Les **offres
+  LinkedIn retenues** font l'objet d'un fallback direct après filtrage, car
+  JobSpy est souvent bloqué par un 429 sur les pages de détail.
+
+### Sources françaises hors JobSpy (`custom_sources.py`)
+- **Welcome to the Jungle (`wttj`)** : recherche via l'index Algolia public
+  du site, filtrée sur les offres en France. Les descriptions sont
+  reconstituées à partir du résumé, du profil et des missions renvoyés par
+  Algolia (pas de requête sur chaque fiche).
+- **Profil Culture (`profilculture`)** : parcours des pages de listes
+  récentes puis lecture des fiches pour la description, le salaire et le
+  télétravail. La pagination s'arrête à `HOURS_OLD` (et au plus
+  `PROFILCULTURE_MAX_PAGES` pages).
+- **AFJV (`afjv`)** : lecture du flux RSS récent (les 20 dernières
+  annonces) **et de la page métier Infographie 2D/3D**, puis des fiches pour
+  la description complète, la société, le contrat et la ville.
+- **APEC (`apec`)** : appel de l'API JSON
+  `/cms/webservices/rechercheOffre`, tri par date. Cette API est protégée par
+  **DataDome** : le cookie `datadome` est lié à l'IP et à l'empreinte TLS/HTTP
+  du navigateur, donc un cookie rejoué depuis `requests`/`curl_cffi` est
+  refusé (`403`). GalliJobs ouvre donc par défaut un **Edge silencieux**
+  via Playwright : la fenêtre est placée **hors de l'écran** (le navigateur
+  reste un vrai Edge, non détecté comme headless) et exécute la requête dans
+  le contexte JavaScript de la page ; la recherche aboutit et le cookie
+  DataDome est conservé dans `data/apec_browser_profile/`. Si un captcha
+  apparaît, relancez avec `APEC_BROWSER_SILENT=0` pour afficher la fenêtre et
+  le valider. La description renvoyée par
+  l'API est tronquée (environ 283 caractères) ; la fiche détaillée reste
+  protégée par DataDome et n'est pas contournée. Le mode HTTP/cookie reste
+  disponible avec `APEC_USE_BROWSER=0`.
+- **Jooble (`jooble`)** : recherche sur `fr.jooble.org` en utilisant
+  `REFERENCE_CITY` comme lieu. Le site est protégé par **Cloudflare** :
+  GalliJobs ouvre un **Edge silencieux** via Playwright (fenêtre hors écran)
+  et lit les
+  cartes de résultats ; le profil `data/jooble_browser_profile/` conserve la
+  validation Cloudflare. Aucune clé API n'est nécessaire. Les descriptions
+  correspondent à l'extrait affiché par Jooble dans les résultats.
+
+Les offres de ces sources passent ensuite par le **même pipeline** :
+déduplication, filtres métier, filtre de distance, scoring, historique et
+Discord.
+
+### Limites et pannes
+- **APEC / DataDome** : par défaut GalliJobs utilise Edge (Playwright) pour
+  obtenir un cookie DataDome valide et interroger l'API. La fenêtre Edge est
+  placée **hors de l'écran** (collecte silencieuse) ; ne fermez pas le
+  processus Edge pendant la collecte. Si APEC est bloqué :
+  1. relancez la collecte avec `APEC_BROWSER_SILENT=0` : la fenêtre s'affiche,
+     validez le captcha si nécessaire, puis relancez normalement ;
+  2. relancez la collecte : le profil `data/apec_browser_profile/` conserve
+     le cookie ;
+  3. si le blocage persiste, supprimez ce profil (il sera recréé) ou
+     utilisez le mode HTTP de secours (`APEC_USE_BROWSER=0`) avec un cookie
+     placé dans `data/apec_cookie.txt` ou la variable `APEC_COOKIE` (mode
+     avancé, sans champ dans l'interface) ;
+  4. en dernier recours, décochez APEC : les autres sources continuent.
+  Les échecs APEC sont aussi repris dans le **Journal d'activité** du profil
+  (bas des réglages) avec le message complet et les actions utiles.
+  La collecte planifiée doit tourner dans une session Windows ouverte : Edge
+  ne peut pas démarrer dans une session déconnectée, APEC est alors ignoré.
+  Le cookie manuel n'est jamais écrit dans `settings.json` ni affiché dans
+  les logs.
+- **WTTJ** : les identifiants Algolia sont publics mais peuvent être
+  renouvelés par le site ; en cas d'erreur 401/403, mettez à jour
+  `WTTJ_ALGOLIA_APP_ID` / `WTTJ_ALGOLIA_API_KEY`.
+- **Jooble / Cloudflare** : Jooble est protégé par Cloudflare et nécessite
+  un vrai Edge (pas headless), affiché hors écran par défaut. Si la
+  vérification de sécurité persiste, relancez avec
+  `JOOBLE_BROWSER_SILENT=0`, validez-la, puis relancez ; supprimez
+  `data/jooble_browser_profile/` pour repartir d'un profil vierge. La source
+  est ignorée pour le run si le navigateur ne démarre pas.
+- **Profil Culture / AFJV** : le HTML peut évoluer ; les sélecteurs sont
+  centralisés dans `custom_sources.py` et les tests couvrent le mapping.
+- Ces collectes sont destinées à un **usage personnel** : respectez les
+  conditions d'utilisation et les fichiers `robots.txt` de chaque site, et
+  gardez une fréquence raisonnable.
+- Piste d'extension : **API France Travail** (officielle).
+
+## Planification des collectes
+
+Trois raccourcis lancent la collecte d'un profil et écrivent le résultat
+dans `logs/collecte_<profil>.log` :
+
+- `Collecte_archviz.bat`
+- `Collecte_jeu-video.bat`
+- `Collecte_drone.bat`
+
+### Planificateur Windows (recommandé si le PC reste allumé)
+
+**Depuis l'interface**, bloc **Planification** : chaque profil a sa propre
+fréquence (en heures) ; il n'y a plus d'heure de départ. Cliquez sur
+**Appliquer la fréquence** pour (re)programmer **la tâche Windows du profil
+affiché** : elle démarre environ 1 minute plus tard, puis se répète 24 h/24.
+Lorsque plusieurs profils sont programmés ensemble, ils sont décalés de
+10 minutes les uns des autres. Les autres profils ne sont pas touchés : leur
+tâche et leur chrono continuent.
+
+La fréquence est enregistrée dans le `settings.json` du profil
+(`"schedule": {"interval_hours": N}`). Le bouton **Enregistrer les modifications** ne
+reprogramme pas les tâches. Le bandeau du haut affiche la **fréquence
+actuelle** du profil et la prochaine exécution réelle lue dans le
+Planificateur de tâches Windows :
+
+**Collecte manuelle : le chrono repart de zéro.** Un clic sur **Lancer une
+recherche maintenant** recale la tâche Windows concernée : la prochaine
+exécution planifiée devient **« maintenant + fréquence du profil »**.
+
+- collecte **d'un seul profil** → seul son chrono est remis à zéro ;
+- collecte **tous les profils** → chaque profil actif est recalé (décalage de
+  10 minutes entre profils pour ne pas les lancer ensemble) ;
+- seules les tâches **déjà programmées** sont recalées (une collecte manuelle
+  ne crée pas de tâche pour un profil jamais planifié). Le bandeau est
+  rafraîchi immédiatement après le lancement.
+
+Le panneau **Activité** indique si le passage a été *lancé depuis l'interface*
+ou *par le planificateur Windows*, ainsi que la séquence des profils. Deux
+collectes ne peuvent pas se chevaucher : un verrou (`data/collecte.lock`) fait
+attendre la seconde (jusqu'à 15 min) puis l'ignore si la première dure trop
+longtemps, avec une ligne explicite dans le journal.
+
+**Vérifier qu'aucune collecte ne s'accumule.** Trois garde-fous sont en place
+et contrôlables :
+
+- les tâches Windows sont en **`MultipleInstancesPolicy = IgnoreNew`** : un
+  déclenchement qui tombe pendant une collecte déjà en cours est **ignoré**,
+  pas mis en file d'attente ;
+- **`StartWhenAvailable = False`** : les exécutions manquées (PC éteint,
+  veille) ne sont **pas rejouées** ; le Planificateur les compte simplement
+  dans « exécutions manquées » ;
+- le **verrou** `data/collecte.lock` empêche deux profils de tourner ensemble
+  (le second attend, puis s'arrête après 15 min).
+
+Commande de contrôle :
+
+```powershell
+python diagnose_schedule.py            # fenêtre de 6 h
+python diagnose_schedule.py --hours 24
+```
+
+Elle affiche, pour chaque tâche, dernier/prochain lancement, fréquence,
+**exécutions manquées**, politique d'instances, puis le verrou, les processus
+`main.py` réellement vivants (actif / en attente) et un **verdict**
+(`✅ pas d'accumulation` ou la liste des problèmes). Le bloc **Planification**
+de l'interface affiche aussi en clair « Planificateur : une seule collecte à
+la fois » et signale les exécutions manquées et le démarrage sur batterie.
+
+- **Planification en attente. ⚠️ Attention, veille inactive !** : la tâche de
+  ce profil n'existe pas (ou a été supprimée) ; il faut cliquer sur
+  **Appliquer la fréquence** ;
+- **Fréquence actuelle : toutes les heures** (par exemple) : fréquence
+  enregistrée pour le profil, suivie de « Prochaine recherche à HHhMM (dans …) ».
+  Si la tâche Windows a une autre fréquence que ce réglage, l'écart est signalé
+  dans le bloc **Planification**.
+
+Chaque profil reçoit automatiquement son script `Collecte_<profil>.bat` à sa
+création ; au démarrage, l'interface recrée ceux qui manquent (par exemple
+après une mise à jour ou un profil créé avec une ancienne version).
+L'application n'écrit plus `data/schedule.json` : l'ancien fichier global sert
+seulement de valeur de repli tant qu'un profil n'a pas enregistré sa fréquence.
+
+En ligne de commande :
+
+```powershell
+cd c:\JobSpy\JobAggregator
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1
+
+# Vérifier sans créer les tâches :
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -WhatIf
+
+# Forcer la même fréquence pour tous les profils :
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Heures 3
+
+# Un seul profil (les autres tâches ne sont pas touchées) :
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils archviz
+
+# Un seul profil en supprimant les tâches des autres profils :
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils archviz -Exclusif
+```
+
+Chaque profil garde sa propre fréquence (par exemple Archviz toutes les
+heures, Drone toutes les 3 heures). « Appliquer la fréquence » ne reprogramme
+que le profil affiché : les autres gardent leur tâche et leur chrono. Le profil
+affiché démarre ~1 minute après l'application ; lorsque le script programme
+plusieurs profils ensemble, leurs départs sont décalés de 10 minutes pour ne
+pas solliciter LinkedIn en même temps. Le script supprime aussi les anciennes
+tâches nommées `JobSpy - ...` s'il en existe.
+
+Suppression :
+
+```powershell
+schtasks /Delete /TN "GalliJobs Search - archviz" /F
+schtasks /Delete /TN "GalliJobs Search - jeu-video" /F
+schtasks /Delete /TN "GalliJobs Search - drone" /F
+```
+
+À savoir : le PC doit être allumé (et la session ouverte) pour que les
+tâches s'exécutent ; si une collecte du même profil tourne encore, Windows
+ne la relance pas. Chaque collecte envoie automatiquement sur Discord : ce
+n'est plus une option désactivable.
+
+## Remarques
+
+- La collecte peut prendre plusieurs minutes : les descriptions complètes sont
+  téléchargées pour chaque offre (indispensable au scoring).
+- Glassdoor peut échouer ou renvoyer peu de résultats selon l'heure :
+  l'échec d'un site n'empêche pas les autres de fonctionner.
+- LinkedIn renvoie souvent des erreurs 429 (limitation de débit) sur les
+  pages de détail ; c'est pourquoi JobSpy n'est pas chargé de récupérer
+  leurs descriptions. Les offres LinkedIn **retenues après filtrage** sont
+  retentées par un fallback direct (`collector.enrich_missing_descriptions`)
+  qui interroge la **fiche invitée**
+  `linkedin.com/jobs-guest/jobs/api/jobPosting/<id>` : elle renvoie le bloc
+  « À propos de l'offre d'emploi » (`div.show-more-less-html__markup`) sans
+  passer par la page complète, qui répond presque toujours 429. Le parsing
+  prévoit des replis (titre « À propos de l'offre d'emploi », données
+  structurées `JobPosting` en JSON-LD). Les appels sont espacés d'au moins
+  5 s, réessayés après 6 s puis 15 s en cas de 429/999, et la série est
+  abandonnée pour le passage en cours après deux offres bloquées d'affilée.
+  Si LinkedIn bloque malgré tout, l'offre reste collectée sans description.
+  Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture et AFJV fournissent les
+  descriptions ; APEC fournit un extrait tronqué. Un 429 sur une recherche
+  LinkedIn peut survenir **après** que JobSpy a déjà récupéré une partie des
+  résultats : les termes suivants sont donc toujours interrogés. Le journal
+  d'activité regroupe les messages d'un même site en **une seule ligne** par
+  passage, tout en conservant le détail brut de JobSpy. Réessayez plus tard
+  ou configurez `PROXIES` si le blocage persiste.
+- APEC est protégé par DataDome : le mode navigateur Edge (par défaut) est
+  nécessaire. Si Edge/Playwright ne démarre pas, la source est ignorée pour
+  le run et le log indique la cause ; les autres sources continuent. Voir
+  « APEC / DataDome ».
+- `prototype_scoring.py` (renommé depuis `Test.py`) et `jobs.csv` (à la
+  racine de `JobSpy/`) sont conservés comme référence historique : le
+  prototype a servi à valider JobSpy et le scoring. Il n'est plus exécuté
+  par le pipeline.
+
+## Étape suivante
+
+Ajouter d'autres sources françaises (API France Travail) via un adaptateur
+dédié, et éventuellement une page de réglages avancés pour les options
+techniques (proxys, format, logs, cookies APEC).

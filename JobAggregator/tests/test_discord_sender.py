@@ -1,0 +1,93 @@
+"""Tests de la sélection des offres envoyées sur Discord (sans envoi)."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from collections.abc import Sequence
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pandas as pd
+
+import config
+import discord_sender
+
+
+def make_jobs(statuses: list[str], scores: Sequence[int | float]) -> pd.DataFrame:
+    """DataFrame d'offres minimal pour les tests de sélection et d'embeds.
+
+    ``scores`` accepte des entiers comme des flottants (dont ``float("nan")``
+    pour simuler un score absent dans le CSV relu par pandas).
+    """
+    return pd.DataFrame(
+        {
+            "title": [f"Offre {index}" for index in range(len(statuses))],
+            "company": ["Entreprise"] * len(statuses),
+            "location": ["Paris"] * len(statuses),
+            "job_url": [f"https://exemple.test/{index}" for index in range(len(statuses))],
+            "seen_status": statuses,
+            "score": scores,
+        }
+    )
+
+
+class SelectNewJobsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._score = config.DISCORD_MIN_SCORE
+        config.DISCORD_MIN_SCORE = 30
+
+    def tearDown(self) -> None:
+        config.DISCORD_MIN_SCORE = self._score
+
+    def test_all_new_jobs_are_selected(self) -> None:
+        jobs = make_jobs(["nouvelle"] * 60, [40] * 60)
+        self.assertEqual(len(discord_sender.select_new_jobs(jobs)), 60)
+
+    def test_seen_jobs_are_ignored(self) -> None:
+        jobs = make_jobs(["nouvelle", "deja_vue", "repostee"], [40, 40, 40])
+        selected = discord_sender.select_new_jobs(jobs)
+        self.assertEqual(len(selected), 2)
+        self.assertNotIn("deja_vue", selected["seen_status"].tolist())
+
+    def test_min_score_still_applies(self) -> None:
+        jobs = make_jobs(["nouvelle", "nouvelle"], [40, 10])
+        selected = discord_sender.select_new_jobs(jobs)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(int(selected.iloc[0]["score"]), 40)
+
+    def test_sorted_by_score(self) -> None:
+        jobs = make_jobs(["nouvelle"] * 3, [35, 90, 60])
+        scores = discord_sender.select_new_jobs(jobs)["score"].tolist()
+        self.assertEqual(scores, [90, 60, 35])
+
+
+class ScoreValueTests(unittest.TestCase):
+    def test_score_value_handles_missing_and_invalid_values(self) -> None:
+        self.assertEqual(discord_sender.score_value(None), 0)
+        self.assertEqual(discord_sender.score_value(float("nan")), 0)
+        self.assertEqual(discord_sender.score_value(""), 0)
+        self.assertEqual(discord_sender.score_value("abc"), 0)
+
+    def test_score_value_converts_numbers_and_numeric_text(self) -> None:
+        self.assertEqual(discord_sender.score_value(60), 60)
+        self.assertEqual(discord_sender.score_value(60.0), 60)
+        self.assertEqual(discord_sender.score_value("60.0"), 60)
+
+    def test_build_embeds_without_score(self) -> None:
+        jobs = make_jobs(["nouvelle"], [float("nan")])
+        embeds = discord_sender.build_embeds(jobs.iloc[0])
+        self.assertEqual(len(embeds), 1)
+        self.assertIn("**Score** : 0/100", embeds[0]["description"])
+        self.assertEqual(embeds[0]["color"], discord_sender.COLOR_LOW)
+
+    def test_build_embeds_score_color(self) -> None:
+        jobs = make_jobs(["nouvelle"], [120])
+        embeds = discord_sender.build_embeds(jobs.iloc[0])
+        self.assertIn("**Score** : 75/100", embeds[0]["description"])
+        self.assertEqual(embeds[0]["color"], discord_sender.COLOR_HIGH)
+
+
+if __name__ == "__main__":
+    unittest.main()

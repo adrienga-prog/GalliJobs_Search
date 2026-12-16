@@ -1,0 +1,31 @@
+# Données locales et secrets : historiques, réglages des profils, webhooks
+# Discord et cookies APEC ne doivent jamais être versionnés.
+data/
+logs/
+.galli_jobs_install.json
+# Profil Edge dédié à APEC (cookie DataDome) : données locales.
+data/apec_browser_profile/
+
+# Environnements virtuels et caches Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Sorties générées à la racine (CSV JobSpy, journaux, fichiers temporaires)
+/jobs.csv
+*.log
+*.tmp
+
+# Système et éditeurs
+Thumbs.db
+desktop.ini
+.DS_Store
+~$*
+.vscode/
+

@@ -1,0 +1,360 @@
+"""scoring.py — Étape 4 : attribution d'un score à chaque offre.
+
+Le filtrage (étape 3) a déjà écarté les métiers hors sujet. Ici, on classe
+les offres conservées : les plus pertinentes en premier.
+
+Barème (propre à chaque profil, bloc `scoring` de settings.json) :
+    - TITRE : bonus fort pour les intitulés de poste ;
+    - DESCRIPTION : bonus par outil ou compétence, plafonné à 60 points pour
+      que le titre reste déterminant ;
+    - MALUS : mots-clés hors sujet rencontrés dans le titre ou la description.
+
+Aucun barème n'est fourni par défaut : l'outil est généraliste, chaque profil
+définit le sien, de deux façons :
+    - à la main dans l'interface (une ligne « mot-clé: points ») ;
+    - avec le générateur `generate_from_terms()`, qui part des **termes de
+      recherche** du profil (bouton « Générer un scoring ») : chaque terme
+      devient un mot-clé de titre, ses mots significatifs aussi, et les mêmes
+      termes valent moins de points en description. Les malus restent à la
+      main : le générateur ne peut pas deviner ce qui est hors sujet.
+
+On évite le double comptage : si "femme de menage" est trouvé, le mot-clé
+plus court "menage" n'est pas compté une seconde fois.
+
+Une colonne "score_details" explique le calcul pour chaque offre.
+
+Appelé par main.py après filters.py.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+
+import config
+from dedup import normalize_text
+
+logger = logging.getLogger(__name__)
+
+# --------------------------------------------------------------------------
+# Barème du profil actif (rechargé depuis settings.json par reload_settings)
+# --------------------------------------------------------------------------
+# Points par mot-clé de TITRE (clés déjà normalisées : minuscules, sans accents).
+TITLE_SCORES: dict[str, int] = {}
+
+# --------------------------------------------------------------------------
+# Générateur de barème à partir des termes de recherche
+# --------------------------------------------------------------------------
+# Mots trop génériques pour devenir des mots-clés de scoring.
+GENERATOR_STOPWORDS = {
+    "a",
+    "au",
+    "aux",
+    "avec",
+    "cdd",
+    "cdi",
+    "chez",
+    "dans",
+    "de",
+    "des",
+    "du",
+    "en",
+    "et",
+    "f",
+    "h",
+    "hf",
+    "fh",
+    "la",
+    "le",
+    "les",
+    "ou",
+    "par",
+    "pour",
+    "sans",
+    "sur",
+    "un",
+    "une",
+}
+# Mentions de contrat en fin de terme : « Employé de ménage H/F ».
+GENERATOR_TRAILING_TOKENS = {
+    "h",
+    "f",
+    "hf",
+    "fh",
+    "cdi",
+    "cdd",
+    "interim",
+    "stage",
+    "alternance",
+    "temps",
+    "plein",
+    "partiel",
+}
+TITLE_TERM_SCORE = 50
+TITLE_WORD_SCORE = 25
+DESCRIPTION_TERM_SCORE = 15
+DESCRIPTION_WORD_SCORE = 10
+GENERATOR_MIN_WORD = 4
+
+# Points par mot-clé de DESCRIPTION.
+DESCRIPTION_SCORES: dict[str, int] = {}
+
+# Plafond du bonus de description (le titre doit rester déterminant).
+DESCRIPTION_SCORE_CAP = 60
+
+# Malus (cherchés dans le titre + la description).
+NEGATIVE_SCORES: dict[str, int] = {}
+
+# Barème par défaut : aucun. L'outil est généraliste, chaque profil définit le
+# sien (à la main ou via generate_from_terms).
+DEFAULT_TITLE_SCORES: dict[str, int] = {}
+DEFAULT_DESCRIPTION_SCORES: dict[str, int] = {}
+DEFAULT_PENALTY_SCORES: dict[str, int] = {}
+
+
+def default_settings() -> dict:
+    """Barème par défaut d'un profil neuf (vide), pour l'interface web."""
+    return {
+        "title_scores": dict(DEFAULT_TITLE_SCORES),
+        "description_scores": dict(DEFAULT_DESCRIPTION_SCORES),
+        "penalty_scores": dict(DEFAULT_PENALTY_SCORES),
+    }
+
+
+def _clean_scores(raw: object, defaults: dict[str, int]) -> dict[str, int]:
+    """Normalise un dictionnaire de points ou un texte « mot-clé: points »."""
+    scores: dict[str, int] = {}
+    if isinstance(raw, str):
+        for line in raw.splitlines():
+            if ":" not in line:
+                continue
+            keyword, value = line.rsplit(":", 1)
+            keyword = normalize_text(keyword)
+            if not keyword:
+                continue
+            try:
+                points = int(float(value.strip()))
+            except (TypeError, ValueError):
+                continue
+            scores[keyword] = max(-500, min(500, points))
+    elif isinstance(raw, dict):
+        for keyword, value in raw.items():
+            key = normalize_text(keyword)
+            if not key:
+                continue
+            try:
+                points = int(float(value))
+            except (TypeError, ValueError):
+                continue
+            scores[key] = max(-500, min(500, points))
+    return scores or dict(defaults)
+
+
+def reload_settings() -> None:
+    """Recharge le barème du profil actif depuis settings.json."""
+    global TITLE_SCORES, DESCRIPTION_SCORES, NEGATIVE_SCORES
+    block = config.load_settings().get("scoring")
+    if not isinstance(block, dict):
+        block = {}
+    TITLE_SCORES = _clean_scores(
+        block.get("title_scores"), DEFAULT_TITLE_SCORES
+    )
+    DESCRIPTION_SCORES = _clean_scores(
+        block.get("description_scores"), DEFAULT_DESCRIPTION_SCORES
+    )
+    NEGATIVE_SCORES = _clean_scores(
+        block.get("penalty_scores"), DEFAULT_PENALTY_SCORES
+    )
+
+
+reload_settings()
+
+
+def _term_keywords(raw_term: object) -> tuple[str, list[str]]:
+    """Normalise un terme de recherche et en extrait les mots significatifs.
+
+    « Employé de ménage H/F » devient « employe de menage » (la mention de
+    contrat finale est retirée) et ses mots significatifs sont « employe »,
+    « menage » (« de » est un mot vide).
+    """
+    term = normalize_text(raw_term)
+    if not term:
+        return "", []
+    tokens = term.split()
+    while len(tokens) > 1 and tokens[-1] in GENERATOR_TRAILING_TOKENS:
+        tokens.pop()
+    words = [
+        token
+        for token in tokens
+        if len(token) >= GENERATOR_MIN_WORD and token not in GENERATOR_STOPWORDS
+    ]
+    return " ".join(tokens), words
+
+
+def _add_score(scores: dict[str, int], keyword: str, points: int) -> None:
+    """Ajoute un mot-clé en gardant le meilleur score s'il existe déjà."""
+    if keyword:
+        scores[keyword] = max(scores.get(keyword, 0), points)
+
+
+def generate_from_terms(terms: list[str]) -> dict[str, dict[str, int]]:
+    """Construit un barème titre + description à partir des termes de recherche.
+
+    Chaque terme devient un mot-clé de titre (50 pts) et de description
+    (15 pts) ; ses mots significatifs sont ajoutés plus bas (25 et 10 pts)
+    pour rattraper les intitulés formulés autrement. Le pluriel évident
+    ajoute son singulier, puisque le rapprochement se fait par sous-chaîne.
+
+    Renvoie {"title_scores": {...}, "description_scores": {...}} triés par
+    points décroissants. Les malus ne sont pas générés : le générateur ne
+    peut pas deviner ce qui est hors sujet.
+    """
+
+    def ordered(scores: dict[str, int]) -> dict[str, int]:
+        return dict(sorted(scores.items(), key=lambda item: (-item[1], item[0])))
+
+    title: dict[str, int] = {}
+    description: dict[str, int] = {}
+
+    for raw_term in terms:
+        term, words = _term_keywords(raw_term)
+        if not term:
+            continue
+        if all(token in GENERATOR_STOPWORDS for token in term.split()):
+            continue
+        _add_score(title, term, TITLE_TERM_SCORE)
+        _add_score(description, term, DESCRIPTION_TERM_SCORE)
+        if len(term) > 4 and term[-1] in {"s", "x"}:
+            _add_score(title, term[:-1], TITLE_TERM_SCORE)
+            _add_score(description, term[:-1], DESCRIPTION_TERM_SCORE)
+        for word in words:
+            if word == term:
+                continue
+            _add_score(title, word, TITLE_WORD_SCORE)
+            _add_score(description, word, DESCRIPTION_WORD_SCORE)
+
+    return {
+        "title_scores": ordered(title),
+        "description_scores": ordered(description),
+    }
+
+
+def matched_keywords(text: str, scores: dict[str, int]) -> list[str]:
+    """Renvoie les mots-clés trouvés, sans compter les sous-chaînes.
+
+    Exemple : si "character artist" est trouvé, "character" est ignoré.
+    """
+    found = [keyword for keyword in scores if keyword in text]
+    return [
+        keyword
+        for keyword in found
+        if not any(keyword != other and keyword in other for other in found)
+    ]
+
+
+def evaluate_score(row: pd.Series) -> tuple[int, str]:
+    """Calcule le score d'une offre et l'explique.
+
+    Renvoie (score, détail lisible).
+    """
+    title = normalize_text(row.get("title"))
+    description = normalize_text(row.get("description"))
+    full_text = f"{title} {description}".strip()
+
+    title_hits = matched_keywords(title, TITLE_SCORES)
+    title_points = sum(TITLE_SCORES[keyword] for keyword in title_hits)
+
+    description_hits = matched_keywords(description, DESCRIPTION_SCORES)
+    description_points = min(
+        sum(DESCRIPTION_SCORES[keyword] for keyword in description_hits),
+        DESCRIPTION_SCORE_CAP,
+    )
+
+    malus_hits = matched_keywords(full_text, NEGATIVE_SCORES)
+    malus_points = sum(NEGATIVE_SCORES[keyword] for keyword in malus_hits)
+
+    score = max(0, title_points + description_points + malus_points)
+
+    parts: list[str] = []
+    if title_hits:
+        parts.append(
+            "titre: "
+            + ", ".join(f"{keyword} ({TITLE_SCORES[keyword]})" for keyword in title_hits)
+        )
+    if description_hits:
+        top_description = sorted(
+            description_hits, key=lambda keyword: -DESCRIPTION_SCORES[keyword]
+        )[:5]
+        parts.append(
+            "description: "
+            + ", ".join(
+                f"{keyword} ({DESCRIPTION_SCORES[keyword]})"
+                for keyword in top_description
+            )
+        )
+    if malus_hits:
+        parts.append(
+            "malus: "
+            + ", ".join(
+                f"{keyword} ({NEGATIVE_SCORES[keyword]})" for keyword in malus_hits
+            )
+        )
+
+    return score, " | ".join(parts) if parts else "aucun mot-clé"
+
+
+def score_jobs(jobs: pd.DataFrame) -> pd.DataFrame:
+    """Ajoute le score, trie du meilleur au moins bon, renvoie le résultat."""
+    reload_settings()
+    if jobs.empty:
+        logger.info("Scoring : aucune offre à traiter.")
+        return jobs.copy()
+
+    scores: list[int] = []
+    details: list[str] = []
+
+    for _, row in jobs.iterrows():
+        score, detail = evaluate_score(row)
+        scores.append(score)
+        details.append(detail)
+
+    result = jobs.copy()
+    result["score"] = scores
+    result["score_details"] = details
+
+    # Tri : score décroissant, puis date la plus récente, puis site.
+    # Les colonnes optionnelles sont ajoutées seulement si elles existent
+    # (utile pour les tests ou un CSV partiel).
+    sort_columns = ["score"]
+    sort_ascending = [False]
+    if "date_posted" in result.columns:
+        sort_columns.append("date_posted")
+        sort_ascending.append(False)
+    if "site" in result.columns:
+        sort_columns.append("site")
+        sort_ascending.append(True)
+
+    result = result.sort_values(
+        by=sort_columns,
+        ascending=sort_ascending,
+        na_position="last",
+    ).reset_index(drop=True)
+
+    logger.info(
+        "Scoring : %s offre(s) | score max %s | médiane %.0f | min %s",
+        len(result),
+        result["score"].max(),
+        result["score"].median(),
+        result["score"].min(),
+    )
+    for _, row in result.head(5).iterrows():
+        logger.info(
+            "  top | %3s pts | %r | %r | %s",
+            row["score"],
+            row["title"],
+            row["company"],
+            row["score_details"],
+        )
+
+    return result
