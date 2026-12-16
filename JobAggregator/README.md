@@ -467,8 +467,7 @@ Elle permet de régler :
   **pays interrogé par Indeed et Glassdoor** (menu déroulant des 62 pays gérés
   par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par
   pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement ignorée),
-  sites
-  (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
+  sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
   Culture, AFJV, APEC, Jooble, France Travail, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
