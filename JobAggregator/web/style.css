@@ -670,7 +670,7 @@ form { display: grid; gap: var(--space-card); }
 .schedule-actions {
   display: grid;
   gap: var(--space-inline);
-  margin: var(--space-group) 0 0;
+  margin: var(--space-stack) 0 0;
 }
 .server-disabled {
   opacity: 0.55;
@@ -730,7 +730,7 @@ form { display: grid; gap: var(--space-card); }
 .profilebar .field.inline { min-width: 0; }
 .profile-favorites-block {
   display: grid;
-  gap: var(--space-label);
+  gap: 2px;
 }
 .profile-favorites-block > span {
   color: var(--muted);
@@ -739,7 +739,7 @@ form { display: grid; gap: var(--space-card); }
 .favorite-profiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-label) var(--space-group);
+  gap: var(--space-inline) var(--space-group);
 }
 .favorite-profiles button {
   width: 100%;
