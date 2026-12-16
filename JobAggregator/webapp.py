@@ -1234,6 +1234,41 @@ class SettingsHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if self.path == "/api/profiles/favorite":
+            name = profiles.slugify(str(payload.get("name", "")))
+            if name not in profiles.list_profiles():
+                self._send_json(
+                    {"errors": ["Profil introuvable."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            favorite = payload.get("favorite")
+            if not isinstance(favorite, bool):
+                self._send_json(
+                    {"errors": ["État favori invalide."]}, HTTPStatus.BAD_REQUEST
+                )
+                return
+            try:
+                profiles.set_profile_favorite(name, favorite)
+            except (ValueError, OSError) as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            logger.info(
+                "Profil %s : %s",
+                name,
+                "ajouté aux favoris" if favorite else "retiré des favoris",
+            )
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "message": (
+                        f"Profil « {name} » ajouté aux favoris."
+                        if favorite
+                        else f"Profil « {name} » retiré des favoris."
+                    ),
+                }
+            )
+            return
+
         if self.path == "/api/profiles/enabled":
             name = profiles.slugify(str(payload.get("name", "")))
             if name not in profiles.list_profiles():

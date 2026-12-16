@@ -772,6 +772,27 @@ form { display: grid; gap: var(--space-card); }
   background: #263b6b;
   border-color: #263b6b;
 }
+#profile-favorite.favorite-on {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #fff;
+  font-weight: 600;
+}
+#profile-favorite.favorite-on:hover {
+  background: var(--warning-hover);
+  border-color: var(--warning-hover);
+}
+#profile-favorite.favorite-off {
+  background: #72471d;
+  background: color-mix(in srgb, var(--warning) 50%, var(--bg) 50%);
+  border-color: #72471d;
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--bg) 50%);
+  color: var(--text);
+}
+#profile-favorite.favorite-off:hover {
+  background: color-mix(in srgb, var(--warning) 60%, var(--bg) 40%);
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--bg) 40%);
+}
 
 .banner {
   margin: var(--banner-margin);

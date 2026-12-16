@@ -827,6 +827,24 @@ function updateProfileRunControls() {
   }
 }
 
+function renderProfileFavorite() {
+  const button = $("profile-favorite");
+  if (!button) return;
+  const hasProfile = Boolean(profilesState.current);
+  button.hidden = !hasProfile;
+  if (!hasProfile) return;
+  const favorite = (profilesState.favorites || []).includes(
+    profilesState.current
+  );
+  button.textContent = "Favoris";
+  button.className = favorite ? "favorite-on" : "favorite-off";
+  button.disabled = runRunning || serverStopped;
+  button.setAttribute("aria-pressed", String(favorite));
+  button.title = favorite
+    ? "Retirer ce profil des favoris"
+    : "Ajouter ce profil aux favoris";
+}
+
 function renderProfileActive() {
   const button = $("profile-active");
   if (!button) return;
@@ -972,6 +990,7 @@ function renderProfiles() {
     select.appendChild(option);
     updateRunAllAvailability();
     renderProfileActive();
+    renderProfileFavorite();
     return;
   }
 
@@ -984,6 +1003,7 @@ function renderProfiles() {
   select.value = profilesState.current;
   updateRunAllAvailability();
   renderProfileActive();
+  renderProfileFavorite();
 }
 
 function applyProfileData(data) {
@@ -1089,23 +1109,26 @@ $("profile-rename").addEventListener("click", async () => {
   }
 });
 
-$("profile-duplicate").addEventListener("click", async () => {
-  const name = window.prompt(
-    "Nom du profil dupliqué :",
-    `${profilesState.current}-copie`
-  );
-  if (!name) {
-    return;
-  }
+$("profile-favorite").addEventListener("click", async () => {
+  const name = profilesState.current;
+  if (!name) return;
+  const favorite = !(profilesState.favorites || []).includes(name);
+  const button = $("profile-favorite");
+  button.disabled = true;
   try {
-    const data = await api("/api/profiles/create", {
+    const data = await api("/api/profiles/favorite", {
       method: "POST",
-      body: JSON.stringify({ name, copy_from: profilesState.current }),
+      body: JSON.stringify({ name, favorite }),
     });
-    applyProfileData(data);
-    toast("Profil dupliqué (réglages copiés, historique et webhook non copiés).");
+    profilesState = data.profiles || profilesState;
+    renderProfiles();
+    toast(
+      data.message ||
+        `Profil « ${name} » ${favorite ? "ajouté aux favoris" : "retiré des favoris"}.`
+    );
   } catch (error) {
     toast(error.message, "error");
+    renderProfileFavorite();
   }
 });
 
@@ -1368,7 +1391,7 @@ function renderRun(data) {
       "profile-select",
       "profile-new",
       "profile-rename",
-      "profile-duplicate",
+      "profile-favorite",
       "profile-delete",
       "generate-scoring",
     ].forEach((id) => {
@@ -1479,7 +1502,7 @@ function renderRun(data) {
     "profile-select",
     "profile-new",
     "profile-rename",
-    "profile-duplicate",
+    "profile-favorite",
     "profile-delete",
     "generate-scoring",
   ].forEach((id) => {
@@ -1672,6 +1695,7 @@ function setServerLifecycle(stopped) {
   setScheduleServerDisabled(serverStopped);
   setFavoriteProfilesDisabled(serverStopped || runRunning);
   renderProfileActive();
+  renderProfileFavorite();
   hideCursorTooltip();
   const activityButton = $("activity-show");
   if (activityButton) {

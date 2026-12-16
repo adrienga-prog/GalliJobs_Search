@@ -138,15 +138,26 @@ class FavoriteProfileTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
-        self._saved = (config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR)
+        self._saved = (
+            config.PROFILES_DIR,
+            config.BASE_DIR,
+            config.LOG_DIR,
+            config.FAVORITE_PROFILES_FILE,
+        )
         config.PROFILES_DIR = root / "data" / "profiles"
         config.BASE_DIR = root
         config.LOG_DIR = root / "logs"
+        config.FAVORITE_PROFILES_FILE = root / "data" / "favorite_profiles.json"
         config.PROFILES_DIR.mkdir(parents=True)
         config.LOG_DIR.mkdir(parents=True)
 
     def tearDown(self) -> None:
-        config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR = self._saved
+        (
+            config.PROFILES_DIR,
+            config.BASE_DIR,
+            config.LOG_DIR,
+            config.FAVORITE_PROFILES_FILE,
+        ) = self._saved
         self._tmp.cleanup()
 
     def test_first_four_created_profiles_are_favorites(self) -> None:
@@ -168,6 +179,43 @@ class FavoriteProfileTests(unittest.TestCase):
             favorites = profiles.favorite_profiles()
 
         self.assertEqual(favorites, ["alpha", "beta", "gamma", "delta"])
+
+    def test_favorite_can_be_added_and_removed(self) -> None:
+        for name in ("alpha", "beta", "gamma", "delta", "omega"):
+            profiles.ensure_profile(name)
+        created = {
+            "alpha": 1,
+            "beta": 2,
+            "gamma": 3,
+            "delta": 4,
+            "omega": 5,
+        }
+        with mock.patch.object(
+            profiles,
+            "_profile_creation_time",
+            side_effect=lambda path: created[path.name],
+        ):
+            profiles.favorite_profiles()
+            profiles.set_profile_favorite("omega", True)
+            self.assertIn("omega", profiles.favorite_profiles())
+            profiles.set_profile_favorite("alpha", False)
+            self.assertNotIn("alpha", profiles.favorite_profiles())
+
+    def test_favorites_are_limited_to_six(self) -> None:
+        names = ("a", "b", "c", "d", "e", "f", "g")
+        for name in names:
+            profiles.ensure_profile(name)
+        created = {name: index for index, name in enumerate(names, start=1)}
+        with mock.patch.object(
+            profiles,
+            "_profile_creation_time",
+            side_effect=lambda path: created[path.name],
+        ):
+            profiles.favorite_profiles()
+            profiles.set_profile_favorite("e", True)
+            profiles.set_profile_favorite("f", True)
+            with self.assertRaises(ValueError):
+                profiles.set_profile_favorite("g", True)
 
 
 class CollectBatTests(unittest.TestCase):

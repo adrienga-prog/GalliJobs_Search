@@ -318,6 +318,8 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertIn('class="profile-actions"', html)
         self.assertIn('id="favorite-profiles"', html)
         self.assertIn("Profils favoris", html)
+        self.assertIn('id="profile-favorite"', html)
+        self.assertNotIn('id="profile-duplicate"', html)
         self.assertIn('aria-label="Ajouter un profil"', html)
         self.assertIn('id="schedule-current-frequency"', html)
         self.assertIn("Ce réglage est propre au profil courant", html)

@@ -26,6 +26,8 @@ GEO_CACHE_FILE = DATA_DIR / "geo_cache.json"
 APEC_COOKIE_FILE = DATA_DIR / "apec_cookie.txt"
 # Identifiants France Travail communs aux profils, saisis dans l'interface.
 FRANCE_TRAVAIL_CREDENTIALS_FILE = DATA_DIR / "france_travail.json"
+# Profils favoris communs à l'installation (les quatre premiers créés au départ).
+FAVORITE_PROFILES_FILE = DATA_DIR / "favorite_profiles.json"
 
 DEFAULT_PROFILE = "archviz"
 PROFILE_NAME = DEFAULT_PROFILE

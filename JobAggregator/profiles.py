@@ -66,8 +66,8 @@ def _profile_creation_time(path: Path) -> float:
     return float(getattr(stat, "st_birthtime", stat.st_ctime))
 
 
-def favorite_profiles(limit: int = 4) -> list[str]:
-    """Quatre premiers profils créés, utilisés comme favoris."""
+def _default_favorite_profiles(limit: int = 4) -> list[str]:
+    """Premiers profils créés, utilisés pour initialiser les favoris."""
     if not config.PROFILES_DIR.exists():
         return []
     paths = [
@@ -77,6 +77,72 @@ def favorite_profiles(limit: int = 4) -> list[str]:
     ]
     paths.sort(key=lambda path: (_profile_creation_time(path), path.name))
     return [path.name for path in paths[:max(0, limit)]]
+
+
+def _read_favorite_profiles() -> list[str] | None:
+    """Liste enregistrée, ou None si aucun fichier exploitable."""
+    try:
+        data = json.loads(
+            config.FAVORITE_PROFILES_FILE.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, list):
+        return None
+    return list(
+        dict.fromkeys(
+            slugify(item) for item in data if slugify(str(item))
+        )
+    )
+
+
+def _write_favorite_profiles(slugs: list[str]) -> None:
+    """Enregistre la liste des favoris (hors settings.json)."""
+    path = config.FAVORITE_PROFILES_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(slugs, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def favorite_profiles(limit: int = 6) -> list[str]:
+    """Profils favoris, initialisés avec les quatre premiers créés."""
+    available = set(list_profiles())
+    saved = _read_favorite_profiles()
+    if saved is None:
+        saved = _default_favorite_profiles(4)
+        if saved:
+            try:
+                _write_favorite_profiles(saved)
+            except OSError:
+                logger.warning("Favoris non enregistrés dans %s", config.FAVORITE_PROFILES_FILE)
+    return [slug for slug in saved if slug in available][:max(0, limit)]
+
+
+def is_favorite_profile(name: str) -> bool:
+    """True si le profil fait partie des favoris."""
+    slug = slugify(name)
+    return bool(slug) and slug in favorite_profiles(limit=1000)
+
+
+def set_profile_favorite(name: str, favorite: bool) -> list[str]:
+    """Ajoute ou retire un profil des favoris (six maximum)."""
+    slug = slugify(name)
+    if slug not in list_profiles():
+        raise ValueError("Profil introuvable.")
+    current = favorite_profiles(limit=1000)
+    if favorite:
+        if slug not in current:
+            if len(current) >= 6:
+                raise ValueError("Six profils favoris maximum.")
+            current.append(slug)
+    else:
+        current = [item for item in current if item != slug]
+    _write_favorite_profiles(current)
+    return current[:6]
 
 
 def profile_state_path(name: str) -> Path:
@@ -414,6 +480,15 @@ def rename_profile(name: str, new_name: str) -> dict:
 
     (config.PROFILES_DIR / old_slug).rename(config.PROFILES_DIR / new_slug)
 
+    favorites = _read_favorite_profiles()
+    if favorites is not None and old_slug in favorites:
+        try:
+            _write_favorite_profiles(
+                [new_slug if item == old_slug else item for item in favorites]
+            )
+        except OSError as exc:
+            logger.warning("Favoris non mis à jour après renommage : %s", exc)
+
     return {
         "old": old_slug,
         "new": new_slug,
@@ -435,6 +510,13 @@ def delete_profile(name: str) -> None:
     trash.mkdir(parents=True, exist_ok=True)
     target = trash / f"{slug}-{datetime.now():%Y%m%d-%H%M%S}"
     (config.PROFILES_DIR / slug).rename(target)
+
+    favorites = _read_favorite_profiles()
+    if favorites is not None and slug in favorites:
+        try:
+            _write_favorite_profiles([item for item in favorites if item != slug])
+        except OSError as exc:
+            logger.warning("Favoris non mis à jour après suppression : %s", exc)
 
     # Le script de collecte du profil supprimé ne doit pas rester : sinon il
     # pourrait être replanifié ou recréer une tâche fantôme.
