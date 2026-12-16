@@ -689,6 +689,8 @@ form { display: grid; gap: var(--space-card); }
   margin: var(--space-label) 0 0;
   white-space: normal;
 }
+.schedule-frequency-label > span { white-space: nowrap; }
+.schedule-frequency-label strong { color: var(--text); }
 #schedule-current-frequency {
   color: var(--text);
 }
@@ -1337,6 +1339,7 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
 @media (max-width: 900px) {
   .grid, .grid.three { grid-template-columns: var(--grid-one); }
   .profile-schedule { grid-template-columns: 1fr; }
+  .schedule-frequency-label > span { white-space: normal; }
   /* En une seule colonne, le bloc de droite est empilé sous la textarea :
      l'offset d'alignement n'a plus lieu d'être. */
   .search-grid > .stack { padding-top: 0; }

@@ -78,11 +78,11 @@
 
       <section id="schedule-card" class="card">
         <h2>🗓️ Fréquence</h2>
+        <label class="field schedule-frequency-label" id="schedule-frequency-label" for="schedule-interval">
+          <span>Fréquence de collecte (heures) - <strong>Fréquence actuelle : <span id="schedule-current-frequency">—</span></strong></span>
+        </label>
         <div class="grid planification-grid">
-          <label class="field">
-            <span>Fréquence de collecte (heures) - <strong>Fréquence actuelle : <span id="schedule-current-frequency">—</span></strong></span>
-            <input id="schedule-interval" type="number" min="1" max="24" step="1">
-          </label>
+          <input id="schedule-interval" type="number" min="1" max="24" step="1" aria-labelledby="schedule-frequency-label">
           <div class="stack">
             <button id="apply-schedule" type="button">Appliquer</button>
           </div>
