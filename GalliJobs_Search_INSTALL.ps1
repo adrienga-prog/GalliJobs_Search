@@ -568,7 +568,8 @@ function New-Shortcut {
         [string]$Path,
         [string]$Target,
         [string]$WorkingDirectory,
-        [string]$Description
+        [string]$Description,
+        [string]$Icon = ""
     )
     $shell = New-Object -ComObject WScript.Shell
     try {
@@ -576,10 +577,23 @@ function New-Shortcut {
         $shortcut.TargetPath = $Target
         $shortcut.WorkingDirectory = $WorkingDirectory
         $shortcut.Description = $Description
+        if (-not [string]::IsNullOrWhiteSpace($Icon)) {
+            $shortcut.IconLocation = $Icon
+        }
         $shortcut.Save()
     } finally {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
     }
+}
+
+function Get-AppIcon {
+    param([string]$AppDir)
+    $icon = Join-Path $AppDir "Img\GalliJobs.ico"
+    if (Test-Path -LiteralPath $icon) { return $icon }
+    # Repli : icone "batiment" de Windows (Work Folders), sinon mallette.
+    $workfolders = Join-Path $env:SystemRoot "System32\WorkfoldersControl.dll"
+    if (Test-Path -LiteralPath $workfolders) { return ($workfolders + ",0") }
+    return (Join-Path $env:SystemRoot "System32\shell32.dll,30")
 }
 
 function New-AppShortcuts {
@@ -590,10 +604,11 @@ function New-AppShortcuts {
     $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.bat"
     if (-not (Test-Path -LiteralPath $launcher)) { return }
 
+    $icon = Get-AppIcon $app
     $paths = Get-ShortcutPaths
     New-Item -ItemType Directory -Path $paths.StartFolder -Force | Out-Null
-    New-Shortcut $paths.DesktopApp $launcher $app "GalliJobs Search - interface de reglages"
-    New-Shortcut (Join-Path $paths.StartFolder "GalliJobs Search.lnk") $launcher $app "GalliJobs Search - interface de reglages"
+    New-Shortcut $paths.DesktopApp $launcher $app "GalliJobs Search - interface de reglages" $icon
+    New-Shortcut (Join-Path $paths.StartFolder "GalliJobs Search.lnk") $launcher $app "GalliJobs Search - interface de reglages" $icon
     if (Test-Path -LiteralPath $manual) {
         New-Shortcut (Join-Path $paths.StartFolder "Manuel.lnk") $manual $Dir "Manuel utilisateur de GalliJobs Search"
     }
