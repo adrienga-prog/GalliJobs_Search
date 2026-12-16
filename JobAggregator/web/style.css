@@ -783,15 +783,17 @@ form { display: grid; gap: var(--space-card); }
   border-color: var(--warning-hover);
 }
 #profile-favorite.favorite-off {
-  background: #72471d;
-  background: color-mix(in srgb, var(--warning) 50%, var(--bg) 50%);
-  border-color: #72471d;
-  border-color: color-mix(in srgb, var(--warning) 50%, var(--bg) 50%);
+  background: #784e27;
+  background: color-mix(in srgb, var(--warning) 50%, var(--panel) 50%);
+  border-color: #784e27;
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--panel) 50%);
   color: var(--text);
 }
 #profile-favorite.favorite-off:hover {
-  background: color-mix(in srgb, var(--warning) 60%, var(--bg) 40%);
-  border-color: color-mix(in srgb, var(--warning) 60%, var(--bg) 40%);
+  background: #8b5827;
+  background: color-mix(in srgb, var(--warning) 60%, var(--panel) 40%);
+  border-color: #8b5827;
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--panel) 40%);
 }
 
 .banner {
