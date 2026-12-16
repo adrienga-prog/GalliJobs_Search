@@ -13,6 +13,7 @@ import pandas as pd
 
 import config
 import discord_sender
+from unittest import mock
 
 
 def make_jobs(statuses: list[str], scores: Sequence[int | float]) -> pd.DataFrame:
@@ -87,6 +88,38 @@ class ScoreValueTests(unittest.TestCase):
         embeds = discord_sender.build_embeds(jobs.iloc[0])
         self.assertIn("**Score** : 75/100", embeds[0]["description"])
         self.assertEqual(embeds[0]["color"], discord_sender.COLOR_HIGH)
+
+
+class SendNewJobsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._min_score = config.DISCORD_MIN_SCORE
+        self._delay = config.DISCORD_DELAY_SECONDS
+        config.DISCORD_MIN_SCORE = 30
+        config.DISCORD_DELAY_SECONDS = 0.0
+
+    def tearDown(self) -> None:
+        config.DISCORD_MIN_SCORE = self._min_score
+        config.DISCORD_DELAY_SECONDS = self._delay
+
+    def test_successful_send_writes_info_activity(self) -> None:
+        jobs = make_jobs(["nouvelle"], [60])
+        with mock.patch.object(
+            discord_sender, "load_webhook_url", return_value="https://discord.com/api/webhooks/test"
+        ), mock.patch.object(
+            discord_sender, "post_payload", return_value=True
+        ), mock.patch.object(
+            discord_sender.activity, "record"
+        ) as record:
+            ok, sent, failed = discord_sender.send_new_jobs(jobs)
+
+        self.assertTrue(ok)
+        self.assertEqual((sent, failed), (1, 0))
+        record.assert_called_once()
+        args, kwargs = record.call_args
+        self.assertEqual(args[0], "INFO")
+        self.assertEqual(args[1], "discord")
+        self.assertIn("Offre 0", args[2])
+        self.assertEqual(kwargs["profile"], config.PROFILE_NAME)
 
 
 if __name__ == "__main__":

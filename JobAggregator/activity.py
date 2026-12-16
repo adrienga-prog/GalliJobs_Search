@@ -1,9 +1,10 @@
 """activity.py — journal d'activité par profil.
 
-Le pipeline écrit ici les avertissements et erreurs importants (site
-inaccessible, DataDome, HTTP 4xx/5xx, Discord, exception…) dans
-``data/profiles/<profil>/activity.jsonl``. L'interface affiche les dernières
-entrées dans une table compacte ; un clic ouvre le détail complet.
+Le pipeline écrit ici les événements importants (nouvelles annonces, envois
+Discord, avertissements et erreurs : site inaccessible, DataDome, HTTP
+4xx/5xx, exception…) dans ``data/profiles/<profil>/activity.jsonl``.
+L'interface affiche les dernières entrées dans une table compacte ; un clic
+ouvre le détail complet.
 
 Le journal est volontairement distinct des logs techniques : il ne contient
 que les événements utiles au suivi, avec un résumé d'une ligne et un détail
@@ -48,7 +49,7 @@ _RATE_LIMIT_PATTERN = re.compile(
 
 _LEVEL_LABELS = {
     "DEBUG": "Débogage",
-    "INFO": "Information",
+    "INFO": "info",
     "WARNING": "Avertissement",
     "ERROR": "Erreur",
     "CRITICAL": "Critique",

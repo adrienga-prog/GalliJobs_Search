@@ -41,7 +41,7 @@ JobAggregator/
 ├── scoring.py          # étape 4 : score + tri
 ├── seen.py             # étape 5 : offres déjà vues
 ├── discord_sender.py   # étape 6 : envoi Discord via webhook
-├── activity.py         # journal d'activité des erreurs (par profil)
+├── activity.py         # journal d'activité des événements et erreurs (par profil)
 ├── linkedin_probe.py   # mesure des recherches LinkedIn (tentatives HTTP, 429, délais)
 ├── analyze_linkedin_429.py # analyse des 429 LinkedIn (rapport + CSV)
 ├── run_state.py        # état des collectes (interface + tâches planifiées, panneau masqué)
@@ -505,12 +505,13 @@ Elle permet de régler :
 - **Historique** : nombre d'offres déjà vues et boutons **Supprimer
   l'historique (profil actuel)** / **(tous les profils)**, avec confirmation ;
 - **Journal d'activité** : en bas de page, un tableau propre au profil
-  affiche les avertissements et erreurs importants (site inaccessible, HTTP
-  4xx/5xx, DataDome, Discord, exception). Une entrée par ligne, avec date,
-  niveau, source et résumé ; un clic ouvre une bulle contenant le message
-  complet. Le bouton **Effacer** vide le journal courant ; **Effacer (Tous
-  les journaux)** vide celui de tous les profils, après confirmation. Le
-  journal est écrit dans
+  affiche les événements importants : nouvelles annonces trouvées et envois
+  Discord (niveau **info**, vert), avertissements et erreurs (site
+  inaccessible, HTTP 4xx/5xx, DataDome, Discord, exception). Une entrée par
+  ligne, avec date, niveau, source et résumé ; un clic ouvre une bulle
+  contenant le message complet. Le bouton **Effacer** vide le journal
+  courant ; **Effacer (Tous les journaux)** vide celui de tous les profils,
+  après confirmation. Le journal est écrit dans
   `data/profiles/<profil>/activity.jsonl`, limité aux 500 dernières entrées,
   et peut être rafraîchi ou effacé depuis l'interface. Il est distinct des
   journaux techniques `logs/aggregator.log` et `logs/debug.log` ;

@@ -532,12 +532,13 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <h2>Journal d'activité</h2>
       <p>
         En bas des réglages, la carte <strong>Journal d'activité</strong>
-        affiche les avertissements et erreurs importants du profil courant :
-        site inaccessible, réponse HTTP 403/429, protection DataDome,
-        problème Discord ou exception du pipeline. Chaque entrée occupe une
-        seule ligne (date, niveau, source, résumé) ; cliquez sur la ligne pour
-        ouvrir une bulle avec le message complet et, le cas échéant, la trace
-        de l’exception.
+        affiche les événements importants du profil courant : nouvelles annonces
+        trouvées et envois Discord (niveau <strong>info</strong>, en vert),
+        avertissements et erreurs (site inaccessible, réponse HTTP 403/429,
+        protection DataDome, problème Discord ou exception du pipeline). Chaque
+        entrée occupe une seule ligne (date, niveau, source, résumé) ; cliquez
+        sur la ligne pour ouvrir une bulle avec le message complet et, le cas
+        échéant, la trace de l’exception.
       </p>
       <ul>
         <li>Le journal est <strong>distinct par profil</strong> et stocké dans
@@ -599,7 +600,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
           <tr><td><code>jobs_deduped.csv</code></td><td>Offres après déduplication inter-plateformes.</td></tr>
           <tr><td><code>jobs_filtered.csv</code></td><td>Offres retenues, scorées, avec distance et statut de suivi.</td></tr>
           <tr><td><code>jobs_seen.json</code></td><td>Historique des offres déjà vues et déjà envoyées.</td></tr>
-          <tr><td><code>activity.jsonl</code></td><td>Journal d’activité du profil : avertissements et erreurs importants, affichés dans l’interface.</td></tr>
+          <tr><td><code>activity.jsonl</code></td><td>Journal d’activité du profil : nouvelles annonces, envois Discord, avertissements et erreurs importants, affichés dans l’interface.</td></tr>
           <tr><td><code>settings.json</code></td><td>Réglages du profil.</td></tr>
           <tr><td><code>discord_webhook.txt</code></td><td>Webhook Discord du profil, non affiché dans les logs.</td></tr>
           <tr><td><code>logs/aggregator.log</code></td><td>Journal normal du pipeline.</td></tr>

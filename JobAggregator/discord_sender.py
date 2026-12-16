@@ -33,6 +33,7 @@ import pandas as pd
 import requests
 
 import config
+import activity
 from dedup import normalize_text
 
 logger = logging.getLogger(__name__)
@@ -504,6 +505,26 @@ def send_new_jobs(jobs: pd.DataFrame) -> tuple[bool, int, int]:
 
         if post_payload(webhook_url, payload):
             sent += 1
+            title = str(row.get("title") or "Sans titre").strip()
+            company = str(row.get("company") or "").strip()
+            summary = f"Annonce envoyée à Discord : {title}"
+            if company:
+                summary += f" — {company}"
+            activity.record(
+                "INFO",
+                "discord",
+                summary,
+                "\n".join(
+                    part
+                    for part in (
+                        summary,
+                        str(row.get("location") or "").strip(),
+                        str(row.get("job_url") or "").strip(),
+                    )
+                    if part
+                ),
+                profile=config.PROFILE_NAME,
+            )
         else:
             failed += 1
             logger.error(

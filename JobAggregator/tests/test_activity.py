@@ -31,6 +31,20 @@ class ActivityJournalTests(unittest.TestCase):
             patch.stop()
         self._tmp.cleanup()
 
+    def test_info_level_uses_green_label(self) -> None:
+        entry = activity.record(
+            "INFO",
+            "seen",
+            "Nouvelle annonce : 3D Artist — Studio Test",
+            profile="menage",
+        )
+        self.assertIsNotNone(entry)
+        assert entry is not None
+        self.assertEqual(entry["level"], "INFO")
+        self.assertEqual(entry["level_label"], "info")
+        loaded = activity.load("menage")
+        self.assertEqual(loaded[0]["level_label"], "info")
+
     def test_record_load_is_per_profile_and_newest_first(self) -> None:
         activity.record(
             "WARNING",

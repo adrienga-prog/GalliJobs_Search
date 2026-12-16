@@ -453,6 +453,41 @@ def main() -> None:
     tracked_jobs, seen_data = seen.mark_and_update(scored_jobs)
     export_csv(tracked_jobs, config.JOBS_FILTERED_CSV, "retenue(s) et suivie(s)")
 
+    if "seen_status" in tracked_jobs.columns:
+        fresh_jobs = tracked_jobs[
+            tracked_jobs["seen_status"].isin(
+                (seen.STATUS_NEW, seen.STATUS_REPOSTED)
+            )
+        ]
+        for _, row in fresh_jobs.iterrows():
+            status = str(row.get("seen_status") or "")
+            label = (
+                "Nouvelle annonce"
+                if status == seen.STATUS_NEW
+                else "Annonce republiée"
+            )
+            title = str(row.get("title") or "Sans titre").strip()
+            company = str(row.get("company") or "").strip()
+            summary = f"{label} : {title}"
+            if company:
+                summary += f" — {company}"
+            details = "\n".join(
+                part
+                for part in (
+                    summary,
+                    str(row.get("location") or "").strip(),
+                    str(row.get("job_url") or "").strip(),
+                )
+                if part
+            )
+            activity.record(
+                "INFO",
+                "seen",
+                summary,
+                details,
+                profile=config.PROFILE_NAME,
+            )
+
     print_summary(raw_jobs, deduped_jobs, tracked_jobs)
 
     begin_step("Envoi Discord")

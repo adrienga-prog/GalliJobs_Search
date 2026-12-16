@@ -681,6 +681,7 @@ function formatActivityDate(value) {
 function activityLevelClass(level) {
   if (level === "CRITICAL" || level === "ERROR") return "err";
   if (level === "WARNING") return "warn";
+  if (level === "INFO") return "ok";
   return "ok";
 }
 
