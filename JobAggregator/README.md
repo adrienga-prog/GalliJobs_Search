@@ -465,7 +465,7 @@ Elle permet de régler :
   propres réglages, son historique et son webhook ; les **quatre premiers
   profils créés** apparaissent comme **profils favoris** au-dessus du sélecteur
   et permettent de basculer directement sur l’un d’eux ;
-- **Recherche** : **termes de recherche envoyés aux sites**, localisation,
+- **Recherche** : **termes de recherche**, localisation,
   **pays interrogé par Indeed et Glassdoor** (menu déroulant des 62 pays gérés
   par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par
   pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement ignorée),
