@@ -1421,6 +1421,7 @@ function renderRun(data) {
   panel.classList.toggle("run-running", Boolean(data.running));
   panel.classList.toggle("run-error", failed);
   panel.classList.toggle("run-active", !data.running && !failed);
+  panel.classList.toggle("run-stopped", serverStopped);
 
   const badge = $("run-badge");
   if (data.running) {
@@ -1705,6 +1706,13 @@ function setServerLifecycle(stopped) {
     : "Redémarrer le serveur local";
   setScheduleServerDisabled(serverStopped);
   setFavoriteProfilesDisabled(serverStopped || runRunning);
+  const runPanel = $("run-panel");
+  if (runPanel) {
+    runPanel.classList.toggle("run-stopped", serverStopped);
+    if (serverStopped) {
+      runPanel.classList.remove("run-active", "run-running");
+    }
+  }
   renderProfileActive();
   renderProfileFavorite();
   hideCursorTooltip();
