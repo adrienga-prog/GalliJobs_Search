@@ -523,14 +523,22 @@ function fill(settings) {
   updateGeoExclusionAvailability();
 
   const filters = settings.filters;
-  $("filter-with-search-terms").checked =
-    filters.filter_with_search_terms !== false;
+  const useSearchTerms = filters.filter_with_search_terms !== false;
+  $("filter-with-search-terms").checked = useSearchTerms;
+  const keywordLines = unique([
+    ...(filters.title_keywords || []),
+    ...(filters.description_keywords || []),
+  ]);
+  const searchTermSet = new Set(
+    (search.search_terms || []).map(normalizeSearchText).filter(Boolean)
+  );
   setLines(
     $("keywords"),
-    unique([
-      ...(filters.title_keywords || []),
-      ...(filters.description_keywords || []),
-    ])
+    useSearchTerms
+      ? keywordLines.filter(
+          (value) => !searchTermSet.has(normalizeSearchText(value))
+        )
+      : keywordLines
   );
   setLines(
     $("reject-keywords"),
