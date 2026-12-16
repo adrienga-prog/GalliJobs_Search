@@ -177,7 +177,7 @@ class ManualRunScheduleTests(unittest.TestCase):
 
 
 class LogTailEncodingTests(unittest.TestCase):
-    """Le panneau doit lire aussi les anciens logs cp1252 des .bat planifiés."""
+    """Lecture des journaux UTF-8 et cp1252."""
 
     def test_utf8_log(self) -> None:
         text = "Début du profil ménage\nEmployé de ménage\n"
@@ -196,12 +196,12 @@ class LogTailEncodingTests(unittest.TestCase):
             )
 
     def test_mixed_cp1252_and_utf8_log(self) -> None:
-        old_line = "Ancien passage : ménage".encode("cp1252")
-        new_line = "Nouveau passage : ménage".encode("utf-8")
-        decoded = webapp._decode_log_bytes(old_line + b"\n" + new_line)
+        cp1252_line = "Ligne cp1252 : ménage".encode("cp1252")
+        utf8_line = "Ligne utf-8 : ménage".encode("utf-8")
+        decoded = webapp._decode_log_bytes(cp1252_line + b"\n" + utf8_line)
         self.assertEqual(
             decoded,
-            "Ancien passage : ménage\nNouveau passage : ménage",
+            "Ligne cp1252 : ménage\nLigne utf-8 : ménage",
         )
 
     def test_utf8_log_cut_in_the_middle_of_a_character(self) -> None:

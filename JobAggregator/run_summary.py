@@ -91,9 +91,8 @@ def read_all(profiles: list[str] | None = None) -> list[dict[str, Any]]:
     """Derniers résumés par profil, dans l'ordre demandé.
 
     ``profiles`` restreint le résultat aux profils d'un même lot et fixe leur
-    ordre (une liste vide ne renvoie rien). Sans historique par profil
-    (ancienne version), on retombe sur le résumé courant s'il correspond à un
-    profil demandé.
+    ordre (une liste vide ne renvoie rien). Si le fichier par profil est absent,
+    le résumé courant est utilisé lorsqu'il correspond à un profil demandé.
     """
     stored = _read_json(SUMMARIES_FILE) or {}
     if not stored:

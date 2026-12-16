@@ -66,7 +66,7 @@ class RenameProfileTests(unittest.TestCase):
         bat = config.BASE_DIR / "Collecte_drone.bat"
         bat.write_bytes(BAT_MODEL.encode())
         log = config.LOG_DIR / "collecte_drone.log"
-        log.write_text("ancien journal", encoding="utf-8")
+        log.write_text("journal existant", encoding="utf-8")
 
         result = profiles.rename_profile("drone", "drones")
 
@@ -301,27 +301,6 @@ class EnsureProfilesTests(unittest.TestCase):
         self.assertFalse(
             (config.PROFILES_DIR / profiles.EXAMPLE_PROFILE).exists()
         )
-
-    def test_legacy_files_migrate_to_default_profile(self) -> None:
-        config.PROFILES_DIR.mkdir(parents=True)
-        (config.DATA_DIR / "settings.json").write_text(
-            '{"search": {}}', encoding="utf-8"
-        )
-
-        profiles.ensure_profiles()
-
-        self.assertEqual(profiles.list_profiles(), [config.DEFAULT_PROFILE])
-        self.assertTrue(
-            (
-                config.PROFILES_DIR
-                / config.DEFAULT_PROFILE
-                / "settings.json"
-            ).is_file()
-        )
-        self.assertFalse(
-            (config.PROFILES_DIR / profiles.EXAMPLE_PROFILE).exists()
-        )
-
 
 class ShippedTemplateTests(unittest.TestCase):
     """Le modèle livré doit être présent et lisible dans le dépôt."""

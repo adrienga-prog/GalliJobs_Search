@@ -56,14 +56,7 @@ JobAggregator/
 │   ├── settings.html
 │   ├── style.css
 │   └── app.js
-├── tests/              # tests unitaires (sources, geo_filter, filters)
-│   ├── test_activity.py
-│   ├── test_collector_rate_limit.py
-│   ├── test_custom_sources.py
-│   ├── test_geo_filter.py
-│   ├── test_filters.py
-│   ├── test_scheduling.py
-│   └── test_tray_app.py
+├── tests/              # tests unitaires (unittest)
 ├── GalliJobs Search.bat       # interface en mode console (débogage)
 ├── Demarrer_interface.bat    # interface en mode icône (sans fenêtre)
 ├── Installer_demarrage_interface.ps1  # icône au démarrage de session
@@ -80,7 +73,6 @@ JobAggregator/
 │   ├── run_summary.json # compteurs de la dernière collecte
 │   ├── run_summaries.json # dernier résumé de chaque profil (collecte « tous les profils »)
 │   ├── linkedin_probe.jsonl # mesures des recherches LinkedIn (429, tentatives, délais)
-│   ├── schedule.json   # ancienne fréquence globale (repli uniquement)
 │   └── profiles/       # profils personnels (jamais versionnés)
 │       └── exemple/    # profil d'exemple livré (créé au 1er démarrage)
 │                       # jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
@@ -111,9 +103,9 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
 - **Installation neuve = données propres** : par défaut, l'installateur ne
   copie **aucun** profil, historique, webhook ou cookie, même si le dossier
   source en contient. Le premier démarrage crée uniquement le profil
-  d'exemple `exemple`. Pour migrer une ancienne installation, répondez
-  **Oui** à la question d'import ou lancez l'installateur avec
-  `-ImportData` (option `-NoData` pour forcer une installation propre).
+  d'exemple `exemple`. Pour importer les données d'une installation
+  existante, répondez **Oui** à la question d'import ou lancez l'installateur
+  avec `-ImportData` (option `-NoData` pour forcer une installation propre).
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /
   **Désinstaller**. La désinstallation proposée par ce menu peut conserver une
   sauvegarde des données (profils, historiques, webhook, profils Edge
@@ -273,8 +265,6 @@ webhook Discord.
   `profile_templates/exemple/` au premier démarrage. C'est un profil normal :
   il peut être renommé, dupliqué, désactivé ou supprimé depuis l'interface
   (l'application impose simplement qu'il reste au moins un profil) ;
-- les anciens fichiers de `data/` sont migrés automatiquement vers le profil
-  `archviz` (compatibilité avec les installations existantes) ;
 - pour lancer un profil : `python main.py --profile jeu-video` ;
 - sans `--profile`, `main.py` reprend le profil actif, sinon le premier
   profil disponible ;
@@ -308,7 +298,7 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
 - `SEARCH_DELAY_SECONDS` : pause entre deux requêtes site/terme (0,5 s par
   défaut, réglable dans l'interface).
 - `RANDOMIZE_QUERY_ORDER` : ordre aléatoire des termes et des sites à chaque
-  passage (LinkedIn n'est plus systématiquement interrogé en premier).
+  passage (LinkedIn n'est pas systématiquement interrogé en premier).
 - `SEARCH_DELAY_JITTER` : variation aléatoire du délai (±40 % par défaut).
 - `LINKEDIN_EXTRA_DELAY_MIN` / `LINKEDIN_EXTRA_DELAY_MAX` : pause
   supplémentaire de 4 à 12 s avant chaque recherche LinkedIn.
@@ -394,7 +384,7 @@ Une fenêtre noire s'ouvre et le navigateur affiche
 `http://127.0.0.1:8000`. Laisse la fenêtre ouverte pendant l'utilisation
 (Ctrl+C ou fermer la fenêtre pour arrêter).
 
-Si un serveur tourne déjà sur le port 8000 (l'icône ou une ancienne console),
+Si un serveur tourne déjà sur le port 8000 (l'icône ou une autre instance),
 le script propose **« Voulez-vous l'arrêter et relancer le serveur ? »**.
 En répondant oui, il vérifie que le processus est bien GalliJobs Search
 (jamais un autre programme), l'arrête, puis relance l'interface : en mode
@@ -527,8 +517,8 @@ Elle permet de régler :
 
 Les réglages sont enregistrés dans `data/profiles/<profil>/settings.json`
 et **appliqués au prochain lancement de `main.py --profile <profil>`**.
-La fréquence de planification est enregistrée séparément dans
-`data/schedule.json`. L'interface écoute uniquement sur `127.0.0.1` : elle
+La fréquence de planification est dans la section `schedule` du même fichier.
+L'interface écoute uniquement sur `127.0.0.1` : elle
 n'est pas accessible depuis le réseau et ne doit pas être exposée telle
 quelle (pas d'authentification).
 
@@ -596,14 +586,10 @@ inconnu est conservée. Ils n'écartent que ce qui est explicitement hors
 critères.
 
 Les mots-clés interdits et métier sont normalisés (minuscules, sans accents)
-et comparés en **limites de mots** : `3d` ne matche plus `3DEXPERIENCE`,
-`intern` ne matche plus `international`. Une colonne `match_reason` indique
+et comparés en **limites de mots** : `3d` ne correspond pas à `3DEXPERIENCE`,
+`intern` ne correspond pas à `international`. Une colonne `match_reason` indique
 pourquoi chaque offre est retenue (`titre : graphiste`,
 `aucun mot-clé métier (filtre désactivé)`...).
-
-Les profils créés avant ces critères (ancien réglage `job_types`) sont
-migrés automatiquement à la lecture : l'interface affiche les bonnes cases
-et le prochain enregistrement réécrit `settings.json`.
 
 ### Filtre de distance (étape 3b)
 
@@ -611,11 +597,12 @@ Après le filtrage, `geo_filter.py` calcule la distance entre la
 **ville de référence** du profil (interface → Recherche) et la ville de
 chaque offre, puis retire celles qui dépassent le rayon `DISTANCE_KM`.
 
-Avant ce calcul, les cases **Ignorer les DOM TOM**, **Ignorer France
-métropolitaine** et **Ignorer la Corse** retirent les offres des zones
-cochées (0 à 2 cases maximum). La Corse est une zone distincte de la France
-métropolitaine ; une localisation inconnue ou étrangère reste conservée par
-sécurité. Ces exclusions s'appliquent aussi aux offres en télétravail.
+Les cases **Ignorer les DOM TOM**, **Ignorer France métropolitaine** et
+**Ignorer la Corse** s'appliquent avant le calcul de distance et retirent les
+offres des zones cochées (0 à 2 cases maximum). La Corse est une zone distincte
+de la France métropolitaine ; une localisation inconnue ou étrangère reste
+conservée par sécurité. Ces exclusions s'appliquent aussi aux offres en
+télétravail.
 La case **International** (ou une localisation hors de France, par exemple
 « Allemagne ») désactive ces exclusions : le bloc est alors grisé et les
 filtres français ne sont pas appliqués.
@@ -962,10 +949,8 @@ la fois » et signale les exécutions manquées et le démarrage sur batterie.
   dans le bloc **Planification**.
 
 Chaque profil reçoit automatiquement son script `Collecte_<profil>.bat` à sa
-création ; au démarrage, l'interface recrée ceux qui manquent (par exemple
-après une mise à jour ou un profil créé avec une ancienne version).
-L'application n'écrit plus `data/schedule.json` : l'ancien fichier global sert
-seulement de valeur de repli tant qu'un profil n'a pas enregistré sa fréquence.
+création ; au démarrage, l'interface recrée ceux qui manquent. La fréquence
+est lue dans la section `schedule` du `settings.json` du profil.
 
 En ligne de commande :
 
@@ -991,8 +976,8 @@ heures, Drone toutes les 3 heures). « Appliquer la fréquence » ne reprogramme
 que le profil affiché : les autres gardent leur tâche et leur chrono. Le profil
 affiché démarre ~1 minute après l'application ; lorsque le script programme
 plusieurs profils ensemble, leurs départs sont décalés de 10 minutes pour ne
-pas solliciter LinkedIn en même temps. Le script supprime aussi les anciennes
-tâches nommées `JobSpy - ...` s'il en existe.
+pas solliciter LinkedIn en même temps. Le script supprime aussi les tâches
+sans profil correspondant.
 
 Suppression :
 
@@ -1004,8 +989,7 @@ schtasks /Delete /TN "GalliJobs Search - drone" /F
 
 À savoir : le PC doit être allumé (et la session ouverte) pour que les
 tâches s'exécutent ; si une collecte du même profil tourne encore, Windows
-ne la relance pas. Chaque collecte envoie automatiquement sur Discord : ce
-n'est plus une option désactivable.
+ne la relance pas. Chaque collecte envoie automatiquement sur Discord.
 
 ## Remarques
 
@@ -1037,13 +1021,3 @@ n'est plus une option désactivable.
   nécessaire. Si Edge/Playwright ne démarre pas, la source est ignorée pour
   le run et le log indique la cause ; les autres sources continuent. Voir
   « APEC / DataDome ».
-- `prototype_scoring.py` (renommé depuis `Test.py`) et `jobs.csv` (à la
-  racine de `JobSpy/`) sont conservés comme référence historique : le
-  prototype a servi à valider JobSpy et le scoring. Il n'est plus exécuté
-  par le pipeline.
-
-## Étape suivante
-
-Ajouter d'autres sources françaises (API France Travail) via un adaptateur
-dédié, et éventuellement une page de réglages avancés pour les options
-techniques (proxys, format, logs, cookies APEC).

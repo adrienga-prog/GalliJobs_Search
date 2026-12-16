@@ -72,7 +72,7 @@ class IndeedCountryTests(unittest.TestCase):
 
 
 class DistanceLimitTests(unittest.TestCase):
-    """Bornes de la distance : l'ancien plafond de 500 km bloquait l'interface."""
+    """Bornes de la distance acceptées par l'interface."""
 
     def setUp(self) -> None:
         self._settings_file = config.SETTINGS_FILE

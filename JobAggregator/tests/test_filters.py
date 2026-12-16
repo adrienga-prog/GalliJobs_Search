@@ -262,25 +262,5 @@ class CriteriaFilteringTests(unittest.TestCase):
         self.assertIn("filtre désactivé", reason)
 
 
-class LegacyMigrationTests(unittest.TestCase):
-    def test_criteria_from_job_types(self) -> None:
-        migrated = filters.criteria_from_job_types(
-            ["fulltime", "parttime", "contract", "temporary", "perdiem", "other"]
-        )
-        self.assertEqual(
-            migrated["contract_types"], ["cdi", "cdd", "freelance", "interim"]
-        )
-        self.assertEqual(migrated["work_durations"], ["fulltime", "parttime"])
-        self.assertEqual(migrated["remote_modes"], ["none", "partial", "full"])
-
-    def test_migrate_legacy_selection(self) -> None:
-        self.assertEqual(
-            filters.migrate_legacy_selection({"contract_types": ["cdi"]}), {}
-        )
-        self.assertEqual(filters.migrate_legacy_selection({}), {})
-        migrated = filters.migrate_legacy_selection({"job_types": ["internship"]})
-        self.assertEqual(migrated["contract_types"], ["stage"])
-
-
 if __name__ == "__main__":
     unittest.main()

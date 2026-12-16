@@ -136,7 +136,7 @@ def _read_apec_cookie() -> str:
 
 
 def _ensure_ready() -> None:
-    """Migration des données + profil actif + rechargement des filtres."""
+    """Prépare les profils, sélectionne le profil actif et recharge les filtres."""
     profiles.ensure_profiles()
     available = profiles.list_profiles()
     if not available:
@@ -283,12 +283,10 @@ def _decode_log_line(raw: bytes) -> str:
 
 
 def _decode_log_bytes(data: bytes) -> str:
-    """Décode un journal pouvant mélanger UTF-8 et cp1252 (anciens .bat).
+    """Décode un journal mêlant UTF-8 et cp1252, ligne par ligne.
 
-    Les fichiers existants peuvent contenir un ancien passage cp1252 suivi de
-    passages UTF-8 après mise à jour des scripts. On choisit donc l'encodage
-    ligne par ligne : un décodage global produisait des « Ã© » sur la partie
-    UTF-8 ou des « � » sur la partie cp1252.
+    Le décodage est choisi pour chaque ligne : un décodage global produirait
+    des caractères invalides sur la partie écrite dans l'autre encodage.
     """
     return "\n".join(_decode_log_line(line) for line in data.split(b"\n"))
 
@@ -712,25 +710,10 @@ def current_settings() -> dict:
         if isinstance(values, dict):
             base[section].update(values)
 
-    # Un ancien réglage contenant les trois zones est ramené aux deux
-    # premières : l'interface ne doit jamais présenter trois cases cochées.
+    # Limite les exclusions aux zones reconnues et à deux cases cochées.
     base["search"]["geo_exclusions"] = config._as_geo_exclusions(
         base["search"].get("geo_exclusions")
     )
-
-    # Option supprimée : les descriptions sont toujours téléchargées. On ignore
-    # une éventuelle valeur héritée d'un ancien settings.json.
-    base["search"].pop("fetch_descriptions", None)
-
-    # Profils créés avant les critères contrat / durée / télétravail :
-    # on traduit l'ancien `job_types` pour que l'interface montre les bonnes
-    # cases cochées (et le prochain enregistrement migre le fichier).
-    saved_filters = saved.get("filters")
-    if isinstance(saved_filters, dict):
-        migrated = filters.migrate_legacy_selection(saved_filters)
-        if migrated:
-            base["filters"].pop("job_types", None)
-            base["filters"].update(migrated)
     return base
 
 
@@ -858,8 +841,8 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
         errors.append("L'URL du webhook Discord est invalide.")
 
     # Cookie APEC : stocké dans data/apec_cookie.txt (jamais dans settings.json).
-    # Le champ n'existe plus dans l'interface : si l'API ne fournit pas la clé,
-    # on conserve le fichier existant (utile pour le mode HTTP de secours).
+    # Le cookie est optionnel dans l'interface : si la clé n'est pas fournie,
+    # le fichier existant est conservé pour le mode HTTP de secours.
     apec_cookie_provided = "apec_cookie" in payload
     apec_cookie = _read_apec_cookie()
     if apec_cookie_provided:
@@ -1569,8 +1552,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
 def _start_http_server_from_control() -> tuple[HTTPStatus, dict]:
     """Redémarre le serveur d'interface depuis le contrôle local."""
-    global SERVER
-
     if SERVER is not None:
         return HTTPStatus.OK, {
             "ok": True,
@@ -1639,7 +1620,7 @@ class ControlHandler(BaseHTTPRequestHandler):
 
 
 def _restart_process() -> None:
-    """Relance l'interface dans un nouveau processus, puis quitte l'ancien.
+    """Relance l'interface dans un nouveau processus, puis quitte le processus courant.
 
     En mode icône (lancé par tray_app.py), on relance tray_app.py avec le même
     interpréteur (pythonw pour rester sans fenêtre). En mode console, le
@@ -1742,8 +1723,8 @@ def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServ
     activity.attach_logger()
 
     last_error: OSError | None = None
-    # Après un redémarrage depuis l'interface, l'ancien processus libère le
-    # port juste après le lancement du nouveau : on réessaie quelques fois.
+    # Le port peut rester occupé quelques instants pendant un redémarrage :
+    # on réessaie avant de déclarer l'échec.
     for _ in range(20):
         try:
             SERVER = ThreadingHTTPServer((host, port), SettingsHandler)

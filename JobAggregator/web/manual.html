@@ -138,9 +138,9 @@
         <li><strong>Installation neuve = données propres</strong> : aucun
         profil, historique, webhook ou cookie n’est copié par défaut, même si
         le dossier source en contient. Le premier démarrage livre uniquement
-        le profil d’exemple <code>exemple</code>. Pour migrer une ancienne
-        installation, répondez <strong>Oui</strong> à la question d’import ou
-        utilisez <code>-ImportData</code>.</li>
+        le profil d’exemple <code>exemple</code>. Pour importer les données
+        d’une installation existante, répondez <strong>Oui</strong> à la
+        question d’import ou utilisez <code>-ImportData</code>.</li>
         <li>Mise à jour d’une installation issue d’une archive ZIP :
         téléchargez la nouvelle archive, débloquez-la, puis lancez son
         <code>GalliJobs_Search_INSTALL.bat</code> ; il détecte l’installation
@@ -247,8 +247,8 @@ python -m pip install -r requirements.txt</code></pre>
         (à droite), ainsi que les boutons serveur et d’enregistrement.
       </p>
       <p>
-        Si le port 8000 est déjà occupé par l’interface (icône ou ancienne
-        console), <code>GalliJobs Search.bat</code> propose de l’arrêter et
+        Si le port 8000 est déjà occupé par l’interface (icône ou autre
+        instance), <code>GalliJobs Search.bat</code> propose de l’arrêter et
         de la relancer. Sinon, fermez l’instance ou lancez
         <code>python webapp.py --port 9000</code> depuis un terminal.
       </p>
@@ -388,7 +388,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
         <li><strong>Délai entre deux requêtes</strong> : pause entre les recherches. Une valeur de 0,5 à 2 secondes est raisonnable ; le programme la fait varier aléatoirement (±40 %) et ajoute 4 à 12 s avant chaque recherche LinkedIn.</li>
         <li><strong>Ordre aléatoire</strong> : les termes et les sites sont mélangés à chaque passage, pour ne pas toujours interroger LinkedIn en premier.</li>
         <li><strong>Offres max par source/recherche</strong> : limite technique envoyée aux sources. LinkedIn est plafonné à 10 offres par terme (une seule page), ce qui évite la requête de page 2 souvent bloquée en 429.</li>
-        <li><strong>Descriptions</strong> : toujours téléchargées (sources compatibles, plus un fallback direct pour LinkedIn après filtrage).</li>
+        <li><strong>Descriptions</strong> : toujours téléchargées (sources compatibles, plus une récupération directe pour LinkedIn après filtrage).</li>
         <li><strong>Erreur 429 sur un site</strong> : la collecte passe aux autres sites et aux termes suivants ; les offres déjà reçues sont conservées et le site n’est pas désactivé pour tout le passage.</li>
       </ul>
       <p>
@@ -402,7 +402,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <ul>
         <li><strong>Fréquence de collecte</strong> : nombre d’heures entre deux collectes, propre à chaque profil (par exemple 1 h pour Archviz, 3 h pour Drone).</li>
         <li><strong>Pas d’heure de départ</strong> : les tâches démarrent environ une minute après <strong>Appliquer la fréquence</strong>, puis se répètent 24 h/24.</li>
-        <li><strong>Appliquer la fréquence</strong> : crée ou met à jour la tâche Windows de ce profil (disponible uniquement sous Windows). Les autres profils ne sont pas touchés. Enregistrer les réglages ne suffit pas : sans ce bouton, la tâche garde son ancienne fréquence.</li>
+        <li><strong>Appliquer la fréquence</strong> : crée ou met à jour la tâche Windows de ce profil (disponible uniquement sous Windows). Les autres profils ne sont pas touchés. Enregistrer les réglages ne suffit pas : sans ce bouton, la tâche conserve sa fréquence actuelle.</li>
       </ul>
       <p>
         Chaque profil a sa propre tâche Windows
@@ -411,8 +411,8 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
         sont programmés ensemble, ils sont décalés de 10 minutes les uns des
         autres pour éviter de solliciter LinkedIn en même temps.
         Le script <code>Collecte_&lt;profil&gt;.bat</code> est créé
-        automatiquement avec le profil ; s’il manque (ancien profil ou fichier
-        supprimé), l’interface le recrée au démarrage.
+        automatiquement avec le profil ; s’il manque, l’interface le recrée au
+        démarrage.
       </p>
       <p>
         Le bandeau affiche « Planification en attente. ⚠️ Attention, veille
@@ -623,7 +623,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <h3>LinkedIn ne donne pas de description</h3>
       <p>
         JobSpy est souvent limité sur les pages de détail LinkedIn. GalliJobs
-        Search tente un fallback direct sur les offres retenues ; si LinkedIn
+        Search tente une récupération directe sur les offres retenues ; si LinkedIn
         bloque aussi cette requête, la description reste indisponible et le
         log contient un avertissement.
       </p>
@@ -651,7 +651,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <ul>
         <li>Cliquez d’abord sur <strong>Enregistrer les modifications</strong>, puis sur <strong>Tester le webhook</strong>.</li>
         <li>Vérifiez que l’URL commence par <code>https://discord.com/api/webhooks/</code>.</li>
-        <li>Si le serveur affiche encore une ancienne version, fermez le terminal puis relancez <code>GalliJobs Search.bat</code> et rechargez avec <strong>Ctrl+F5</strong>.</li>
+        <li>Le serveur doit être redémarré : fermez le terminal puis relancez <code>GalliJobs Search.bat</code> et rechargez avec <strong>Ctrl+F5</strong>.</li>
       </ul>
       <h3>Une collecte semble bloquée</h3>
       <ul>

@@ -37,17 +37,14 @@ class ProfileIntervalTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._settings_file = config.SETTINGS_FILE
-        self._schedule_file = scheduling.SCHEDULE_FILE
 
     def tearDown(self) -> None:
         config.SETTINGS_FILE = self._settings_file
-        scheduling.SCHEDULE_FILE = self._schedule_file
 
     def _use_temp_profile(self, settings: dict | None = None) -> Path:
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, True)
         config.SETTINGS_FILE = directory / "settings.json"
-        scheduling.SCHEDULE_FILE = directory / "legacy_schedule.json"
         if settings is not None:
             config.SETTINGS_FILE.write_text(
                 json.dumps(settings), encoding="utf-8"
@@ -69,21 +66,6 @@ class ProfileIntervalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scheduling.save_interval(0)
         self.assertFalse(config.SETTINGS_FILE.exists())
-
-    def test_legacy_global_frequency_is_used_as_fallback(self) -> None:
-        self._use_temp_profile({"search": {}})
-        scheduling.SCHEDULE_FILE.write_text(
-            json.dumps({"interval_hours": 5, "start_time": "08:00"}),
-            encoding="utf-8",
-        )
-        self.assertEqual(scheduling.load()["interval_hours"], 5)
-
-    def test_saved_frequency_wins_over_legacy(self) -> None:
-        self._use_temp_profile({"schedule": {"interval_hours": 4}})
-        scheduling.SCHEDULE_FILE.write_text(
-            json.dumps({"interval_hours": 5}), encoding="utf-8"
-        )
-        self.assertEqual(scheduling.load()["interval_hours"], 4)
 
     def test_default_frequency_without_any_setting(self) -> None:
         self._use_temp_profile({"search": {}})

@@ -15,8 +15,8 @@ $Profils = @($Profils | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 
 # Un profil est planifié quand son script Collecte_<profil>.bat existe. Sa
 # fréquence vient de son settings.json (section schedule.interval_hours) ;
-# -Heures force la même fréquence pour tous les profils. Il n'y a plus d'heure
-# de départ : le profil démarre ~1 minute après le script ; si plusieurs
+# -Heures force la même fréquence pour tous les profils. Aucune heure de départ
+# n'est stockée : le profil démarre ~1 minute après le script ; si plusieurs
 # profils sont programmés ensemble, ils sont décalés de 10 minutes les uns des
 # autres (dans l'ordre alphabétique). Avec -ResetChrono, le premier lancement
 # est « maintenant + fréquence » (remise à zéro après une collecte manuelle).
@@ -29,7 +29,7 @@ if (Test-Path -LiteralPath $profilesRoot) {
         $bat = "Collecte_" + $dir.Name + ".bat"
         if (-not (Test-Path -LiteralPath (Join-Path $root $bat))) { continue }
 
-        # Un profil désactivé depuis l'interface ne doit plus être reprogrammé.
+        # Un profil désactivé depuis l'interface n'est pas reprogrammé.
         $statePath = Join-Path $dir.FullName "profile_state.json"
         $enabled = $true
         if (Test-Path -LiteralPath $statePath) {
@@ -72,9 +72,8 @@ if ($Profils.Count -gt 0) {
     $profiles = $allProfiles | Where-Object { $Profils -contains $_.Name }
 }
 
-# Le décalage de 10 minutes ne doit s'appliquer qu'aux profils réellement
-# sélectionnés. Sinon, appliquer « menage » seul héritait de l'offset de tous
-# les profils (ex. 30 min) au lieu de démarrer ~1 min après l'application.
+# Le décalage de 10 minutes s'applique aux profils réellement sélectionnés,
+# dans l'ordre alphabétique.
 $offset = 0
 foreach ($profile in $profiles) {
     $profile.Offset = $offset
@@ -97,15 +96,12 @@ foreach ($profile in $profiles) {
     }
     $minutes = $profile.Hours * 60
     $taskName = "GalliJobs Search - " + $profile.Name
-    $oldTaskName = "JobSpy - " + $profile.Name
     $trigger = "toutes les $($profile.Hours) h, premier lancement $start"
 
     if ($WhatIf) {
-        Write-Host "Ancienne tache a supprimer si presente : $oldTaskName"
         $command = "schtasks /Create /SC MINUTE /MO $minutes /TN `"$taskName`" /TR `"$root\$($profile.Bat)`" /ST $start /F"
         Write-Host $command
     } else {
-        & schtasks /Delete /TN "$oldTaskName" /F 2>$null | Out-Null
         Write-Host "Creation de la tache : $taskName ($trigger)"
         & schtasks /Create /SC MINUTE /MO $minutes /TN "$taskName" /TR "`"$root\$($profile.Bat)`"" /ST $start /F
         if ($LASTEXITCODE -ne 0) {
@@ -114,27 +110,22 @@ foreach ($profile in $profiles) {
     }
 }
 
-# -Profils limite la création aux profils demandés ; les autres tâches ne
-# sont supprimées que si -Exclusif est précisé (ancien comportement du CLI).
+# -Profils limite la creation aux profils demandes ; les autres taches ne
+# sont supprimees que si -Exclusif est precise.
 if ($Profils.Count -gt 0 -and $Exclusif) {
     $excluded = $allProfiles | Where-Object { $Profils -notcontains $_.Name }
     foreach ($profile in $excluded) {
-        $names = @(
-            "GalliJobs Search - " + $profile.Name,
-            "JobSpy - " + $profile.Name
-        )
-        foreach ($name in $names) {
-            if ($WhatIf) {
-                Write-Host "Tache a supprimer si presente : $name"
-            } else {
-                & schtasks /Delete /TN "$name" /F 2>$null | Out-Null
-            }
+        $name = "GalliJobs Search - " + $profile.Name
+        if ($WhatIf) {
+            Write-Host "Tache a supprimer si presente : $name"
+        } else {
+            & schtasks /Delete /TN "$name" /F 2>$null | Out-Null
         }
     }
 }
 
-# Supprime les tâches des profils qui n'existent plus (profil renommé ou
-# supprimé) : sans cela, elles continueraient à lancer un script disparu.
+# Supprime les tâches des profils qui n'ont plus de script de collecte
+# (profil renommé ou supprimé).
 $known = @($allProfiles | ForEach-Object { "GalliJobs Search - " + $_.Name })
 $existing = @()
 try {
@@ -145,11 +136,11 @@ try {
 foreach ($task in $existing) {
     if ($known -contains $task.TaskName) { continue }
     if ($WhatIf) {
-        Write-Host "Tache obsolete a supprimer : $($task.TaskName)"
+        Write-Host "Tache sans profil a supprimer : $($task.TaskName)"
     } else {
         try {
             Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction Stop
-            Write-Host "Tache obsolete supprimee : $($task.TaskName)"
+            Write-Host "Tache sans profil supprimee : $($task.TaskName)"
         } catch {
             Write-Host "Impossible de supprimer la tache : $($task.TaskName)"
             $failed = $true

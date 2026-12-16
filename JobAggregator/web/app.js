@@ -98,7 +98,7 @@ async function loadDebugStatus() {
   try {
     renderDebugStatus(await api("/api/debug"));
   } catch (error) {
-    // Ancienne version du serveur : l'option sera disponible après redémarrage.
+    // API indisponible : l'option sera active après redémarrage.
   }
 }
 
@@ -389,7 +389,7 @@ async function refreshScheduleState() {
     renderScheduleCurrent(schedule, configured);
     renderScheduleBanner(schedule, configured);
   } catch (error) {
-    // Serveur plus ancien : on garde l'estimation locale.
+    // API indisponible : conserver l'estimation locale.
   }
 }
 
@@ -806,8 +806,7 @@ async function loadActivity() {
     row.className = "activity-empty";
     const cell = document.createElement("td");
     cell.colSpan = 4;
-    cell.textContent =
-      "Journal indisponible : redémarrez l'interface si elle utilise une ancienne version.";
+    cell.textContent = "Journal indisponible : redémarrez l'interface.";
     row.appendChild(cell);
     body.appendChild(row);
   }
@@ -1230,7 +1229,7 @@ async function load() {
     renderProfiles();
     showBanner(
       "Impossible de charger les profils de recherche.\n" +
-        "Le serveur de l'interface tourne probablement encore sur une ancienne version : " +
+        "Le serveur de l'interface doit être redémarré : " +
         "fermez le terminal puis relancez GalliJobs Search.bat, " +
         "et rechargez cette page."
     );
@@ -1483,8 +1482,7 @@ function renderRun(data) {
       : "Lancée depuis l'interface"
   );
   $("run-meta").textContent = meta.join(" · ");
-  // Un bloc par profil du lot ; repli sur l'ancien champ « summary » si le
-  // serveur n'expose pas encore « summaries ».
+  // Un bloc par profil du lot ; utiliser « summary » si « summaries » est absent.
   const summaries = Array.isArray(data.summaries)
     ? data.summaries
     : data.summary

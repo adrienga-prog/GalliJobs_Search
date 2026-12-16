@@ -418,12 +418,6 @@ def _fetch_linkedin_description(job_url: str) -> tuple[str, bool]:
     return "", rate_limited
 
 
-def fetch_linkedin_description(job_url: str) -> str:
-    """Récupère une description LinkedIn : fiche invitée, puis page publique."""
-    description, _ = _fetch_linkedin_description(job_url)
-    return description
-
-
 def enrich_missing_descriptions(jobs: pd.DataFrame) -> pd.DataFrame:
     """Complète les descriptions LinkedIn manquantes des offres retenues.
 
@@ -506,7 +500,7 @@ def collect_all(
     """Collecte sur tous les sites pour tous les termes, puis assemble le tout.
 
     L'ordre des termes et des sites est aléatoire (sauf si
-    ``RANDOMIZE_QUERY_ORDER`` est désactivé) : LinkedIn n'est plus
+    ``RANDOMIZE_QUERY_ORDER`` est désactivé) : LinkedIn n'est pas
     systématiquement interrogé en premier, et les délais varient légèrement
     autour de ``SEARCH_DELAY_SECONDS`` avec une pause supplémentaire avant
     LinkedIn. Un 429 sur un site ne bloque pas le passage : on continue avec

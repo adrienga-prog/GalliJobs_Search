@@ -29,7 +29,7 @@ reconnu doit rester, même si sa description parle d'autre chose.
 
 Les comparaisons sont accent-insensibles grâce à normalize_text()
 de dedup.py. Les mots-clés sont normalisés à la lecture des réglages et
-comparés en respectant les limites de mots : "3d" ne matche plus
+comparés en respectant les limites de mots : "3d" ne correspond pas à
 "3DEXPERIENCE".
 
 Appelé par main.py après dedup.py.
@@ -108,7 +108,7 @@ CONTRACT_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("cdi", ("cdi", "contrat a duree indeterminee", "permanent")),
 )
 
-# Repli quand seule la plateforme renseigne le type (valeurs JobSpy).
+# Type fourni par la plateforme quand le texte ne permet pas de le déduire.
 JOB_TYPE_CONTRACT = {
     "internship": "stage",
     "intern": "stage",
@@ -198,48 +198,6 @@ def _selection(
     return [value for value in cleaned if value in allowed]
 
 
-def criteria_from_job_types(job_types: list[str]) -> dict[str, list[str]]:
-    """Traduit l'ancien réglage `job_types` (valeurs JobSpy) vers les critères.
-
-    Utilisé pour les settings.json créés avant le passage aux critères
-    contrat / durée / télétravail.
-    """
-    contracts: list[str] = []
-    durations: list[str] = []
-    for value in job_types:
-        slug = str(value).strip().lower()
-        if slug in JOB_TYPE_DURATION:
-            contracts.append("cdi")
-            durations.append(slug)
-        elif slug == "contract":
-            contracts.extend(("cdd", "freelance"))
-        elif slug == "temporary":
-            contracts.append("interim")
-        elif slug in {"internship", "intern"}:
-            contracts.append("stage")
-    return {
-        "contract_types": [c for c in CONTRACT_TYPES if c in contracts]
-        or list(DEFAULT_CONTRACT_TYPES),
-        "work_durations": [d for d in WORK_DURATIONS if d in durations]
-        or list(DEFAULT_WORK_DURATIONS),
-        "remote_modes": list(DEFAULT_REMOTE_MODES),
-    }
-
-
-def migrate_legacy_selection(block: dict) -> dict[str, list[str]]:
-    """Critères déduits de l'ancien `job_types`, pour l'interface web.
-
-    Renvoie un dictionnaire vide quand le profil utilise déjà les nouveaux
-    réglages (ou n'a rien d'exploitable).
-    """
-    if "contract_types" in block or "work_durations" in block:
-        return {}
-    legacy = block.get("job_types")
-    if not isinstance(legacy, list) or not legacy:
-        return {}
-    return criteria_from_job_types(legacy)
-
-
 def reload_settings() -> None:
     """Recharge les filtres du profil actif (main.py / filter_jobs)."""
     global TITLE_KEYWORDS, DESCRIPTION_KEYWORDS, TITLE_REJECT_KEYWORDS
@@ -281,41 +239,36 @@ def reload_settings() -> None:
         MIN_DESCRIPTION_HITS = DEFAULT_MIN_DESCRIPTION_HITS
     MIN_DESCRIPTION_HITS = max(1, min(10, MIN_DESCRIPTION_HITS))
 
-    migrated = migrate_legacy_selection(block)
     ALLOWED_CONTRACT_TYPES = _selection(
         block,
         "contract_types",
         CONTRACT_TYPES,
-        migrated.get("contract_types", DEFAULT_CONTRACT_TYPES),
+        DEFAULT_CONTRACT_TYPES,
     )
     ALLOWED_WORK_DURATIONS = _selection(
         block,
         "work_durations",
         WORK_DURATIONS,
-        migrated.get("work_durations", DEFAULT_WORK_DURATIONS),
+        DEFAULT_WORK_DURATIONS,
     )
     ALLOWED_REMOTE_MODES = _selection(
         block,
         "remote_modes",
         REMOTE_MODES,
-        migrated.get("remote_modes", DEFAULT_REMOTE_MODES),
+        DEFAULT_REMOTE_MODES,
     )
 
 
 reload_settings()
 
 
-def find_keywords(text: str, keywords: list[str]) -> list[str]:
-    """Renvoie les mots-clés présents dans un texte déjà normalisé."""
-    return [keyword for keyword in keywords if keyword in text]
-
-
 def find_keywords_word(text: str, keywords: list[str]) -> list[str]:
-    """Comme find_keywords, mais en respectant les limites de mots.
+    """Renvoie les mots-clés présents dans un texte normalisé.
 
-    Évite par exemple que "intern" attrape "international" ou que "3d"
-    attrape "3DEXPERIENCE". Un "s" final optionnel préserve les pluriels
-    ("environment artists", "games") et permet à "3d" de matcher "3ds".
+    La recherche respecte les limites de mots : « intern » ne correspond pas
+    à « international » et « 3d » ne correspond pas à « 3DEXPERIENCE ». Un
+    « s » final optionnel accepte les pluriels (« environment artists »,
+    « games ») et permet à « 3d » de correspondre à « 3ds ».
     """
     return [
         keyword
@@ -352,7 +305,7 @@ def contract_types_of(row: pd.Series) -> set[str]:
     eux. Sinon la description décide, mais seulement quand elle ne cite
     qu'un seul contrat : une annonce qui liste « CDI, CDD, alternance... »
     (agence d'intérim, annonce vitrine) reste indéterminée, donc conservée.
-    Dernier repli : le type fourni par la plateforme (valeurs JobSpy).
+    Source finale : le type fourni par la plateforme (valeurs JobSpy).
     """
     title_families = _contract_families(normalize_text(row.get("title")))
     if title_families:
@@ -453,9 +406,12 @@ def evaluate_job(row: pd.Series) -> tuple[bool, str]:
             )
 
     contracts = contract_types_of(row)
-    if ALLOWED_CONTRACT_TYPES and contracts:
-        if not contracts & set(ALLOWED_CONTRACT_TYPES):
-            return False, "contrat exclu : " + ", ".join(sorted(contracts))
+    if (
+        ALLOWED_CONTRACT_TYPES
+        and contracts
+        and not contracts & set(ALLOWED_CONTRACT_TYPES)
+    ):
+        return False, "contrat exclu : " + ", ".join(sorted(contracts))
 
     duration = work_duration_of(row)
     if (

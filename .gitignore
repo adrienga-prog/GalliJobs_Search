@@ -23,6 +23,13 @@ htmlcov/
 *.log
 *.tmp
 
+# Scripts de collecte générés pour chaque profil.
+JobAggregator/Collecte_*.bat
+
+# Notes internes d'audit et de référence (hors dépôt).
+PROJECT_REFERENCE.local.md
+*.local.md
+
 # Système et éditeurs
 Thumbs.db
 desktop.ini

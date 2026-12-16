@@ -176,7 +176,7 @@ PROFILCULTURE_MAX_PAGES = 10
 # vrai Edge piloté par Playwright, fenêtre placée hors de l'écran (le mode
 # headless est détecté et bloqué). Le profil persistant conserve le cookie
 # DataDome entre les collectes.
-# Le cookie manuel ci-dessous ne sert plus qu'au mode HTTP de secours.
+# Le cookie manuel ci-dessous sert au mode HTTP de secours.
 APEC_API_URL = "https://www.apec.fr/cms/webservices/rechercheOffre"
 APEC_USE_BROWSER = True
 APEC_BROWSER_PROFILE = DATA_DIR / "apec_browser_profile"
@@ -458,9 +458,8 @@ def _as_str_list(value: object) -> list[str]:
 def _as_geo_exclusions(value: object) -> list[str]:
     """Liste bornée des zones géographiques à exclure.
 
-    Les doublons et valeurs inconnues sont ignorés. Un ancien settings.json
-    contenant les trois zones est ramené aux deux premières pour respecter la
-    règle de l'interface.
+    Les doublons et valeurs inconnues sont ignorés. La liste est limitée à
+    GEO_EXCLUSIONS_MAX zones.
     """
     if not isinstance(value, list):
         return []

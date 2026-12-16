@@ -362,7 +362,8 @@ function Invoke-Robocopy {
 
     $arguments = @(
         $Source, $Destination, "/E", "/R:1", "/W:1", "/MT:8",
-        "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/XF", "*.pyc", "*.tmp"
+        "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/XF", "*.pyc", "*.tmp",
+        "Collecte_*.bat"
     )
     if ($ExcludeDirs.Count -gt 0) {
         $arguments += "/XD"
@@ -483,6 +484,8 @@ setlocal
 cd /d "%~dp0"
 title GalliJobs Search - collecte $Slug
 if not exist "logs" mkdir "logs"
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
 set "PYTHON=%~dp0.venv\Scripts\python.exe"
 if not exist "%PYTHON%" set "PYTHON=python"
 "%PYTHON%" main.py --profile $Slug %* >> "logs\collecte_$Slug.log" 2>&1
@@ -678,7 +681,7 @@ function Remove-AppShortcuts {
 
 function Remove-ScheduledTasks {
     $names = @()
-    foreach ($pattern in @($script:TaskPrefix + "*", "JobSpy - *")) {
+    foreach ($pattern in @($script:TaskPrefix + "*")) {
         try {
             $names += @(Get-ScheduledTask -TaskName $pattern -ErrorAction SilentlyContinue |
                 ForEach-Object { $_.TaskName })
@@ -781,7 +784,7 @@ function Install-NewInstallation {
     }
     # Par defaut, une installation neuve reste propre : aucun profil, historique,
     # webhook ou cookie local n'est copie. -ImportData (ou la reponse Oui)
-    # permet une migration explicite depuis une ancienne installation.
+    # importe explicitement les donnees d'une installation existante.
     $importExistingData = $false
     if ($ImportData -and -not $inPlace) {
         $importExistingData = $true
@@ -970,10 +973,8 @@ function Uninstall-Installation {
     if ($installMarker -and $installMarker.source_dir) {
         $sourceDir = [IO.Path]::GetFullPath([string]$installMarker.source_dir).TrimEnd('\')
     }
-    # Installation "sur place" = le dossier installe est aussi le dossier source.
-    # On se fie au marqueur (source_dir) et non au dossier du script courant :
-    # sinon une installation normale lancee depuis son propre dossier serait
-    # consideree a tort comme sur place et ne serait jamais supprimee.
+    # Installation "sur place" : le dossier installe est aussi le dossier source
+    # enregistre dans le marqueur.
     $inPlace = ($destFull -eq $sourceDir)
     $removeFolder = (-not $inPlace) -or $RemoveSource
 

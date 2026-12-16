@@ -1,16 +1,12 @@
 """scheduling.py — planification Windows, une tâche par profil.
 
 Chaque profil possède sa propre fréquence, stockée dans la section
-"schedule" de son data/profiles/<profil>/settings.json. Il n'y a plus
-d'heure de départ : Planifier_collecte.ps1 démarre le profil ~1 minute
+"schedule" de son data/profiles/<profil>/settings.json. Aucune heure de
+départ n'est stockée : Planifier_collecte.ps1 démarre le profil ~1 minute
 après « Appliquer la fréquence » ; si plusieurs profils sont programmés
 ensemble, ils sont décalés de 10 minutes les uns des autres pour ne pas
 solliciter les mêmes sites en même temps. Les tâches se répètent ensuite
 24 h/24.
-
-Ancien format : data/schedule.json contenait une fréquence globale
-(interval_hours + start_time). Il n'est plus écrit et sert uniquement de
-valeur de repli tant qu'un profil n'a pas enregistré sa propre fréquence.
 """
 
 from __future__ import annotations
@@ -25,7 +21,6 @@ from pathlib import Path
 import config
 import profiles
 
-SCHEDULE_FILE = config.DATA_DIR / "schedule.json"  # ancien réglage global
 DEFAULT_INTERVAL_HOURS = 2
 BASE_DIR = Path(__file__).resolve().parent
 TASK_PREFIX = "GalliJobs Search - "
@@ -96,21 +91,8 @@ def _valid_interval(value: object) -> int | None:
         return None
 
 
-def _legacy_interval() -> int | None:
-    """Ancienne fréquence globale (data/schedule.json), pour la migration."""
-    if not SCHEDULE_FILE.exists():
-        return None
-    try:
-        data = json.loads(SCHEDULE_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    return _valid_interval(data.get("interval_hours"))
-
-
 def load() -> dict:
-    """Fréquence du profil actif (settings.json, ancien fichier, défaut)."""
+    """Fréquence du profil actif (settings.json, sinon valeur par défaut)."""
     settings = config.load_settings()
     section = settings.get("schedule")
     interval = (
@@ -118,8 +100,6 @@ def load() -> dict:
         if isinstance(section, dict)
         else None
     )
-    if interval is None:
-        interval = _legacy_interval()
     return {
         "interval_hours": interval if interval is not None else DEFAULT_INTERVAL_HOURS,
         "profile": config.PROFILE_NAME,

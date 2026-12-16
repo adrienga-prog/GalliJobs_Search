@@ -7,8 +7,7 @@ Chaque profil possède son dossier data/profiles/<profil>/ avec :
 
 Au premier lancement d'une installation neuve, le profil d'exemple livré
 dans profile_templates/exemple/ est copié vers data/profiles/exemple/. Les
-anciens fichiers de data/ sont, eux, migrés vers le profil par défaut
-("archviz"). Les profils personnels restent dans data/ (non versionné).
+profils personnels restent dans data/ (non versionné).
 """
 
 from __future__ import annotations
@@ -24,14 +23,6 @@ from pathlib import Path
 import config
 
 logger = logging.getLogger(__name__)
-
-LEGACY_FILES = (
-    "jobs_raw.csv",
-    "jobs_deduped.csv",
-    "jobs_filtered.csv",
-    "jobs_seen.json",
-    "settings.json",
-)
 
 PROFILE_STATE_FILE = "profile_state.json"
 
@@ -155,39 +146,6 @@ def _mark_profiles_initialized() -> None:
         logger.warning("Marqueur d'initialisation des profils non écrit : %s", exc)
 
 
-def _has_legacy_data() -> bool:
-    """True si d'anciens fichiers de data/ doivent être migrés vers un profil."""
-    root = data_dir()
-    if any((root / filename).exists() for filename in LEGACY_FILES):
-        return True
-    return (config.BASE_DIR / "discord_webhook.txt").exists()
-
-
-def _migrate_legacy_profile() -> None:
-    """Migre les anciens fichiers de data/ vers le profil par défaut."""
-    default_dir = config.PROFILES_DIR / config.DEFAULT_PROFILE
-    default_dir.mkdir(parents=True, exist_ok=True)
-
-    for filename in LEGACY_FILES:
-        source = data_dir() / filename
-        if source.exists() and not (default_dir / filename).exists():
-            shutil.move(str(source), str(default_dir / filename))
-
-    legacy_webhook = config.BASE_DIR / "discord_webhook.txt"
-    target_webhook = default_dir / "discord_webhook.txt"
-    if legacy_webhook.exists() and not target_webhook.exists():
-        shutil.move(str(legacy_webhook), str(target_webhook))
-
-    try:
-        ensure_collect_bat(config.DEFAULT_PROFILE)
-    except OSError as exc:
-        logger.warning(
-            "Script de collecte non créé pour %s : %s",
-            config.DEFAULT_PROFILE,
-            exc,
-        )
-
-
 def seed_example_profile() -> str | None:
     """Copie le modèle d'exemple dans data/profiles/exemple.
 
@@ -219,10 +177,9 @@ def seed_example_profile() -> str | None:
 
 
 def ensure_profiles() -> None:
-    """Crée data/profiles, migre les anciens fichiers ou livre le profil d'exemple.
+    """Prépare data/profiles et le profil d'exemple.
 
-    - profils existants : on répare seulement les scripts de collecte ;
-    - anciens fichiers de data/ : migration vers le profil par défaut ;
+    - profils existants : répare les scripts de collecte manquants ;
     - installation neuve : copie de profile_templates/exemple ;
     - profils supprimés volontairement : le marqueur empêche leur recréation.
     """
@@ -233,19 +190,13 @@ def ensure_profiles() -> None:
         _mark_profiles_initialized()
         return
 
-    if _has_legacy_data():
-        _migrate_legacy_profile()
-        _mark_profiles_initialized()
-        return
-
     if profiles_initialized():
         return
 
     if seed_example_profile():
         logger.info("Profil d'exemple créé : %s", EXAMPLE_PROFILE)
     else:
-        # Ancien paquet sans profile_templates/ : conserver le comportement
-        # historique (profil vide par défaut) plutôt que de bloquer le démarrage.
+        # Modèle absent : créer un profil vide pour que l'application démarre.
         try:
             ensure_profile(config.DEFAULT_PROFILE)
         except OSError as exc:
@@ -331,9 +282,8 @@ def ensure_collect_bat(slug: str) -> Path:
             current = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             current = ""
-    # Les scripts créés avant l'encodage forcé de la console n'écrivent pas
-    # les accents en UTF-8 : on met à niveau uniquement les scripts générés
-    # par l'application (un contenu personnalisé est conservé).
+    # Un script généré sans PYTHONIOENCODING est réécrit ; un contenu
+    # personnalisé est conservé.
     generated = (
         "main.py --profile" in current
         and f"collecte_{slug}.log" in current
@@ -348,9 +298,7 @@ def ensure_collect_bat(slug: str) -> Path:
 def ensure_collect_bats() -> list[str]:
     """Crée les scripts manquants et met à niveau les scripts générés.
 
-    Renvoie la liste des slugs pour lesquels un fichier a été créé. Appelé au
-    démarrage de l'interface pour réparer les profils créés avant cette
-    fonctionnalité et pour forcer l'UTF-8 dans les anciens scripts.
+    Renvoie la liste des slugs pour lesquels un fichier a été créé.
     """
     created: list[str] = []
     for slug in list_profiles():
