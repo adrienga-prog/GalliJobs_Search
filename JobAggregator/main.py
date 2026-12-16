@@ -126,10 +126,15 @@ def setup_logging() -> None:
     """
     # Évite un plantage si la sortie console ne sait pas encoder un caractère
     # (par exemple quand la sortie est redirigée en cp1252 sous Windows).
-    if hasattr(sys.stdout, "reconfigure"):
+    # « reconfigure » n'est exposé que par les flux texte (io.TextIOWrapper) :
+    # on récupère la méthode dynamiquement, ce qui évite l'erreur de typage
+    # sur sys.stdout (TextIO) tout en restant compatible avec tout flux qui
+    # la propose (redirection, pytest, interface web).
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
         try:
-            sys.stdout.reconfigure(errors="replace")
-        except (ValueError, OSError):
+            reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
             pass
 
     formatter = logging.Formatter(

@@ -638,10 +638,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except (AttributeError, OSError):
-        pass
+    # « reconfigure » n'est exposé que par les flux texte (io.TextIOWrapper) :
+    # on récupère la méthode dynamiquement pour rester compatibles et éviter
+    # l'erreur de typage sur sys.stdout (TextIO).
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
 
     args = build_parser().parse_args(argv)
     probe_path = Path(args.probe) if args.probe else None

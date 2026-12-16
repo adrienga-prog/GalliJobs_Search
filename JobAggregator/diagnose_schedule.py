@@ -207,10 +207,15 @@ def format_report(
 
 
 def main(argv: list[str] | None = None) -> int:
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except (AttributeError, OSError):
-        pass
+    # « reconfigure » n'est exposé que par les flux texte (io.TextIOWrapper) :
+    # on récupère la méthode dynamiquement pour rester compatibles et éviter
+    # l'erreur de typage sur sys.stdout (TextIO).
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
 
     parser = argparse.ArgumentParser(
         description="Vérifie que le planificateur n'accumule pas les collectes."
