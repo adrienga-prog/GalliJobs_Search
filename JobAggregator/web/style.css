@@ -598,6 +598,12 @@ button.activity:disabled:hover {
 .history-stat.history-stat-discord small {
   color: var(--ok-text);
 }
+/* Thème clair : les compteurs de l'historique prennent la couleur des
+   compteurs du résumé de la dernière collecte (--log-bg) ; --panel et
+   --panel-2 étant identiques, ils se confondraient sinon avec la carte. */
+:root[data-theme="light"] .history-stat:not(.history-stat-discord) {
+  background: var(--log-bg);
+}
 .history-last {
   margin: 0 0 10px;
 }
