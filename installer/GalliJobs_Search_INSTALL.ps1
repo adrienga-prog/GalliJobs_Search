@@ -26,7 +26,16 @@ $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
 $script:Version = "1.1.0"
+# Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
+# dans le dossier parent. Un script place a la racine du projet reste accepte
+# (installations existantes, copies anciennes du depot).
 $script:Root = $PSScriptRoot
+if (-not (Test-Path -LiteralPath (Join-Path $script:Root "JobAggregator\main.py"))) {
+    $parent = Split-Path -Parent $script:Root
+    if ($parent -and (Test-Path -LiteralPath (Join-Path $parent "JobAggregator\main.py"))) {
+        $script:Root = $parent
+    }
+}
 $script:RegPath = "HKCU:\Software\GalliJobs Search"
 $script:TaskPrefix = "GalliJobs Search - "
 $script:InterfaceTask = "GalliJobs Interface"
@@ -395,17 +404,25 @@ function Copy-Application {
     }
 
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-    foreach ($name in @(
+    foreach ($relative in @(
         "Manual.html",
         "GalliJobs_Search_INSTALL.bat",
-        "GalliJobs_Search_INSTALL.ps1",
+        "installer\GalliJobs_Search_INSTALL.ps1",
         "GalliJobs_Search_UNINSTALL.bat",
-        "GalliJobs_Search_UNINSTALL.ps1",
+        "installer\GalliJobs_Search_UNINSTALL.ps1",
         ".gitignore"
     )) {
-        $from = Join-Path $Source $name
-        if (Test-Path -LiteralPath $from) {
-            Copy-Item -LiteralPath $from -Destination (Join-Path $Destination $name) -Force
+        # La destination garde ces fichiers a la racine de l'installation ; la
+        # source est dans installer/ (ou a la racine pour une ancienne copie).
+        $name = Split-Path -Leaf $relative
+        $candidates = @($relative)
+        if ($relative -like "installer\*") { $candidates += $name }
+        foreach ($candidate in $candidates) {
+            $from = Join-Path $Source $candidate
+            if (Test-Path -LiteralPath $from) {
+                Copy-Item -LiteralPath $from -Destination (Join-Path $Destination $name) -Force
+                break
+            }
         }
     }
 
@@ -762,7 +779,7 @@ function Show-InstallInfo {
 function Install-NewInstallation {
     param([string]$Source, [string]$Destination)
     if (-not $Source) {
-        throw "Aucune source trouvee. Placez GalliJobs_Search_INSTALL dans le dossier du projet (a cote de JobAggregator), ou indiquez -SourceZip ou -RepoUrl."
+        throw "Aucune source trouvee. Lancez GalliJobs_Search_INSTALL.bat depuis le dossier du projet (a cote de JobAggregator), ou indiquez -SourceZip ou -RepoUrl."
     }
     if ([string]::IsNullOrWhiteSpace($Destination)) {
         throw "Aucun dossier d'installation indique."

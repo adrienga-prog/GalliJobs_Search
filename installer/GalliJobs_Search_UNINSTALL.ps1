@@ -11,8 +11,17 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
-$installer = Join-Path $root "GalliJobs_Search_INSTALL.ps1"
+$scriptDir = $PSScriptRoot
+# Dans le depot source, les scripts vivent dans installer/ : le projet est dans
+# le dossier parent. Dans une installation, les deux scripts sont a la racine.
+$root = $scriptDir
+if (-not (Test-Path -LiteralPath (Join-Path $root "JobAggregator\main.py"))) {
+    $parent = Split-Path -Parent $root
+    if ($parent -and (Test-Path -LiteralPath (Join-Path $parent "JobAggregator\main.py"))) {
+        $root = $parent
+    }
+}
+$installer = Join-Path $scriptDir "GalliJobs_Search_INSTALL.ps1"
 
 Write-Host ""
 Write-Host ("=" * 72) -ForegroundColor Red

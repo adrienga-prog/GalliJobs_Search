@@ -46,7 +46,7 @@ mineur, un correctif le numéro de patch.
 | `v1.0.0` | version stable : champs APEC, AFJV et Profil Culture tolérants (codes texte, `href` multi-valués, offres sans lien ignorées) et contraste corrigé du bouton « Activité » et des pastilles d'erreur en thème clair |
 | `v1.1.0` | profil exemple **boulanger** complet (termes, mots-clés autorisés et interdits, malus, scoring), **export / import d'un profil** (réglages et webhook Discord) depuis l'interface, ouverture automatique de la page au lancement, titre d'onglet « GalliJobs Search » et retouches d'interface (survol et clic des boutons, filet bleu du profil favori courant, boutons désactivés visibles, boutons de suppression en tête des blocs Historique et Journal, compteurs de l'historique alignés sur le résumé de collecte) |
 
-Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
+Le numéro est reporté dans `installer/GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
 fonctionnalités ».
 
@@ -114,9 +114,11 @@ JobAggregator/
 Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
 
 - `Manual.html` : ouvre le manuel utilisateur dans le navigateur ;
-- `GalliJobs_Search_INSTALL.bat` / `.ps1` : installateur et gestionnaire
+- `GalliJobs_Search_INSTALL.bat` (racine) et
+  `installer/GalliJobs_Search_INSTALL.ps1` : installateur et gestionnaire
   (installation, mise à jour, réparation, désinstallation) ;
-- `GalliJobs_Search_UNINSTALL.bat` / `.ps1` : désinstallation complète
+- `GalliJobs_Search_UNINSTALL.bat` (racine) et
+  `installer/GalliJobs_Search_UNINSTALL.ps1` : désinstallation complète
   (icône rouge dans le menu Démarrer). Elle supprime le programme, les
   raccourcis, les tâches planifiées et **toutes les données**, sans sauvegarde.
 

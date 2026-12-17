@@ -5,7 +5,11 @@ set "HERE=%~dp0"
 cd /d "%TEMP%"
 title GalliJobs Search - desinstallation
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%GalliJobs_Search_UNINSTALL.ps1" -NoPause %*
+rem Le script PowerShell vit dans installer/ ; une installation existante le
+rem garde a la racine, a cote de ce .bat.
+set "PS1=%HERE%installer\GalliJobs_Search_UNINSTALL.ps1"
+if not exist "%PS1%" set "PS1=%HERE%GalliJobs_Search_UNINSTALL.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -NoPause %*
 set "CODE=%ERRORLEVEL%"
 
 echo.
