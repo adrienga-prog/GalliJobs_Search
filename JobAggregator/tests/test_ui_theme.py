@@ -546,6 +546,26 @@ class DisabledButtonTests(StylesheetTestCase):
         self.assertIn("cursor: not-allowed", rule)
 
 
+class HistoryStatColorTests(StylesheetTestCase):
+    """Les compteurs de l'historique reprennent le fond du résumé de collecte."""
+
+    def test_history_stat_uses_the_run_summary_background(self) -> None:
+        rule = self.rule_block(".history-stat {")
+
+        self.assertIn("background: var(--log-bg)", rule)
+        # Le résumé de collecte applique ce même fond à ses compteurs.
+        self.assertIn(
+            ".run-summary-card .run-summary-stat { background: var(--log-bg); }",
+            self.css,
+        )
+
+    def test_light_override_is_no_longer_needed(self) -> None:
+        self.assertNotIn(
+            ':root[data-theme="light"] .history-stat:not(.history-stat-discord)',
+            self.css,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 

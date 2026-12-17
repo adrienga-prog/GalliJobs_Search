@@ -590,7 +590,8 @@ button.activity:disabled:hover {
   color: var(--ok-text);
 }
 /* Panneau Historique : compteurs cumulés du profil actif (offres vues et
-   nouvelles du jour, envois Discord, collectes effectuées). */
+   nouvelles du jour, envois Discord, collectes effectuées). Les compteurs
+   reprennent le fond de ceux du résumé de la dernière collecte. */
 .history-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -599,7 +600,9 @@ button.activity:disabled:hover {
 }
 .history-stat {
   padding: 8px 10px;
-  background: var(--panel-2);
+  /* Même fond que .run-summary-card .run-summary-stat : les compteurs de
+     l'historique et ceux de la collecte se lisent pareil, dans les deux thèmes. */
+  background: var(--log-bg);
   border-radius: var(--radius-sm);
 }
 .history-stat span {
@@ -629,12 +632,6 @@ button.activity:disabled:hover {
 .history-stat.history-stat-discord strong,
 .history-stat.history-stat-discord small {
   color: var(--ok-text);
-}
-/* Thème clair : les compteurs de l'historique prennent la couleur des
-   compteurs du résumé de la dernière collecte (--log-bg) ; --panel et
-   --panel-2 étant identiques, ils se confondraient sinon avec la carte. */
-:root[data-theme="light"] .history-stat:not(.history-stat-discord) {
-  background: var(--log-bg);
 }
 .history-last {
   margin: 0 0 10px;
