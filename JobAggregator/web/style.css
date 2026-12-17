@@ -204,6 +204,8 @@
   --warning-hover: #9f5a18;
   --ok-text: #ffffff;
   --warn-text: #ffffff;
+  /* Pastilles d'avertissement : fond orange uni (le texte blanc reste lisible). */
+  --warn-bg: #b8691d;
   --danger-soft-text: #a51f25;
   --danger-button-text: #a51f25;
 }
