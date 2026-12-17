@@ -4,10 +4,11 @@ Ce dossier est **versionné** : il contient les profils d'exemple livrés avec
 GalliJobs Search. Il ne contient **aucune donnée personnelle**.
 
 - `exemple/settings.json` est copié au premier démarrage d'une installation
-  neuve vers `JobAggregator/data/profiles/exemple/`. Le profil est **vierge** :
-  aucun terme de recherche, aucun mot-clé (autorisé ou interdit) et aucun
-  scoring. Seuls les réglages génériques sont livrés (quelques sites fiables,
-  France, filtres contrat/durée/télétravail par défaut, fréquence 24 h).
+  neuve vers `JobAggregator/data/profiles/exemple/`. Il illustre une recherche
+  complète sur le métier **boulanger** : termes de recherche, mots-clés
+  autorisés et interdits, malus et scoring titre/description, sources
+  françaises (Indeed, HelloWork, APEC, Jooble), rayon de 30 km autour de
+  Paris, contrats CDI/CDD/intérim, présentiel et fréquence 24 h.
 - Le profil créé est un profil **normal** : il peut être renommé, dupliqué,
   désactivé ou supprimé depuis l'interface, comme n'importe quel autre profil.
   L'application impose simplement qu'il reste au moins un profil.

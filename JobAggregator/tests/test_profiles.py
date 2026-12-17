@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config
+import dedup
 import profiles
 
 BAT_MODEL = (
@@ -404,7 +405,7 @@ class EnsureProfilesTests(unittest.TestCase):
         )
 
 class ShippedTemplateTests(unittest.TestCase):
-    """Le modèle livré doit être présent, lisible et vierge dans le dépôt."""
+    """Le modèle livré doit être présent, lisible et documenté dans le dépôt."""
 
     def _template(self) -> dict:
         template = (
@@ -419,19 +420,44 @@ class ShippedTemplateTests(unittest.TestCase):
     def test_example_template_is_valid(self) -> None:
         self.assertIn("search", self._template())
 
-    def test_example_template_starts_blank(self) -> None:
-        """Une installation neuve ne doit livrer aucun terme ni mot-clé."""
+    def test_example_template_documents_a_trade(self) -> None:
+        """Le modèle illustre une recherche complète (métier boulanger)."""
         data = self._template()
-        self.assertEqual(data["search"]["search_terms"], [])
+        self.assertTrue(set(data["search"]["sites"]) <= set(config.SITES))
+        self.assertTrue(data["search"]["search_terms"])
         for key in (
             "title_keywords",
             "description_keywords",
             "reject_keywords",
             "description_reject_keywords",
         ):
-            self.assertEqual(data["filters"][key], [])
+            self.assertTrue(data["filters"][key], key)
         for key in ("title_scores", "description_scores", "penalty_scores"):
-            self.assertEqual(data["scoring"][key], {})
+            self.assertTrue(data["scoring"][key], key)
+
+    def test_example_template_keywords_are_normalised(self) -> None:
+        """Mots-clés et malus suivent la normalisation de l'interface."""
+        data = self._template()
+        keywords = (
+            list(data["filters"]["title_keywords"])
+            + list(data["filters"]["description_keywords"])
+            + list(data["filters"]["reject_keywords"])
+            + list(data["filters"]["description_reject_keywords"])
+            + list(data["scoring"]["title_scores"])
+            + list(data["scoring"]["description_scores"])
+            + list(data["scoring"]["penalty_scores"])
+        )
+        for keyword in keywords:
+            self.assertEqual(keyword, dedup.normalize_text(keyword), keyword)
+
+    def test_example_template_scores_are_signed(self) -> None:
+        """Bonus positifs, malus négatifs : le scoring reste lisible."""
+        scoring = self._template()["scoring"]
+        for key in ("title_scores", "description_scores"):
+            for keyword, points in scoring[key].items():
+                self.assertGreater(points, 0, keyword)
+        for keyword, points in scoring["penalty_scores"].items():
+            self.assertLess(points, 0, keyword)
 
 
 if __name__ == "__main__":

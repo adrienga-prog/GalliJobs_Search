@@ -132,8 +132,9 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
 - **Installation neuve = données propres** : par défaut, l'installateur ne
   copie **aucun** profil, historique, webhook ou cookie, même si le dossier
   source en contient. Le premier démarrage crée uniquement le profil
-  d'exemple `exemple`, livré **vierge** (aucun terme de recherche, mot-clé ni
-  scoring). Pour importer les données d'une installation
+  d'exemple `exemple`, qui contient une recherche type **boulanger** (termes,
+  mots-clés autorisés et interdits, malus, scoring) à adapter ou à vider.
+  Pour importer les données d'une installation
   existante, répondez **Oui** à la question d'import ou lancez l'installateur
   avec `-ImportData` (option `-NoData` pour forcer une installation propre).
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /
@@ -315,13 +316,14 @@ webhook Discord.
 
 Le profil livré :
 
-- **`exemple`** : profil **vierge** au premier démarrage (aucun terme de
-  recherche, aucun mot-clé autorisé/interdit, scoring vide), avec des réglages
-  génériques : Indeed, HelloWork, WTTJ, Profil Culture, AFJV et ArtStation,
-  France, filtres contrat/durée/télétravail par défaut,
-  fréquence 24 h.
-  Aucun webhook (à renseigner dans l'interface). Il sert de point de départ
-  et peut être supprimé : il n'est pas recréé ensuite.
+- **`exemple`** : recherche type **boulanger** au premier démarrage — termes
+  (`Boulanger`, `Boulangerie`, `Ouvrier boulanger`, `Responsable de fournil`),
+  mots-clés autorisés (fournil, pétrissage, levain…), mots-clés interdits
+  (vendeur, caissier, libre service…), malus (industriel, surgelé, snacking…)
+  et scoring titre/description. Réglages : Indeed, HelloWork, APEC et Jooble,
+  France, rayon de 30 km autour de Paris, CDI/CDD/intérim, présentiel,
+  fréquence 24 h. Aucun webhook (à renseigner dans l'interface). Il sert de
+  point de départ et peut être supprimé : il n'est pas recréé ensuite.
 
 ## Réglages importants (`config.py`)
 

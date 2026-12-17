@@ -3,15 +3,18 @@
     "sites": [
       "indeed",
       "hellowork",
-      "wttj",
-      "profilculture",
-      "afjv",
-      "artstation"
+      "apec",
+      "jooble"
     ],
-    "search_terms": [],
+    "search_terms": [
+      "Boulanger",
+      "Boulangerie",
+      "Ouvrier boulanger",
+      "Responsable de fournil"
+    ],
     "location": "France",
     "country_indeed": "france",
-    "distance_km": 100,
+    "distance_km": 30,
     "reference_city": "Paris",
     "results_wanted": 25,
     "search_delay_seconds": 3.0,
@@ -24,30 +27,96 @@
     "verbose_jobspy": 1
   },
   "filters": {
-    "title_keywords": [],
-    "description_keywords": [],
-    "reject_keywords": [],
-    "description_reject_keywords": [],
+    "title_keywords": [
+      "boulangere",
+      "chef boulanger",
+      "responsable de fournil",
+      "tourier",
+      "viennoiserie"
+    ],
+    "description_keywords": [
+      "petrissage",
+      "faconnage",
+      "cuisson",
+      "fournil",
+      "levain",
+      "baguette",
+      "viennoiserie",
+      "haccp",
+      "hygiene alimentaire",
+      "travail de nuit",
+      "production artisanale"
+    ],
+    "reject_keywords": [
+      "vendeur",
+      "vendeuse",
+      "caissier",
+      "caissiere",
+      "employe libre service",
+      "agent de production",
+      "operateur",
+      "chauffeur",
+      "livreur",
+      "chef de rayon"
+    ],
+    "description_reject_keywords": [
+      "boulangerie industrielle",
+      "pain surgele",
+      "surgele",
+      "snacking",
+      "mise en rayon",
+      "libre service"
+    ],
     "contract_types": [
       "cdi",
       "cdd",
-      "freelance"
+      "interim"
     ],
     "work_durations": [
       "fulltime",
       "parttime"
     ],
     "remote_modes": [
-      "none",
-      "partial",
-      "full"
+      "none"
     ],
-    "min_description_hits": 2
+    "min_description_hits": 3
   },
   "scoring": {
-    "title_scores": {},
-    "description_scores": {},
-    "penalty_scores": {}
+    "title_scores": {
+      "boulanger": 50,
+      "boulangere": 50,
+      "ouvrier boulanger": 50,
+      "chef boulanger": 45,
+      "responsable de fournil": 40,
+      "tourier": 35,
+      "viennoiserie": 25,
+      "fournil": 20,
+      "patissier": 15
+    },
+    "description_scores": {
+      "petrissage": 15,
+      "faconnage": 15,
+      "cuisson": 12,
+      "fournil": 12,
+      "levain": 12,
+      "baguette": 10,
+      "viennoiserie": 10,
+      "haccp": 8,
+      "hygiene alimentaire": 8,
+      "production artisanale": 8,
+      "travail de nuit": 6,
+      "recette": 5
+    },
+    "penalty_scores": {
+      "vente": -20,
+      "caisse": -15,
+      "grande surface": -20,
+      "industriel": -30,
+      "surgele": -25,
+      "snacking": -25,
+      "livraison": -20,
+      "temps partiel": -10
+    }
   },
   "discord": {
     "min_score": 30,

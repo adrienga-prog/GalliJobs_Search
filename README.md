@@ -100,7 +100,9 @@ Démarrage automatique à l'ouverture de session : lancez
 
 Un profil représente un métier ou un univers de recherche (3D, drone,
 transport…), avec ses propres réglages, son historique et son webhook Discord.
-Une installation neuve contient un profil `exemple` vierge.
+Une installation neuve contient un profil `exemple` : une recherche type
+boulanger (termes, mots-clés autorisés et interdits, malus, scoring) à
+adapter ou à supprimer.
 
 - **+ Nouveau** : crée un profil vierge.
 - **Favoris** : accès rapide depuis le haut de la page.
