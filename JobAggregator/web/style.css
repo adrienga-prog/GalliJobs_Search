@@ -1190,18 +1190,14 @@ button.danger {
 }
 button.danger:hover { background: var(--danger-button-hover); }
 /* Thème clair : les boutons rouges du contenu (Supprimer, Fermer, Effacer…)
-   passent sur fond brique avec un filet rouge et un texte blanc ; le survol
-   éclaircit légèrement le fond. Le filet complet est reposé avec !important
-   car la feuille supprime ensuite toutes les bordures. Le bandeau du haut
-   garde son style rouge translucide. */
+   passent sur fond brique avec un texte blanc ; le survol éclaircit légèrement
+   le fond. Le bandeau du haut garde son style rouge translucide. */
 :root[data-theme="light"] main button.danger {
   background: #804343;
-  border: var(--border-width) solid var(--danger) !important;
   color: #ffffff;
 }
 :root[data-theme="light"] main button.danger:hover {
   background: #93504f;
-  border: var(--border-width) solid var(--danger) !important;
 }
 
 /* Barre d'action fixe : n'apparaît que lorsqu'un réglage a changé. */
