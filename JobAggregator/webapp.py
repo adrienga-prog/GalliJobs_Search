@@ -1285,6 +1285,19 @@ def backoffice_allowed(address: str) -> bool:
     return _normalize_mac(BACKOFFICE_MAC) in _client_macs(address)
 
 
+def drop_element(html: str, element_id: str) -> str:
+    """Retire d'un document HTML l'élément portant cet identifiant.
+
+    Sert à ne pas envoyer la pastille Backoffice aux clients dont l'adresse MAC
+    n'est pas autorisée : le bouton n'existe alors pas dans la page.
+    """
+    pattern = re.compile(
+        rf"[ \t]*<a\b[^>]*\bid=\"{re.escape(element_id)}\"[^>]*>.*?</a>[ \t]*\r?\n?",
+        re.S,
+    )
+    return pattern.sub("", html)
+
+
 class SettingsHandler(BaseHTTPRequestHandler):
     """Serveur HTTP minimal : page de réglages + API JSON."""
 
@@ -1323,12 +1336,19 @@ class SettingsHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_static(self, filename: str, content_type: str) -> None:
+    def _send_static(
+        self, filename: str, content_type: str, drop_id: str | None = None
+    ) -> None:
+        """Envoie un fichier de web/ ; drop_id retire l'élément correspondant."""
         path = WEB_DIR / filename
         if not path.is_file():
             self.send_error(HTTPStatus.NOT_FOUND, "Fichier introuvable")
             return
-        body = path.read_bytes()
+        if drop_id:
+            html = path.read_text(encoding="utf-8")
+            body = drop_element(html, drop_id).encode("utf-8")
+        else:
+            body = path.read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -1403,7 +1423,14 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_image(filename, content_type)
         elif path in STATIC_FILES:
             filename, content_type = STATIC_FILES[path]
-            self._send_static(filename, content_type)
+            # La pastille Backoffice n'est envoyée qu'à la machine autorisée.
+            hidden = (
+                "backoffice-link"
+                if filename == "settings.html"
+                and not backoffice_allowed(self.client_address[0])
+                else None
+            )
+            self._send_static(filename, content_type, hidden)
         else:
             self.send_error(HTTPStatus.NOT_FOUND, "Page inconnue")
 

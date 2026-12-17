@@ -185,6 +185,22 @@ class BackofficeHttpTests(unittest.TestCase):
             status, _body = self.get("/app.js")
             self.assertEqual(status, 200)
 
+    def test_backoffice_button_is_hidden_from_another_mac(self) -> None:
+        with mock.patch.object(webapp, "_client_macs", return_value={FOREIGN}):
+            status, body = self.get("/")
+
+        self.assertEqual(status, 200)
+        self.assertNotIn("backoffice-link", body)
+        self.assertNotIn('href="/admin"', body)
+
+    def test_backoffice_button_is_shown_to_the_authorized_mac(self) -> None:
+        with mock.patch.object(webapp, "_client_macs", return_value={ALLOWED}):
+            status, body = self.get("/")
+
+        self.assertEqual(status, 200)
+        self.assertIn('id="backoffice-link"', body)
+        self.assertIn('href="/admin"', body)
+
 
 if __name__ == "__main__":
     unittest.main()

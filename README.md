@@ -232,8 +232,9 @@ l'édition à droite.
 - **Enregistrer** écrit `data/ui_theme.json` ; **Réinitialiser tout** retrouve
   l'interface d'origine.
 - **Accès réservé** : le backoffice et l'enregistrement du thème ne répondent
-  qu'à l'appareil dont une carte réseau porte l'adresse MAC autorisée (réponse
-  403 depuis toute autre machine).
+  qu'à l'appareil dont une carte réseau porte l'adresse MAC autorisée. Depuis
+  toute autre machine, la pastille **Backoffice** n'apparaît pas dans le bandeau
+  et la page répond 403.
 
 ## Fichiers
 
