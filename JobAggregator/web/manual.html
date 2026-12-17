@@ -366,6 +366,8 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <ul>
         <li><strong>Mots-clés autorisés supplémentaires</strong> : un mot-clé par ligne, normalisé automatiquement (minuscules, sans accents). La liste peut rester vide.</li>
         <li><strong>Mots-clés interdits</strong> : rejettent une offre dès qu’un mot apparaît dans son titre, son entreprise ou sa description.</li>
+        <li><strong>Générer les mots-clés</strong> : le bouton remplit les deux listes à partir des termes de recherche. La liste <em>Source des mots-clés</em> choisit le générateur local (gratuit, hors ligne) ou l’assistant IA, qui ajoute synonymes, outils et mots-clés interdits. Le générateur complète la liste existante sans l’effacer.</li>
+        <li><strong>Assistant IA</strong> (facultatif) : carte dédiée avec fournisseur, adresse de l’API compatible OpenAI, modèle et clé. Ollama et LM Studio fonctionnent sans clé ; une clé OpenAI, Mistral, Groq ou OpenRouter reste sur ce PC (<code>data/ai_api_key.txt</code>).</li>
         <li><strong>Types de contrat acceptés</strong> : CDI, CDD, freelance, stage, intérim, alternance. Le contrat est déduit du titre (« Graphiste CDI »), sinon de la description, sinon du type fourni par la plateforme.</li>
         <li><strong>Durée du travail</strong> : temps plein, temps partiel (« temps partiel », « mi-temps », type de la plateforme).</li>
         <li><strong>Télétravail</strong> : pas de télétravail, partiel (hybride), complet (100 % télétravail). Le mode vient du champ de la plateforme puis, à défaut, du texte de l’annonce.</li>

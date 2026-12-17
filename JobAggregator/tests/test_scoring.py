@@ -74,6 +74,15 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn("technicien de surface", keywords)
         self.assertNotIn("de", keywords)
 
+    def test_short_acronyms_are_kept(self) -> None:
+        keywords = scoring.generate_keywords_from_terms(["3D Artist", "Artiste 3D"])
+        self.assertIn("3d artist", keywords)
+        self.assertIn("3d", keywords)
+
+    def test_word_plural_adds_its_singular(self) -> None:
+        keywords = scoring.generate_keywords_from_terms(["storyboards 3d"])
+        self.assertIn("storyboard", keywords)
+
 
 class GeneratedBaremeTests(unittest.TestCase):
     def setUp(self) -> None:

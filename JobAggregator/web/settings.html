@@ -276,6 +276,19 @@
           son entreprise ou sa description. Les listes sont normalisées
           automatiquement (minuscules, sans accents).
         </p>
+        <div class="grid">
+          <label class="field">
+            <span>Source des mots-clés</span>
+            <select id="keywords-provider">
+              <option value="local">Générateur local (rapide, gratuit)</option>
+              <option value="ai">Assistant IA (synonymes et outils)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Contexte pour l’IA (facultatif)</span>
+            <input id="keywords-context" type="text" spellcheck="false" placeholder="Ex. : archviz, studio, France, temps plein">
+          </label>
+        </div>
         <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <div class="grid">
           <label class="field">
@@ -286,6 +299,46 @@
             <span>Mots-clés interdits</span>
             <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
           </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>🤖 Assistant IA (facultatif)</h2>
+          <span id="ai-badge" class="badge">…</span>
+        </div>
+        <p class="hint">
+          Le générateur local ne réutilise que les mots de vos termes de
+          recherche. L’assistant IA complète la liste avec les synonymes métier,
+          les intitulés proches et les outils, puis propose des mots-clés
+          interdits. Il faut une clé API (OpenAI, Mistral, Groq, OpenRouter…)
+          ou un serveur local gratuit (Ollama, LM Studio). La clé reste sur ce
+          PC, dans <code>data/ai_api_key.txt</code>, et n’est jamais affichée
+          ensuite.
+        </p>
+        <div class="grid">
+          <label class="field">
+            <span>Fournisseur</span>
+            <select id="ai-preset"><option value="">Personnalisé…</option></select>
+          </label>
+          <label class="field">
+            <span>Adresse de l’API (compatible OpenAI)</span>
+            <input id="ai-base-url" type="url" spellcheck="false" placeholder="https://api.openai.com/v1">
+          </label>
+          <label class="field">
+            <span>Modèle</span>
+            <input id="ai-model" type="text" spellcheck="false" placeholder="gpt-4o-mini">
+          </label>
+          <label class="field">
+            <span>Clé API (facultative pour un serveur local)</span>
+            <input id="ai-api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="sk-…">
+          </label>
+        </div>
+        <p class="hint status-line"><span>Clé :</span> <span id="ai-key-badge" class="badge">…</span></p>
+        <div class="inline-actions">
+          <button type="button" id="ai-save">Enregistrer et activer</button>
+          <button type="button" id="ai-test">Tester la connexion</button>
+          <span class="hint">Un appel court vérifie l’adresse, la clé et le modèle.</span>
         </div>
       </section>
 

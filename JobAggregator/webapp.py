@@ -40,6 +40,7 @@ from urllib.parse import urlsplit
 from jobspy.model import Site
 
 import activity
+import ai_assist
 import config
 import debug_log
 import discord_sender
@@ -779,6 +780,83 @@ def _payload_terms(payload: dict) -> list[str]:
     return [term for term in terms if term]
 
 
+def merge_keywords(*groups: object) -> list[str]:
+    """Fusionne des listes de mots-clés sans doublon, dans l'ordre reçu."""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        for value in _clean_strings(group):
+            keyword = " ".join(normalize_text(value).split())
+            if not keyword or keyword in seen:
+                continue
+            seen.add(keyword)
+            merged.append(keyword)
+    return merged
+
+
+def generate_keywords(
+    terms: list[str],
+    provider: str = "local",
+    context: str = "",
+    reject: object = None,
+    existing: object = None,
+) -> dict:
+    """Génère les mots-clés du profil : local, IA, ou IA avec repli local.
+
+    Renvoie {"keywords", "reject_keywords", "source", "model", "warnings"}.
+    Les mots-clés déjà saisis (`existing`) sont toujours conservés : le
+    générateur complète la liste, il ne l'écrase pas.
+    Lève ValueError quand aucune liste exploitable n'est produite.
+    """
+    provider = (provider or "local").strip().lower()
+    reject_keywords = _clean_keywords(reject)
+    local = scoring.generate_keywords_from_terms(terms)
+    keep = merge_keywords(local, existing)
+
+    if provider != "ai":
+        if not keep:
+            raise ValueError(
+                "Les termes de recherche ne contiennent aucun mot exploitable "
+                "pour les mots-clés."
+            )
+        return {
+            "keywords": keep,
+            "reject_keywords": [],
+            "source": "local",
+            "model": None,
+            "warnings": [],
+        }
+
+    warnings: list[str] = []
+    ai_keywords: list[str] = []
+    ai_reject: list[str] = []
+    model: str | None = None
+    try:
+        generated = ai_assist.generate_keywords(
+            terms, context=context, reject=reject_keywords, existing=keep
+        )
+        ai_keywords = generated["keywords"]
+        ai_reject = generated["reject_keywords"]
+        model = ai_assist.load_settings()["model"]
+    except (ai_assist.AIAssistError, OSError) as exc:
+        warnings.append(f"Assistant IA indisponible : {exc}")
+
+    keywords = merge_keywords(keep, ai_keywords)
+    if not keywords:
+        if warnings:
+            raise ValueError(warnings[0])
+        raise ValueError(
+            "L'IA n'a proposé aucun mot-clé exploitable pour ces termes."
+        )
+    return {
+        "keywords": keywords,
+        "reject_keywords": ai_reject,
+        "source": "ai" if ai_keywords else "local",
+        "model": model if ai_keywords else None,
+        "warnings": warnings,
+    }
+
+
 def _clamp_int(value: object, default: int, minimum: int, maximum: int) -> int:
     try:
         number = int(value)  # type: ignore[arg-type]
@@ -1149,6 +1227,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(run_status())
         elif path == "/api/debug":
             self._send_json(debug_log.status())
+        elif path == "/api/ai":
+            self._send_json(ai_assist.public_state())
         elif path == "/debug.log":
             self._send_download(debug_log.LOG_FILE, "galliJobs-debug.log")
         elif path == "/favicon.ico":
@@ -1199,6 +1279,50 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 "Journal de débogage : %s", "activé" if enabled else "désactivé"
             )
             self._send_json(state)
+            return
+
+        if self.path == "/api/ai":
+            try:
+                state = ai_assist.save_settings(
+                    base_url=payload.get("base_url"),
+                    model=payload.get("model"),
+                    timeout_seconds=payload.get("timeout_seconds"),
+                )
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            except OSError as exc:
+                self._send_json(
+                    {"errors": [f"Réglages IA non enregistrés : {exc}"]},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+                return
+            if "api_key" in payload:
+                try:
+                    state = ai_assist.save_api_key(payload.get("api_key"))
+                except OSError as exc:
+                    self._send_json(
+                        {"errors": [f"Clé API non enregistrée : {exc}"]},
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                    )
+                    return
+            logger.info(
+                "Assistant IA : %s (modèle %s).",
+                "prêt" if state["ready"] else "à configurer",
+                state["model"],
+            )
+            self._send_json(state)
+            return
+
+        if self.path == "/api/ai/test":
+            try:
+                answer = ai_assist.test_connection()
+            except ai_assist.AIAssistError as exc:
+                logger.warning("Test de l'assistant IA : %s", exc)
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_GATEWAY)
+                return
+            logger.info("Test de l'assistant IA : OK.")
+            self._send_json({"ok": True, "message": answer})
             return
 
         if self.path == "/api/run/all":
@@ -1533,26 +1657,28 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                 )
                 return
-            keywords = scoring.generate_keywords_from_terms(terms)
-            if not keywords:
-                self._send_json(
-                    {
-                        "errors": [
-                            (
-                                "Les termes de recherche ne contiennent aucun mot "
-                                "exploitable pour les mots-clés."
-                            )
-                        ]
-                    },
-                    HTTPStatus.BAD_REQUEST,
+            provider = str(payload.get("provider") or "local").strip().lower()
+            context = str(payload.get("context") or "").strip()[:600]
+            try:
+                result = generate_keywords(
+                    terms,
+                    provider=provider,
+                    context=context,
+                    reject=payload.get("reject_keywords"),
+                    existing=payload.get("current_keywords"),
                 )
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
                 return
             logger.info(
-                "Mots-clés générés depuis %s terme(s) : %s mot(s)-clé(s).",
+                "Mots-clés générés (%s) depuis %s terme(s) : %s autorisé(s), "
+                "%s interdit(s).",
+                result["source"],
                 len(terms),
-                len(keywords),
+                len(result["keywords"]),
+                len(result["reject_keywords"]),
             )
-            self._send_json({"keywords": keywords})
+            self._send_json(result)
             return
 
         if self.path == "/api/scoring/generate":

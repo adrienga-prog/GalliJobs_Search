@@ -96,6 +96,31 @@ TITLE_WORD_SCORE = 25
 DESCRIPTION_TERM_SCORE = 15
 DESCRIPTION_WORD_SCORE = 10
 GENERATOR_MIN_WORD = 4
+# Acronymes et sigles plus courts que GENERATOR_MIN_WORD mais décisifs pour un
+# métier : sans eux, « 3D Artist » ne produisait pas le mot-clé « 3d ».
+GENERATOR_SHORT_TOKENS = {
+    "2d",
+    "3d",
+    "3ds",
+    "ar",
+    "av",
+    "bim",
+    "cad",
+    "cae",
+    "cgi",
+    "dao",
+    "gis",
+    "hse",
+    "rh",
+    "sfx",
+    "sig",
+    "ue4",
+    "ue5",
+    "vfx",
+    "vr",
+    "vj",
+    "web",
+}
 
 # Points par mot-clé de DESCRIPTION.
 DESCRIPTION_SCORES: dict[str, int] = {}
@@ -187,7 +212,8 @@ def _term_keywords(raw_term: object) -> tuple[str, list[str]]:
     words = [
         token
         for token in tokens
-        if len(token) >= GENERATOR_MIN_WORD and token not in GENERATOR_STOPWORDS
+        if (len(token) >= GENERATOR_MIN_WORD or token in GENERATOR_SHORT_TOKENS)
+        and token not in GENERATOR_STOPWORDS
     ]
     return " ".join(tokens), words
 
@@ -233,6 +259,10 @@ def generate_from_terms(terms: list[str]) -> dict[str, dict[str, int]]:
                 continue
             _add_score(title, word, TITLE_WORD_SCORE)
             _add_score(description, word, DESCRIPTION_WORD_SCORE)
+            # « storyboards » doit aussi attraper « storyboard ».
+            if len(word) > 4 and word[-1] in {"s", "x"}:
+                _add_score(title, word[:-1], TITLE_WORD_SCORE)
+                _add_score(description, word[:-1], DESCRIPTION_WORD_SCORE)
 
     return {
         "title_scores": ordered(title),

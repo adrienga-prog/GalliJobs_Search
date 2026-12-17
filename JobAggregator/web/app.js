@@ -33,6 +33,8 @@ try {
   activityButtonUnlocked = false;
 }
 let scheduleBannerState = { schedule: {}, configured: false };
+// État de l'assistant IA (réglages globaux, communs à tous les profils).
+let aiState = null;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -1252,6 +1254,7 @@ async function load() {
       );
     }
     await loadDebugStatus();
+    await loadAiState();
     await refreshStatus();
     await loadActivity();
     await pollRun();
@@ -1584,6 +1587,134 @@ async function pollRun() {
   }
 }
 
+function aiBadge(element, text, ok) {
+  if (!element) return;
+  element.textContent = text;
+  element.className = "badge " + (ok ? "ok" : "warn");
+}
+
+function renderAiPresets(presets, currentBaseUrl) {
+  const select = $("ai-preset");
+  if (!select) return;
+  select.innerHTML = "";
+  const custom = document.createElement("option");
+  custom.value = "";
+  custom.textContent = "Personnalisé…";
+  select.appendChild(custom);
+  let matched = "";
+  (presets || []).forEach((preset) => {
+    const option = document.createElement("option");
+    option.value = preset.id;
+    option.textContent = preset.label;
+    option.dataset.baseUrl = preset.base_url;
+    option.dataset.model = preset.model;
+    select.appendChild(option);
+    if ((currentBaseUrl || "").replace(/\/$/, "") === preset.base_url) {
+      matched = preset.id;
+    }
+  });
+  select.value = matched;
+}
+
+function updateKeywordProviderAvailability() {
+  const select = $("keywords-provider");
+  if (!select) return;
+  const option = select.querySelector('option[value="ai"]');
+  if (!option) return;
+  const ready = Boolean(aiState && aiState.ready);
+  option.disabled = !ready;
+  option.textContent = ready
+    ? "Assistant IA (synonymes et outils)"
+    : "Assistant IA (à configurer plus bas)";
+  if (!ready && select.value === "ai") {
+    select.value = "local";
+  }
+}
+
+function renderAiState(state) {
+  aiState = state || {};
+  aiBadge($("ai-badge"), aiState.ready ? "prêt" : "à configurer", Boolean(aiState.ready));
+  aiBadge(
+    $("ai-key-badge"),
+    aiState.env_key
+      ? "fournie par la variable d’environnement"
+      : aiState.key_configured
+      ? "enregistrée sur ce PC"
+      : aiState.local
+      ? "inutile pour un serveur local"
+      : "absente",
+    Boolean(aiState.key_configured || aiState.env_key || aiState.local)
+  );
+  [
+    ["ai-base-url", aiState.base_url],
+    ["ai-model", aiState.model],
+  ].forEach(([id, value]) => {
+    const element = $(id);
+    if (element && document.activeElement !== element) {
+      element.value = value || "";
+    }
+  });
+  renderAiPresets(aiState.presets, aiState.base_url);
+  updateKeywordProviderAvailability();
+}
+
+async function loadAiState() {
+  try {
+    renderAiState(await api("/api/ai"));
+  } catch (error) {
+    aiBadge($("ai-badge"), "indisponible", false);
+  }
+}
+
+async function saveAiState() {
+  const button = $("ai-save");
+  button.disabled = true;
+  try {
+    const payload = {
+      base_url: $("ai-base-url").value.trim(),
+      model: $("ai-model").value.trim(),
+    };
+    const key = $("ai-api-key").value.trim();
+    if (key) {
+      payload.api_key = key;
+    }
+    renderAiState(
+      await api("/api/ai", { method: "POST", body: JSON.stringify(payload) })
+    );
+    $("ai-api-key").value = "";
+    toast("Réglages de l’assistant IA enregistrés.");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function testAiState() {
+  const button = $("ai-test");
+  button.disabled = true;
+  try {
+    const data = await api("/api/ai/test", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    toast(`Assistant IA joignable : « ${data.message || "OK"} ».`);
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("ai-preset").addEventListener("change", () => {
+  const option = $("ai-preset").selectedOptions[0];
+  if (!option || !option.dataset.baseUrl) return;
+  $("ai-base-url").value = option.dataset.baseUrl;
+  $("ai-model").value = option.dataset.model;
+});
+$("ai-save").addEventListener("click", saveAiState);
+$("ai-test").addEventListener("click", testAiState);
+
 $("generate-keywords").addEventListener("click", async () => {
   const terms = lines($("terms"));
   if (!terms.length) {
@@ -1597,25 +1728,43 @@ $("generate-keywords").addEventListener("click", async () => {
   }
 
   const button = $("generate-keywords");
+  const provider = $("keywords-provider").value;
   button.disabled = true;
   try {
     const data = await api("/api/keywords/generate", {
       method: "POST",
-      body: JSON.stringify({ terms }),
+      body: JSON.stringify({
+        terms,
+        provider,
+        context: $("keywords-context").value.trim(),
+        current_keywords: lines($("keywords")),
+        reject_keywords: lines($("reject-keywords")),
+      }),
     });
     const keywords = data.keywords || [];
     setKeywordLines(keywords);
     const added = lines($("keywords")).length;
+    const rejected = data.reject_keywords || [];
+    if (rejected.length) {
+      setLines(
+        $("reject-keywords"),
+        unique([...lines($("reject-keywords")), ...rejected])
+      );
+    }
     refreshSavedState();
-    toast(
-      added
-        ? `${added} mot(s)-clé(s) supplémentaire(s) généré(s).`
-        : "Aucun mot-clé supplémentaire : les termes de recherche suffisent déjà."
-    );
+    const source =
+      data.source === "ai" ? `l’IA (${data.model})` : "le générateur local";
+    const warnings = (data.warnings || []).join(" ");
+    const summary = added
+      ? `${added} mot(s)-clé(s) via ${source}` +
+        (rejected.length ? ` + ${rejected.length} interdit(s) proposé(s)` : "") +
+        "."
+      : "Aucun mot-clé supplémentaire : les termes de recherche suffisent déjà.";
+    toast(warnings ? `${summary} ${warnings}` : summary, warnings ? "error" : "success");
   } catch (error) {
     toast(error.message, "error");
   } finally {
-    button.disabled = false;
+    button.disabled = runRunning;
   }
 });
 

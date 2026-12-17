@@ -37,6 +37,7 @@ Le passage en version finale se fera explicitement en `1.0.0`.
 |---|---|
 | `v0.1.0` | première version stable de la beta |
 | `v0.1.1` | processus console silencieux (`CREATE_NO_WINDOW`) et état courant du livrable |
+| `v0.1.2` | générateur de mots-clés optimisé (acronymes `3d`, `cgi`…, pluriels) et assistant IA facultatif (API compatible OpenAI, Ollama / LM Studio) |
 
 Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
@@ -54,6 +55,7 @@ JobAggregator/
 ├── filters.py          # étape 3 : filtrage des offres
 ├── geo_filter.py       # étape 3b : exclusions DOM/Corse + filtre de distance
 ├── scoring.py          # étape 4 : score + tri
+├── ai_assist.py        # assistant IA facultatif (génération de mots-clés, API compatible OpenAI)
 ├── seen.py             # étape 5 : offres déjà vues
 ├── discord_sender.py   # étape 6 : envoi Discord via webhook
 ├── activity.py         # journal d'activité des événements et erreurs (par profil)
@@ -562,6 +564,41 @@ La fréquence de planification est dans la section `schedule` du même fichier.
 L'interface écoute uniquement sur `127.0.0.1` : elle
 n'est pas accessible depuis le réseau et ne doit pas être exposée telle
 quelle (pas d'authentification).
+
+### Générateur de mots-clés (local ou IA)
+
+Dans la carte **Filtre de pertinence**, la liste **Source des mots-clés**
+propose deux générateurs :
+
+- **Générateur local** (par défaut, gratuit, hors ligne) : il reprend les
+  termes de recherche, retire les mots vides et les mentions de contrat
+  (`H/F`, `CDI`…) puis ajoute chaque terme complet et ses mots significatifs
+  (acronymes courts comme `3d`, `cgi`, `vfx`, `ue5` compris). Le pluriel
+  évident ajoute son singulier. La liste déjà saisie n'est jamais effacée :
+  le générateur **complète** les mots-clés existants ;
+- **Assistant IA** (facultatif) : il envoie les termes de recherche (et le
+  contexte libre du champ voisin) à un modèle de langage qui propose des
+  synonymes métier, des intitulés proches et des outils, plus une liste de
+  **mots-clés interdits** ajoutée au champ correspondant. La fusion avec le
+  générateur local est automatique ; si l'IA est injoignable, l'interface
+  retombe sur le local et affiche l'avertissement.
+
+L'assistant se configure dans la carte **Assistant IA** : fournisseur
+(OpenAI, Mistral, Groq, OpenRouter…) ou serveur local gratuit (**Ollama**,
+**LM Studio**), adresse de l'API compatible OpenAI, modèle et clé. La clé
+n'est jamais renvoyée à la page : elle est conservée dans
+`data/ai_api_key.txt` (ignoré par Git), ou lue dans la variable
+d'environnement `GALLIJOBS_AI_API_KEY` (prioritaire). Le bouton **Tester la
+connexion** vérifie l'adresse, la clé et le modèle. Exemple gratuit avec
+Ollama :
+
+```powershell
+ollama pull mistral
+ollama serve
+```
+
+puis, dans l'interface : fournisseur **Ollama (local, gratuit)**,
+`http://127.0.0.1:11434/v1` et modèle `mistral` (aucune clé).
 
 ## Déduplication (étape 2)
 
