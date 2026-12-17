@@ -252,7 +252,7 @@ class FamilyIsolationTests(unittest.TestCase):
         self.assertIn("vray", suggestions["description"])
 
     def test_ui_artist_does_not_trigger_web_design(self) -> None:
-        # « UI Artist » (jeu vidéo) ne doit plus déclencher la famille web/UX.
+        # « UI Artist » (jeu vidéo) ne déclenche pas la famille web/UX.
         familles = lexicon.matched_families(["UI Artist"], self.profile)
         self.assertNotIn("web_design_ui", familles)
 

@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, Iterable
+from typing import Any
 
 import config
 
@@ -85,11 +86,12 @@ def entries(limit: int | None = None) -> list[dict[str, Any]]:
 
 def _entry_day(item: dict[str, Any]) -> str:
     """Jour (AAAA-MM-JJ) d'une entrée, d'après son horodatage."""
+    finished_at = item.get("finished_at")
+    if not isinstance(finished_at, (int, float, str)):
+        return ""
     try:
-        return datetime.fromtimestamp(float(item.get("finished_at"))).strftime(
-            "%Y-%m-%d"
-        )
-    except (OSError, OverflowError, TypeError, ValueError):
+        return datetime.fromtimestamp(float(finished_at)).strftime("%Y-%m-%d")
+    except (OSError, OverflowError, ValueError):
         return ""
 
 

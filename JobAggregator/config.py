@@ -432,7 +432,7 @@ def indeed_country_label(value: object) -> str:
 def indeed_country_for_location(value: object) -> str:
     """Pays JobSpy déduit d'une localisation (« france » par défaut).
 
-    L'interface ne demande plus le pays : « Allemagne » donne « germany »,
+    Le pays n'est pas demandé par l'interface : « Allemagne » donne « germany »,
     « Paris » ou « Île-de-France » donnent « france ». Quand la localisation
     noie le pays dans une adresse (« Paris, Belgique », « Berlin, Allemagne »),
     le nom du pays est cherché mot à mot, du plus long au plus court.
