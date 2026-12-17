@@ -98,7 +98,7 @@ class ApecCookieUiTests(unittest.TestCase):
             )
 
 
-    def test_save_rejects_three_geo_exclusions(self) -> None:
+    def test_save_rejects_four_geo_exclusions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             profile = base / "archviz"
@@ -110,7 +110,12 @@ class ApecCookieUiTests(unittest.TestCase):
                     "search_terms": ["3D"],
                     "location": "France",
                     "country_indeed": "france",
-                    "geo_exclusions": ["dom_tom", "metropole", "corse"],
+                    "geo_exclusions": [
+                        "dom_tom",
+                        "metropole",
+                        "corse",
+                        "international",
+                    ],
                 },
                 "filters": {
                     "title_keywords": ["3D"],
@@ -141,7 +146,7 @@ class ApecCookieUiTests(unittest.TestCase):
 
             self.assertIsNone(saved)
             self.assertTrue(
-                any("deux exclusions" in error.lower() for error in errors)
+                any("trois exclusions" in error.lower() for error in errors)
             )
             self.assertFalse(settings_file.exists())
 

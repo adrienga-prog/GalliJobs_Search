@@ -513,7 +513,7 @@ Elle permet de régler :
   détectés dans l'annonce et restent indulgents : une offre sans mention est
   conservée ; et enfin quatre cases d'**exclusions géographiques** : **Ignorer
   les DOM TOM**, **Ignorer France métropolitaine**, **Ignorer la Corse** et
-  **Ignorer international** (0 à 2 cases maximum ; la Corse est traitée
+  **Ignorer international** (0 à 3 cases maximum ; la Corse est traitée
   séparément de la métropole). Un pays autre que la France
   désactive les exclusions françaises ;
 - **Filtre de pertinence** : les **termes de recherche** sont toujours utilisés
@@ -738,7 +738,7 @@ chaque offre, puis retire celles qui dépassent le rayon `DISTANCE_KM`.
 
 Les cases **Ignorer les DOM TOM**, **Ignorer France métropolitaine**,
 **Ignorer la Corse** et **Ignorer international** s'appliquent avant le calcul
-de distance et retirent les offres des zones cochées (0 à 2 cases maximum). La
+de distance et retirent les offres des zones cochées (0 à 3 cases maximum). La
 Corse est une zone distincte de la France métropolitaine ; une localisation
 inconnue reste conservée par sécurité. « Ignorer international » retire les
 offres dont la localisation désigne clairement un pays étranger. Ces exclusions

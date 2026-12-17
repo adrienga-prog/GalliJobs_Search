@@ -109,9 +109,9 @@ DISTANCE_IGNORE_HYBRID = False
 # Zones géographiques que l'utilisateur peut exclure en plus du rayon de
 # distance. Valeurs autorisées : "dom_tom", "metropole", "corse",
 # "international". La Corse est volontairement une zone distincte de la
-# métropole : les exclusions ne peuvent pas être toutes cumulées (maximum 2).
+# métropole : les exclusions ne peuvent pas être toutes cumulées (maximum 3).
 GEO_EXCLUSIONS: list[str] = []
-GEO_EXCLUSIONS_MAX = 2
+GEO_EXCLUSIONS_MAX = 3
 GEO_EXCLUSIONS_VALUES = ("dom_tom", "metropole", "corse", "international")
 
 # Recherche internationale : les exclusions DOM-TOM / métropole / Corse ne

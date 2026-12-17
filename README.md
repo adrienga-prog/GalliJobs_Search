@@ -124,7 +124,7 @@ neuve contient un profil `exemple` vierge.
 - **Ancienneté max** : nombre de jours pendant lesquels une offre est encore
   recherchée.
 - **Exclusions géographiques** : DOM-TOM, France métropolitaine, Corse ou
-  international (2 cases maximum).
+  international (3 cases maximum).
 
 > Un nombre d'offres trop faible vient souvent de la distance, de la ville de
 > référence ou des exclusions : vérifiez-les avant de conclure qu'une source ne

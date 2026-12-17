@@ -784,7 +784,7 @@ def current_settings() -> dict:
         if isinstance(values, dict):
             base[section].update(values)
 
-    # Limite les exclusions aux zones reconnues et à deux cases cochées.
+    # Limite les exclusions aux zones reconnues et à trois cases cochées.
     base["search"]["geo_exclusions"] = config._as_geo_exclusions(
         base["search"].get("geo_exclusions")
     )
@@ -996,9 +996,9 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     geo_exclusions = list(dict.fromkeys(geo_exclusions))
     if len(geo_exclusions) > config.GEO_EXCLUSIONS_MAX:
         errors.append(
-            "Cochez au maximum deux exclusions géographiques parmi "
-            "« Ignorer les DOM TOM », « Ignorer France métropolitaine » "
-            "et « Ignorer la Corse »."
+            "Cochez au maximum trois exclusions géographiques parmi "
+            "« Ignorer les DOM TOM », « Ignorer France métropolitaine », "
+            "« Ignorer la Corse » et « Ignorer international »."
         )
 
     title_keywords = _clean_keywords(filter_values.get("title_keywords"))

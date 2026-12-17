@@ -397,15 +397,15 @@ function limitGeoExclusions(notify = false) {
     ...document.querySelectorAll('input[name="geo-exclusion"]'),
   ];
   const checked = checkboxes.filter((checkbox) => checkbox.checked);
-  if (checked.length <= 2) {
+  if (checked.length <= 3) {
     return true;
   }
-  checked.slice(2).forEach((checkbox) => {
+  checked.slice(3).forEach((checkbox) => {
     checkbox.checked = false;
   });
   if (notify) {
     toast(
-      "Deux exclusions géographiques maximum. Décochez une option avant d’en cocher une autre.",
+      "Trois exclusions géographiques maximum. Décochez une option avant d’en cocher une autre.",
       "error"
     );
   }
@@ -442,7 +442,7 @@ function updateGeoExclusionAvailability() {
   if (hint) {
     hint.textContent = foreign
       ? "Recherche hors de France : les exclusions géographiques françaises ne s’appliquent pas."
-      : "Cochez au maximum deux exclusions. Laissez tout décoché pour ne filtrer aucune zone. « Ignorer international » retire les offres hors de France.";
+      : "Cochez au maximum trois exclusions.";
   }
 }
 

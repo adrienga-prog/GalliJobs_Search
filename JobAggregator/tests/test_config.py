@@ -161,7 +161,7 @@ class SearchTermsSettingsTests(unittest.TestCase):
 
 
 class GeoExclusionSettingsTests(unittest.TestCase):
-    """Exclusions géographiques : valeurs autorisées et plafond de deux."""
+    """Exclusions géographiques : valeurs autorisées et plafond de trois."""
 
     def setUp(self) -> None:
         self._settings_file = config.SETTINGS_FILE
@@ -185,10 +185,18 @@ class GeoExclusionSettingsTests(unittest.TestCase):
             self._read_exclusions(["dom_tom", "corse"]), ["dom_tom", "corse"]
         )
 
-    def test_third_exclusion_is_ignored(self) -> None:
+    def test_three_exclusions_are_accepted(self) -> None:
         self.assertEqual(
             self._read_exclusions(["dom_tom", "metropole", "corse"]),
-            ["dom_tom", "metropole"],
+            ["dom_tom", "metropole", "corse"],
+        )
+
+    def test_fourth_exclusion_is_ignored(self) -> None:
+        self.assertEqual(
+            self._read_exclusions(
+                ["dom_tom", "metropole", "corse", "international"]
+            ),
+            ["dom_tom", "metropole", "corse"],
         )
 
     def test_unknown_and_duplicate_values_are_ignored(self) -> None:
