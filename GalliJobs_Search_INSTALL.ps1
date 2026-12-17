@@ -730,13 +730,24 @@ function Enable-Autostart {
 
 function Start-Interface {
     param([string]$Dir)
-    $launcher = Join-Path $Dir "JobAggregator\Demarrer_interface.bat"
+    $app = Join-Path $Dir "JobAggregator"
+    $launcher = Join-Path $app "Demarrer_interface.bat"
     if (-not (Test-Path -LiteralPath $launcher)) {
         Write-Warn "Lanceur introuvable : $launcher"
         return
     }
-    Start-Process -FilePath $launcher -WorkingDirectory (Join-Path $Dir "JobAggregator")
-    Write-Ok "Interface lancee (icone dans la zone de notification)."
+    # Le lanceur demarre l'icone et ouvre la page des que le serveur repond.
+    Start-Process -FilePath $launcher -WorkingDirectory $app
+    for ($i = 0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
+            Write-Ok "Interface lancee : http://127.0.0.1:8000/ (page ouverte dans le navigateur)."
+            return
+        }
+    }
+    Write-Warn "L'interface ne repond pas sur le port 8000."
+    Write-Warn ("Journal : " + (Join-Path $app "logs\interface.log"))
+    Write-Host "  Pour voir l'erreur : lancez 'GalliJobs Search.bat' (mode console)."
 }
 
 function Show-InstallInfo {

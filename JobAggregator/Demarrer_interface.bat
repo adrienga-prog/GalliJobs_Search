@@ -27,5 +27,19 @@ if errorlevel 1 (
 )
 
 :start
+rem L'icone demarre le serveur sans fenetre ; la page s'ouvre des qu'il repond.
 start "" "%PYTHONW%" tray_app.py
+powershell -NoProfile -Command "for ($i = 0; $i -lt 30; $i++) { if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) { exit 0 }; Start-Sleep -Seconds 1 }; exit 1"
+if errorlevel 1 goto :failed
+
+start "" http://127.0.0.1:8000/
 exit /b 0
+
+:failed
+echo.
+echo L'interface n'a pas repondu sur http://127.0.0.1:8000.
+echo Consultez logs\interface.log, ou lancez "GalliJobs Search.bat"
+echo pour voir les erreurs dans une fenetre.
+echo.
+pause
+exit /b 1

@@ -399,7 +399,8 @@ toucher au code :
 
 **Le plus simple** : ouvrir le dossier `JobAggregator` dans l'explorateur
 Windows et **double-cliquer sur `Demarrer_interface.bat`**. L'interface démarre
-**sans fenêtre** et affiche une **icône dans la zone de notification** :
+**sans fenêtre**, affiche une **icône dans la zone de notification** et la page
+s'ouvre dans le navigateur :
 
 - double-clic sur l'icône (ou « Ouvrir les réglages ») : ouvre
   `http://127.0.0.1:8000` ;

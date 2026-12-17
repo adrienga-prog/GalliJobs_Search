@@ -85,7 +85,8 @@ menu Démarrer → **GalliJobs Search** → **Désinstaller**, ou
 ## Démarrage
 
 1. Double-cliquez sur `Demarrer_interface.bat` : l'interface démarre sans
-   fenêtre et affiche une icône dans la zone de notification.
+   fenêtre, affiche une icône dans la zone de notification et la page s'ouvre
+   dans le navigateur.
 2. Double-cliquez sur l'icône pour ouvrir les réglages (clic droit : pause,
    reprise, quitter).
 3. Choisissez un profil, renseignez vos critères, puis cliquez sur
