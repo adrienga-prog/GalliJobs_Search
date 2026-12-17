@@ -33,7 +33,8 @@ class SettingsCartouchesTests(unittest.TestCase):
         names = []
         for tag in tags:
             match = re.search(r'data-cartouche="([^"]+)"', tag)
-            self.assertIsNotNone(match, tag)
+            if match is None:
+                self.fail(f"cartouche sans data-cartouche : {tag}")
             names.append(match.group(1))
         return names
 
