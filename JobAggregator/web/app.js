@@ -2306,6 +2306,82 @@ if (profileActiveButton) {
 }
 window.addEventListener("scroll", hideCursorTooltip, true);
 
+// ---------------------------------------------------------------------------
+// Cartouches d'explication
+// Chaque texte de bloc est un encadré refermable (croix). L'état fermé est
+// mémorisé par bloc dans le navigateur ; la pastille ⓘ le rouvre.
+// ---------------------------------------------------------------------------
+const CARTOUCHES_STORAGE_KEY = "galliJobsClosedCartouches";
+
+function readClosedCartouches() {
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(CARTOUCHES_STORAGE_KEY) || "[]"
+    );
+    if (!Array.isArray(stored)) return new Set();
+    return new Set(stored.filter((name) => typeof name === "string"));
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function writeClosedCartouches(closed) {
+  try {
+    window.localStorage.setItem(
+      CARTOUCHES_STORAGE_KEY,
+      JSON.stringify([...closed])
+    );
+  } catch (error) {
+    // Stockage local indisponible : l'état reste valable pour cette visite.
+  }
+}
+
+function cartoucheToggleFor(name) {
+  if (!name) return null;
+  return document.querySelector(
+    `.cartouche-toggle[data-cartouche-toggle="${name}"]`
+  );
+}
+
+function applyCartoucheState(cartouche, open, closed) {
+  const name = cartouche.dataset.cartouche || "";
+  const toggle = cartoucheToggleFor(name);
+  cartouche.hidden = !open;
+  if (toggle) {
+    toggle.hidden = open;
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+  if (!closed) return;
+  if (open) {
+    closed.delete(name);
+  } else {
+    closed.add(name);
+  }
+  writeClosedCartouches(closed);
+}
+
+function initCartouches() {
+  const closed = readClosedCartouches();
+  document.querySelectorAll(".cartouche").forEach((cartouche) => {
+    const name = cartouche.dataset.cartouche;
+    if (!name) return;
+    const close = cartouche.querySelector(".cartouche-close");
+    if (close) {
+      close.addEventListener("click", () =>
+        applyCartoucheState(cartouche, false, closed)
+      );
+    }
+    const toggle = cartoucheToggleFor(name);
+    if (toggle) {
+      toggle.addEventListener("click", () =>
+        applyCartoucheState(cartouche, true, closed)
+      );
+    }
+    applyCartoucheState(cartouche, !closed.has(name), null);
+  });
+}
+
+initCartouches();
 initTheme();
 applyUiTheme();
 load();

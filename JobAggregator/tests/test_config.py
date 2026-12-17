@@ -249,11 +249,11 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
         )
         self.assertIn('id="search-term-keywords"', html)
         self.assertIn(
-            "Les termes de recherche renseignés plus haut sont envoyés aux sites",
+            "Les termes de recherche renseignés plus haut servent à collecter les",
             html,
         )
-        self.assertIn("pour éliminer un maximum de bruit.", html)
-        self.assertIn("Une offre est rejetée dès qu’un mot interdit", html)
+        self.assertIn("mots-clés interdits : dès que l’un", html)
+        self.assertIn("ATTENTION : Une offre est rejetée dès qu’un mot interdit", html)
         self.assertNotIn("Inutile de recopier les termes de recherche", html)
         self.assertEqual(html.count("Une offre est rejetée"), 1)
         self.assertLess(

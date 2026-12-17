@@ -67,6 +67,12 @@
   --hint-margin-top: 4px;
   --page-min-height: 100vh;
 
+  /* Cartouches d'explication (textes de bloc, refermables) */
+  --cartouche-padding: 12px 38px 12px 14px;
+  --cartouche-gap: 8px;
+  --cartouche-close-size: 24px;
+  --cartouche-toggle-size: 28px;
+
   /* Grilles */
   --grid-two: 1fr 1fr;
   --grid-three: repeat(3, 1fr);
@@ -634,6 +640,65 @@ form { display: grid; gap: var(--space-card); }
   gap: var(--space-label);
 }
 .status-line .badge { margin: 0; }
+
+/* Cartouches d'explication : encadré discret placé sous le titre du bloc. La
+   croix le referme, la pastille ⓘ apparue dans le titre le rouvre. */
+.cartouche {
+  position: relative;
+  display: grid;
+  gap: var(--cartouche-gap);
+  margin: 0 0 var(--space-group);
+  padding: var(--cartouche-padding);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
+  border: var(--border-width) solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--font-label);
+  line-height: var(--line-height);
+}
+.cartouche[hidden] { display: none; }
+.cartouche p { margin: 0; color: var(--muted); }
+.cartouche strong { color: var(--text); }
+.cartouche code {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-small);
+}
+.cartouche .cartouche-warning { color: var(--warning); }
+
+.cartouche-close,
+.cartouche-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  line-height: 1;
+}
+.cartouche-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: var(--cartouche-close-size);
+  height: var(--cartouche-close-size);
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  font-size: 18px;
+}
+.cartouche-close:hover {
+  color: var(--text);
+  background: var(--button-bg);
+  border-color: var(--border);
+}
+.cartouche-toggle {
+  width: var(--cartouche-toggle-size);
+  height: var(--cartouche-toggle-size);
+  color: var(--muted);
+  font-size: var(--font-label);
+}
+.cartouche-toggle:hover { color: var(--text); }
+.cartouche-toggle[hidden] { display: none; }
+.card-head .inline-actions { margin-top: 0; }
 
 .grid {
   display: grid;
