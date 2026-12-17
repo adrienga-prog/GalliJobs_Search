@@ -31,9 +31,9 @@ Discord             ← étape 6, implémentée
 
 ## Versions
 
-Le projet est encore en **beta** : les versions restent en `0.1.x` et
-s'incrémentent à chaque livraison poussée sur `main` (`v0.1.1`, `v0.1.2`, …).
-Le passage en version finale se fera explicitement en `1.0.0`.
+Le projet est en version stable `1.x` : chaque livraison poussée sur `main`
+reçoit un tag (`v1.0.0`, `v1.0.1`, …) et les correctifs incrémentent le numéro
+de patch.
 
 | Tag | Contenu |
 |---|---|
@@ -43,6 +43,7 @@ Le passage en version finale se fera explicitement en `1.0.0`.
 | `v0.1.3` | retrait définitif de la source France Travail (site, identifiants OAuth2, réglages et secrets) |
 | `v0.1.4` | backoffice `/admin` : personnalisation des textes et des couleurs de l'interface, sans toucher au code |
 | `v0.1.5` | statistiques cumulées dans le panneau « Historique » (offres envoyées, collectes, nouvelles offres, offres déjà vues), retrait de l'assistant IA (générateur de mots-clés 100 % local) et mots-clés proposés en pastilles groupées par origine, famille routière séparée de la livraison légère |
+| `v1.0.0` | version stable : champs APEC, AFJV et Profil Culture tolérants (codes texte, `href` multi-valués, offres sans lien ignorées) et contraste corrigé du bouton « Activité » et des pastilles d'erreur en thème clair |
 
 Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et

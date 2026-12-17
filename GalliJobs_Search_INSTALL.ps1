@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "0.1.5"
+$script:Version = "1.0.0"
 $script:Root = $PSScriptRoot
 $script:RegPath = "HKCU:\Software\GalliJobs Search"
 $script:TaskPrefix = "GalliJobs Search - "
