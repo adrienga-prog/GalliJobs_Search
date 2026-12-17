@@ -320,6 +320,14 @@ body {
   font-size: var(--font-small);
   cursor: pointer;
 }
+/* Thème clair : pastilles du bandeau (Journal de débogage, Backoffice, Aide,
+   Thème), texte et contour en bleu ardoise foncé, comme le titre de marque.
+   L'état survolé et l'état actif gardent leur fond accentué. */
+:root[data-theme="light"] .help-link:not(:hover),
+:root[data-theme="light"] .topbar-pill:not(:hover) {
+  color: #34354a;
+  box-shadow: 0 0 0 var(--border-width) #34354a;
+}
 /* Le lien « Télécharger » utilise `hidden` : sans cette règle, le display
    inline-flex des pastilles annulerait l'attribut. */
 .topbar-toggles [hidden] { display: none; }
