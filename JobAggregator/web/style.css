@@ -377,6 +377,13 @@ body {
 .server-controls-title span {
   flex: 0 0 auto;
 }
+/* Thème clair : mot « Serveur » et ses deux filets en bleu ardoise foncé,
+   comme le titre de marque, pour rester lisibles sur la barre claire. */
+:root[data-theme="light"] .server-controls-title { color: #34354a; }
+:root[data-theme="light"] .server-controls-title::before,
+:root[data-theme="light"] .server-controls-title::after {
+  background: #34354a;
+}
 .server-controls-buttons {
   display: flex;
   align-items: center;
