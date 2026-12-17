@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
+import threading
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +27,11 @@ import config
 logger = logging.getLogger(__name__)
 
 PROFILE_STATE_FILE = "profile_state.json"
+
+# Les favoris sont relus puis réécrits par l'interface (serveur multithread) :
+# ce verrou évite qu'une lecture-modification-écriture simultanée perde une
+# mise à jour (clic rapide, deux onglets ouverts).
+_FAVORITES_LOCK = threading.RLock()
 
 # Profil d'exemple livré avec le programme. Il est copié depuis
 # profile_templates/ lors du premier démarrage d'une installation neuve.
@@ -80,14 +87,21 @@ def _default_favorite_profiles(limit: int = 4) -> list[str]:
 
 
 def _read_favorite_profiles() -> list[str] | None:
-    """Liste enregistrée, ou None si aucun fichier exploitable."""
+    """Liste enregistrée, ou None si le fichier est absent ou illisible.
+
+    Un fichier présent mais illisible (verrou antivirus, JSON incomplet) ne
+    doit jamais être écrasé : l'appelant le distingue avec ``path.exists()``.
+    """
+    path = config.FAVORITE_PROFILES_FILE
+    if not path.exists():
+        return None
     try:
-        data = json.loads(
-            config.FAVORITE_PROFILES_FILE.read_text(encoding="utf-8")
-        )
-    except (OSError, json.JSONDecodeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Favoris illisibles (%s) : fichier conservé.", exc)
         return None
     if not isinstance(data, list):
+        logger.warning("Favoris illisibles (format inattendu) : fichier conservé.")
         return None
     return list(
         dict.fromkeys(
@@ -100,7 +114,9 @@ def _write_favorite_profiles(slugs: list[str]) -> None:
     """Enregistre la liste des favoris (hors settings.json)."""
     path = config.FAVORITE_PROFILES_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".json.tmp")
+    # Nom temporaire propre au processus : deux serveurs locaux ne se marchent
+    # pas dessus pendant le remplacement atomique.
+    temporary = path.with_suffix(f".json.{os.getpid()}.tmp")
     temporary.write_text(
         json.dumps(slugs, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -109,34 +125,65 @@ def _write_favorite_profiles(slugs: list[str]) -> None:
 
 
 def favorite_profiles(limit: int = 6) -> list[str]:
-    """Profils favoris, initialisés avec les quatre premiers créés."""
+    """Profils favoris, initialisés avec les quatre premiers créés.
+
+    Les valeurs par défaut ne sont enregistrées que si le fichier n'existe pas
+    encore : une lecture impossible n'écrase jamais les favoris existants.
+    """
     available = set(list_profiles())
-    saved = _read_favorite_profiles()
-    if saved is None:
-        saved = _default_favorite_profiles(4)
-        if saved:
-            try:
-                _write_favorite_profiles(saved)
-            except OSError:
-                logger.warning("Favoris non enregistrés dans %s", config.FAVORITE_PROFILES_FILE)
+    path = config.FAVORITE_PROFILES_FILE
+    with _FAVORITES_LOCK:
+        saved = _read_favorite_profiles()
+        if saved is None:
+            defaults = _default_favorite_profiles(4)
+            if not path.exists() and defaults:
+                try:
+                    _write_favorite_profiles(defaults)
+                    logger.info("Favoris initialisés : %s", ", ".join(defaults))
+                except OSError:
+                    logger.warning(
+                        "Favoris non enregistrés dans %s",
+                        config.FAVORITE_PROFILES_FILE,
+                    )
+            saved = defaults
     return [slug for slug in saved if slug in available][:max(0, limit)]
 
 
 def set_profile_favorite(name: str, favorite: bool) -> list[str]:
-    """Ajoute ou retire un profil des favoris (six maximum)."""
+    """Ajoute ou retire un profil des favoris (six maximum).
+
+    Le fichier conserve les profils momentanément indisponibles : seule
+    l'affichage filtre sur les profils existants. Sans cela, une lecture
+    pendant un renommage ferait perdre des favoris. Un fichier illisible est
+    signalé et laissé intact plutôt que remplacé par les valeurs par défaut.
+    """
     slug = slugify(name)
-    if slug not in list_profiles():
-        raise ValueError("Profil introuvable.")
-    current = favorite_profiles(limit=1000)
-    if favorite:
-        if slug not in current:
-            if len(current) >= 6:
-                raise ValueError("Six profils favoris maximum.")
-            current.append(slug)
-    else:
-        current = [item for item in current if item != slug]
-    _write_favorite_profiles(current)
-    return current[:6]
+    path = config.FAVORITE_PROFILES_FILE
+    with _FAVORITES_LOCK:
+        if slug not in list_profiles():
+            raise ValueError("Profil introuvable.")
+        saved = _read_favorite_profiles()
+        if saved is None:
+            if path.exists():
+                raise ValueError(
+                    "Favoris illisibles : le fichier "
+                    "data/favorite_profiles.json est conservé ; réessayez ou "
+                    "corrigez-le."
+                )
+            saved = _default_favorite_profiles(4)
+        current = list(dict.fromkeys(saved))
+        if favorite:
+            if slug not in current:
+                if len(current) >= 6:
+                    available = set(list_profiles())
+                    current = [item for item in current if item in available]
+                if len(current) >= 6:
+                    raise ValueError("Six profils favoris maximum.")
+                current.append(slug)
+        else:
+            current = [item for item in current if item != slug]
+        _write_favorite_profiles(current)
+        return current[:6]
 
 
 def profile_state_path(name: str) -> Path:
@@ -473,14 +520,15 @@ def rename_profile(name: str, new_name: str) -> dict:
 
     (config.PROFILES_DIR / old_slug).rename(config.PROFILES_DIR / new_slug)
 
-    favorites = _read_favorite_profiles()
-    if favorites is not None and old_slug in favorites:
-        try:
-            _write_favorite_profiles(
-                [new_slug if item == old_slug else item for item in favorites]
-            )
-        except OSError as exc:
-            logger.warning("Favoris non mis à jour après renommage : %s", exc)
+    with _FAVORITES_LOCK:
+        favorites = _read_favorite_profiles()
+        if favorites is not None and old_slug in favorites:
+            try:
+                _write_favorite_profiles(
+                    [new_slug if item == old_slug else item for item in favorites]
+                )
+            except OSError as exc:
+                logger.warning("Favoris non mis à jour après renommage : %s", exc)
 
     return {
         "old": old_slug,
@@ -504,12 +552,13 @@ def delete_profile(name: str) -> None:
     target = trash / f"{slug}-{datetime.now():%Y%m%d-%H%M%S}"
     (config.PROFILES_DIR / slug).rename(target)
 
-    favorites = _read_favorite_profiles()
-    if favorites is not None and slug in favorites:
-        try:
-            _write_favorite_profiles([item for item in favorites if item != slug])
-        except OSError as exc:
-            logger.warning("Favoris non mis à jour après suppression : %s", exc)
+    with _FAVORITES_LOCK:
+        favorites = _read_favorite_profiles()
+        if favorites is not None and slug in favorites:
+            try:
+                _write_favorite_profiles([item for item in favorites if item != slug])
+            except OSError as exc:
+                logger.warning("Favoris non mis à jour après suppression : %s", exc)
 
     # Le script de collecte du profil supprimé ne doit pas rester : sinon il
     # pourrait être replanifié ou recréer une tâche fantôme.

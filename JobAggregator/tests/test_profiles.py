@@ -218,6 +218,50 @@ class FavoriteProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 profiles.set_profile_favorite("g", True)
 
+    def test_unreadable_file_is_not_overwritten(self) -> None:
+        """Un verrou ou un JSON incomplet ne doit pas réinitialiser les favoris."""
+        for name in ("alpha", "beta"):
+            profiles.ensure_profile(name)
+        config.FAVORITE_PROFILES_FILE.write_text("pas du json", encoding="utf-8")
+        created = {"alpha": 1, "beta": 2}
+
+        with mock.patch.object(
+            profiles,
+            "_profile_creation_time",
+            side_effect=lambda path: created[path.name],
+        ):
+            favorites = profiles.favorite_profiles()
+
+        self.assertEqual(favorites, ["alpha", "beta"])
+        self.assertEqual(
+            config.FAVORITE_PROFILES_FILE.read_text(encoding="utf-8"),
+            "pas du json",
+        )
+        with self.assertRaises(ValueError):
+            profiles.set_profile_favorite("alpha", True)
+        self.assertEqual(
+            config.FAVORITE_PROFILES_FILE.read_text(encoding="utf-8"),
+            "pas du json",
+        )
+
+    def test_temporarily_missing_profile_keeps_its_favorite(self) -> None:
+        """Un profil absent de list_profiles() (renommage) ne perd pas son favori."""
+        for name in ("alpha", "beta", "gamma"):
+            profiles.ensure_profile(name)
+        config.FAVORITE_PROFILES_FILE.write_text(
+            json.dumps(["alpha", "beta", "gamma"]), encoding="utf-8"
+        )
+
+        with mock.patch.object(
+            profiles, "list_profiles", return_value=["alpha", "beta"]
+        ):
+            profiles.set_profile_favorite("alpha", False)
+
+        saved = json.loads(
+            config.FAVORITE_PROFILES_FILE.read_text(encoding="utf-8")
+        )
+        self.assertEqual(saved, ["beta", "gamma"])
+
 
 class CollectBatTests(unittest.TestCase):
     """Le script Collecte_<profil>.bat est créé avec le profil."""

@@ -1336,10 +1336,14 @@ $("profile-rename").addEventListener("click", async () => {
 $("profile-favorite").addEventListener("click", async () => {
   const name = profilesState.current;
   if (!name) return;
-  const favorite = !(profilesState.favorites || []).includes(name);
   const button = $("profile-favorite");
   button.disabled = true;
   try {
+    // Relit l'état avant de basculer : un autre onglet a pu changer les
+    // favoris entre-temps.
+    profilesState = await api("/api/profiles");
+    renderProfiles();
+    const favorite = !(profilesState.favorites || []).includes(name);
     const data = await api("/api/profiles/favorite", {
       method: "POST",
       body: JSON.stringify({ name, favorite }),
