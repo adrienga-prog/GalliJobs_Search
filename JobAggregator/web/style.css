@@ -25,7 +25,10 @@
   --page-glow-stop: 55%;
   --topbar-blur: 8px;
   --topbar-gap: 16px;
-  --topbar-padding-y: 16px;
+  /* Header calé sur la hauteur du logo : pas d'espace vertical autour. */
+  --topbar-padding-y: 0;
+  /* Header empilé (petits écrans) : on rétablit un peu d'air vertical. */
+  --topbar-padding-y-stacked: 12px;
   --run-margin-bottom: 18px;
   --run-head-gap: 12px;
   --log-max-height: 320px;
@@ -1415,7 +1418,13 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
   /* En une seule colonne, le bloc de droite est empilé sous la textarea :
      l'offset d'alignement n'a plus lieu d'être. */
   .search-grid > .stack { padding-top: 0; }
-  .topbar-inner { flex-direction: column; align-items: stretch; }
+  .topbar-inner {
+    flex-direction: column;
+    align-items: stretch;
+    /* Empilement : rétablit l'air vertical perdu en desktop (header = logo). */
+    padding-top: var(--topbar-padding-y-stacked);
+    padding-bottom: var(--topbar-padding-y-stacked);
+  }
   /* Pastilles : plus de chevauchement, elles passent sous le header empilé. */
   .topbar-toggles {
     position: static;

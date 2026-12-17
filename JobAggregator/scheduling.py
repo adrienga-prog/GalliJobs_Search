@@ -26,6 +26,12 @@ BASE_DIR = Path(__file__).resolve().parent
 TASK_PREFIX = "GalliJobs Search - "
 IS_WINDOWS = sys.platform.startswith("win")
 
+# L'interface tourne souvent sans console (pythonw, icône de la zone de
+# notification) : sans ce drapeau, chaque powershell.exe lancerait une fenêtre
+# visible le temps de la requête. Le drapeau n'existe que sous Windows (0
+# ailleurs, valeur neutre pour subprocess).
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 # L'état réel des tâches est lu via PowerShell (~0,5 s) : cache court pour ne
 # pas relancer un processus à chaque affichage de l'interface.
 TASKS_CACHE_SECONDS = 20.0
@@ -183,6 +189,7 @@ def _query_tasks() -> dict:
             encoding="utf-8",
             errors="replace",
             timeout=15,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired):
         return unavailable
@@ -318,6 +325,7 @@ def set_paused(paused_flag: bool) -> tuple[bool, str]:
             encoding="utf-8",
             errors="replace",
             timeout=30,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"Impossible de modifier les tâches : {exc}"
@@ -385,6 +393,7 @@ def remove_profile_task(profile: str) -> tuple[bool, str]:
             encoding="utf-8",
             errors="replace",
             timeout=30,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"Impossible de supprimer les tâches : {exc}"
@@ -443,6 +452,7 @@ def apply(interval_hours: object | None = None) -> tuple[bool, str, dict]:
             encoding="utf-8",
             errors="replace",
             timeout=60,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"Impossible de lancer le planificateur : {exc}", schedule
@@ -509,6 +519,7 @@ def reset_after_manual(profiles_list: list[str]) -> tuple[bool, str]:
             encoding="utf-8",
             errors="replace",
             timeout=120,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"Impossible de recaler la planification : {exc}"
@@ -567,6 +578,7 @@ def rename_task(old_slug: str, new_slug: str, bat_name: str) -> tuple[bool, str]
             encoding="utf-8",
             errors="replace",
             timeout=60,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"Tâche planifiée non mise à jour : {exc}"

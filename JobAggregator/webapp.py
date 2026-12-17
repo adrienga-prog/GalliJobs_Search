@@ -56,6 +56,12 @@ logger = logging.getLogger("webapp")
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 IMG_DIR = BASE_DIR / "Img"
+
+# L'interface peut tourner sans console (pythonw). Les processus console
+# lancés depuis Python (collecte, redémarrage) doivent rester invisibles : sans
+# ce drapeau, Windows ouvre une fenêtre noire. 0 sur les systèmes non Windows.
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 ALLOWED_SITES = [site.value for site in Site] + list(config.CUSTOM_SITES)
 WEBHOOK_PREFIXES = (
     "https://discord.com/api/webhooks/",
@@ -133,6 +139,23 @@ def _read_apec_cookie() -> str:
         return config.APEC_COOKIE_FILE.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def _write_france_travail_credentials(client_id: str, client_secret: str) -> None:
+    """Écrit les identifiants France Travail hors du settings.json du profil."""
+    path = config.FRANCE_TRAVAIL_CREDENTIALS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(
+            {"client_id": client_id, "client_secret": client_secret},
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
 
 
 def _ensure_ready() -> None:
@@ -220,6 +243,9 @@ def status_payload() -> dict:
             _read_apec_cookie()
             or os.environ.get("APEC_COOKIE", "").strip()
             or str(config.APEC_COOKIE or "").strip()
+        ),
+        "france_travail_configured": bool(
+            config.FRANCE_TRAVAIL_CLIENT_ID and config.FRANCE_TRAVAIL_CLIENT_SECRET
         ),
         "settings_file_exists": config.SETTINGS_FILE.exists(),
         "files": files,
@@ -373,6 +399,9 @@ def _spawn_run_locked(profile: str, append: bool = False) -> None:
             stdout=handle,
             stderr=subprocess.STDOUT,
             env=environment,
+            # La sortie part dans le journal : aucune console nécessaire, même
+            # quand l'interface tourne sans fenêtre (pythonw).
+            creationflags=CREATE_NO_WINDOW,
         )
     except OSError:
         handle.close()
@@ -684,6 +713,10 @@ def current_settings() -> dict:
             "geo_exclusions": list(config.GEO_EXCLUSIONS),
             "international": config.INTERNATIONAL,
         },
+        "france_travail": {
+            "client_id": config.FRANCE_TRAVAIL_CLIENT_ID,
+            "client_secret_configured": bool(config.FRANCE_TRAVAIL_CLIENT_SECRET),
+        },
         "filters": {
             "title_keywords": list(filters.DEFAULT_TITLE_KEYWORDS),
             "description_keywords": list(filters.DEFAULT_DESCRIPTION_KEYWORDS),
@@ -769,6 +802,7 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     filter_values = _as_dict(payload.get("filters"))
     scoring_values = _as_dict(payload.get("scoring"))
     discord = _as_dict(payload.get("discord"))
+    france_travail = _as_dict(payload.get("france_travail"))
     schedule_block = _as_dict(payload.get("schedule"))
     schedule_values = scheduling.load()
     previous_interval = schedule_values["interval_hours"]
@@ -862,8 +896,39 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
         if len(apec_cookie) > 8000:
             errors.append("Le cookie APEC est trop long (8 000 caractères maximum).")
 
+    france_travail_provided = "france_travail" in payload
+    existing_france_travail = config.france_travail_credentials()
+    france_travail_client_id = (
+        str(france_travail.get("client_id") or "").strip()
+        or existing_france_travail["client_id"]
+    )
+    france_travail_client_secret = (
+        str(france_travail.get("client_secret") or "").strip()
+        or existing_france_travail["client_secret"]
+    )
+    if len(france_travail_client_id) > 500:
+        errors.append("Le Client ID France Travail est trop long.")
+    if len(france_travail_client_secret) > 500:
+        errors.append("Le Client Secret France Travail est trop long.")
+
     if errors:
         return None, errors
+
+    if france_travail_provided:
+        credentials_changed = (
+            france_travail_client_id != existing_france_travail["client_id"]
+            or france_travail_client_secret
+            != existing_france_travail["client_secret"]
+        )
+        if credentials_changed:
+            try:
+                _write_france_travail_credentials(
+                    france_travail_client_id,
+                    france_travail_client_secret,
+                )
+            except OSError as exc:
+                return None, [f"France Travail : écriture impossible ({exc})."]
+        config.reload_france_travail_credentials()
 
     settings = {
         "search": {
@@ -988,6 +1053,10 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
 
     settings["discord"]["webhook_url"] = webhook_url
     settings["apec_cookie"] = apec_cookie
+    settings["france_travail"] = {
+        "client_id": config.FRANCE_TRAVAIL_CLIENT_ID,
+        "client_secret_configured": bool(config.FRANCE_TRAVAIL_CLIENT_SECRET),
+    }
     if schedule_apply is not None:
         settings["schedule_apply"] = schedule_apply
 
@@ -1744,8 +1813,11 @@ def _restart_process() -> None:
 
     environment = {**os.environ, "JOBSPY_PROFILE": STATE["profile"]}
     environment["GALLIJOBS_TRAY"] = "1" if tray_mode else "0"
+    # En mode icône (aucune console), le nouveau serveur ne doit pas en ouvrir
+    # une ; en mode console, la fenêtre d'origine est conservée.
+    flags = CREATE_NO_WINDOW if tray_mode else 0
     try:
-        subprocess.Popen(command, cwd=BASE_DIR, env=environment)
+        subprocess.Popen(command, cwd=BASE_DIR, env=environment, creationflags=flags)
     except OSError:
         logger.exception("Impossible de relancer le serveur.")
         return

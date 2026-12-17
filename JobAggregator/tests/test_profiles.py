@@ -404,9 +404,9 @@ class EnsureProfilesTests(unittest.TestCase):
         )
 
 class ShippedTemplateTests(unittest.TestCase):
-    """Le modèle livré doit être présent et lisible dans le dépôt."""
+    """Le modèle livré doit être présent, lisible et vierge dans le dépôt."""
 
-    def test_example_template_is_valid(self) -> None:
+    def _template(self) -> dict:
         template = (
             Path(__file__).resolve().parents[1]
             / "profile_templates"
@@ -414,9 +414,24 @@ class ShippedTemplateTests(unittest.TestCase):
             / "settings.json"
         )
         self.assertTrue(template.is_file())
-        data = json.loads(template.read_text(encoding="utf-8"))
-        self.assertIn("search", data)
-        self.assertTrue(data["search"]["search_terms"])
+        return json.loads(template.read_text(encoding="utf-8"))
+
+    def test_example_template_is_valid(self) -> None:
+        self.assertIn("search", self._template())
+
+    def test_example_template_starts_blank(self) -> None:
+        """Une installation neuve ne doit livrer aucun terme ni mot-clé."""
+        data = self._template()
+        self.assertEqual(data["search"]["search_terms"], [])
+        for key in (
+            "title_keywords",
+            "description_keywords",
+            "reject_keywords",
+            "description_reject_keywords",
+        ):
+            self.assertEqual(data["filters"][key], [])
+        for key in ("title_scores", "description_scores", "penalty_scores"):
+            self.assertEqual(data["scoring"][key], {})
 
 
 if __name__ == "__main__":

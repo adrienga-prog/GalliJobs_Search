@@ -66,6 +66,7 @@ def running_collections() -> list[dict]:
             encoding="utf-8",
             errors="replace",
             timeout=20,
+            creationflags=scheduling.CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError):
         return []

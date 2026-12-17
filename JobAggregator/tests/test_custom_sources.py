@@ -438,6 +438,74 @@ class ArtStationMappingTests(unittest.TestCase):
         self.assertEqual(request.call_args.kwargs["params"]["query"], "Environment Artist")
 
 
+class FranceTravailMappingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        sources._FT_TOKEN = None
+
+    def tearDown(self) -> None:
+        sources._FT_TOKEN = None
+
+    def test_row(self) -> None:
+        offer = {
+            "id": "123",
+            "intitule": "Infographiste 3D",
+            "description": "Modélisation et rendu 3D.",
+            "dateCreation": "2026-12-14T10:00:00Z",
+            "lieuTravail": {"libelle": "Paris 75"},
+            "entreprise": {"nom": "Studio Test", "logo": "https://example.com/logo.png"},
+            "typeContrat": "CDI",
+            "typeContratLibelle": "CDI",
+            "salaire": {"libelle": "Annuel de 35000 à 40000 Euros"},
+            "origineOffre": {"urlOrigine": "https://example.com/job"},
+            "competences": [{"libelle": "Blender"}, {"libelle": "3ds Max"}],
+        }
+        row = sources._france_travail_row(offer)
+
+        self.assertIsNotNone(row)
+        assert row is not None
+        self.assertEqual(row["site"], "francetravail")
+        self.assertEqual(row["job_url"], "https://example.com/job")
+        self.assertEqual(row["title"], "Infographiste 3D")
+        self.assertEqual(row["company"], "Studio Test")
+        self.assertEqual(row["job_type"], "fulltime")
+        self.assertEqual(row["interval"], "yearly")
+        self.assertEqual(row["date_posted"], date(2026, 12, 14))
+        self.assertIn("Blender", row["description"])
+        self.assertIn("Salaire :", row["description"])
+
+    def test_collect_requires_credentials(self) -> None:
+        with mock.patch.object(config, "FRANCE_TRAVAIL_CLIENT_ID", ""), mock.patch.object(
+            config, "FRANCE_TRAVAIL_CLIENT_SECRET", ""
+        ):
+            self.assertTrue(sources._collect_france_travail("3D", 5, True).empty)
+
+    def test_collect_maps_results(self) -> None:
+        response = mock.Mock(status_code=200)
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "resultats": [
+                {
+                    "id": "123",
+                    "intitule": "3D Artist",
+                    "dateCreation": date.today().isoformat(),
+                    "typeContrat": "CDI",
+                    "lieuTravail": {"libelle": "Lille"},
+                    "entreprise": {"nom": "Studio"},
+                }
+            ]
+        }
+        with mock.patch.object(
+            sources, "_france_travail_token", return_value="token"
+        ), mock.patch.object(
+            sources.requests, "get", return_value=response
+        ) as get:
+            frame = sources._collect_france_travail("3D Artist", 5, True)
+
+        self.assertEqual(len(frame), 1)
+        self.assertEqual(frame.iloc[0]["site"], "francetravail")
+        self.assertEqual(get.call_args.kwargs["params"]["motsCles"], "3D Artist")
+
+
 class ApecBrowserTests(unittest.TestCase):
     """Le mode navigateur réel est prioritaire sur le mode HTTP/cookie."""
 

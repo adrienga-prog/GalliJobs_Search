@@ -528,7 +528,7 @@ function Initialize-Data {
         if ($LASTEXITCODE -ne 0) {
             Write-Warn "Initialisation des profils ignoree (elle sera refaite au premier lancement)."
         } else {
-            Write-Ok "Profils prets (profil d'exemple sur une installation neuve)."
+            Write-Ok "Profils prets (profil d'exemple vierge sur une installation neuve)."
         }
     } catch {
         Write-Warn ("Initialisation des profils ignoree : " + $_.Exception.Message)

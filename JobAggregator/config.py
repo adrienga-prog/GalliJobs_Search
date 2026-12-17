@@ -24,6 +24,8 @@ GEO_CACHE_FILE = DATA_DIR / "geo_cache.json"
 # Cookie APEC commun à tous les profils (comme les proxys) : il ne dépend pas
 # de la recherche et change souvent, inutile de le dupliquer par profil.
 APEC_COOKIE_FILE = DATA_DIR / "apec_cookie.txt"
+# Identifiants France Travail communs aux profils, saisis dans l'interface.
+FRANCE_TRAVAIL_CREDENTIALS_FILE = DATA_DIR / "france_travail.json"
 # Profils favoris communs à l'installation (les quatre premiers créés au départ).
 FAVORITE_PROFILES_FILE = DATA_DIR / "favorite_profiles.json"
 
@@ -47,7 +49,7 @@ LOG_FILE = LOG_DIR / "aggregator.log"
 # Sites interrogés. Valeurs possibles : linkedin, indeed, glassdoor,
 # zip_recruiter, google (non fonctionnel actuellement), bayt, naukri,
 # bdjobs, hellowork, seek, plus les sources wttj, profilculture, afjv, apec,
-# jooble et artstation (voir custom_sources.py).
+# jooble, francetravail et artstation (voir custom_sources.py).
 SITES = [
     "linkedin",
     "indeed",
@@ -58,6 +60,7 @@ SITES = [
     "afjv",
     "apec",
     "jooble",
+    "francetravail",
     "artstation",
 ]
 
@@ -68,6 +71,7 @@ CUSTOM_SITES = [
     "afjv",
     "apec",
     "jooble",
+    "francetravail",
     "artstation",
 ]
 
@@ -159,6 +163,7 @@ FETCH_DESCRIPTIONS_SITES = [
     "profilculture",
     "afjv",
     "apec",
+    "francetravail",
     "artstation",
 ]
 
@@ -223,6 +228,60 @@ JOOBLE_BROWSER_HEADLESS = False
 # Cloudflare par exemple).
 JOOBLE_BROWSER_SILENT = True
 JOOBLE_BROWSER_TIMEOUT = 60
+
+# France Travail : API officielle « Offres d'emploi v2 » avec OAuth2
+# client credentials. Les identifiants se créent sur francetravail.io. Ils
+# peuvent être saisis dans l'interface (data/france_travail.json) ou fournis
+# par les variables d'environnement FRANCE_TRAVAIL_CLIENT_ID et
+# FRANCE_TRAVAIL_CLIENT_SECRET ; le fichier local est prioritaire.
+def _read_france_travail_file() -> dict[str, str]:
+    """Identifiants France Travail enregistrés depuis l'interface."""
+    try:
+        data = json.loads(
+            FRANCE_TRAVAIL_CREDENTIALS_FILE.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        "client_id": str(data.get("client_id") or "").strip(),
+        "client_secret": str(data.get("client_secret") or "").strip(),
+    }
+
+
+def france_travail_credentials() -> dict[str, str]:
+    """Identifiants effectifs (fichier local prioritaire, puis environnement)."""
+    local = _read_france_travail_file()
+    return {
+        "client_id": local.get("client_id")
+        or os.environ.get("FRANCE_TRAVAIL_CLIENT_ID", "").strip(),
+        "client_secret": local.get("client_secret")
+        or os.environ.get("FRANCE_TRAVAIL_CLIENT_SECRET", "").strip(),
+    }
+
+
+def reload_france_travail_credentials() -> None:
+    """Recharge les identifiants France Travail après une modification."""
+    global FRANCE_TRAVAIL_CLIENT_ID, FRANCE_TRAVAIL_CLIENT_SECRET
+    values = france_travail_credentials()
+    FRANCE_TRAVAIL_CLIENT_ID = values["client_id"]
+    FRANCE_TRAVAIL_CLIENT_SECRET = values["client_secret"]
+
+
+_france_travail_credentials = france_travail_credentials()
+FRANCE_TRAVAIL_CLIENT_ID = _france_travail_credentials["client_id"]
+FRANCE_TRAVAIL_CLIENT_SECRET = _france_travail_credentials["client_secret"]
+FRANCE_TRAVAIL_SCOPE = os.environ.get(
+    "FRANCE_TRAVAIL_SCOPE", "api_offresdemploiv2 o2dsoffre"
+).strip()
+FRANCE_TRAVAIL_TOKEN_URL = (
+    "https://entreprise.francetravail.fr/connexion/oauth2/access_token"
+    "?realm=%2Fpartenaire"
+)
+FRANCE_TRAVAIL_API_URL = (
+    "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search"
+)
 
 # ArtStation Jobs : API publique du site.
 ARTSTATION_JOBS_URL = "https://www.artstation.com/api/v2/jobs/public/jobs.json"

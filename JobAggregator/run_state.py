@@ -22,6 +22,10 @@ STATE_FILE = config.DATA_DIR / "run_state.json"
 LOCK_FILE = config.DATA_DIR / "collecte.lock"
 LOCK_MAX_AGE_SECONDS = 6 * 3600
 
+# L'interface tourne souvent sans console (pythonw) : taskkill doit rester
+# invisible. Le drapeau n'existe que sous Windows (0 ailleurs).
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 def _display(timestamp: float | None) -> str | None:
     if not timestamp:
@@ -203,6 +207,7 @@ def terminate(pid: object) -> bool:
                 ["taskkill", "/PID", str(value), "/T", "/F"],
                 capture_output=True,
                 timeout=15,
+                creationflags=CREATE_NO_WINDOW,
             )
         except (OSError, subprocess.SubprocessError):
             return False

@@ -6,13 +6,10 @@
       "wttj",
       "profilculture",
       "afjv",
+      "francetravail",
       "artstation"
     ],
-    "search_terms": [
-      "Archviz",
-      "3D Artist",
-      "Infographiste 3D"
-    ],
+    "search_terms": [],
     "location": "France",
     "country_indeed": "france",
     "distance_km": 100,
@@ -28,33 +25,10 @@
     "verbose_jobspy": 1
   },
   "filters": {
-    "title_keywords": [
-      "archviz",
-      "3d",
-      "3d artist",
-      "artiste 3d",
-      "infographiste 3d",
-      "cg artist",
-      "rendu 3d",
-      "blender"
-    ],
-    "description_keywords": [
-      "archviz",
-      "3d",
-      "rendu 3d",
-      "blender",
-      "3ds max",
-      "corona",
-      "vray"
-    ],
-    "reject_keywords": [
-      "benevole",
-      "benevolat"
-    ],
-    "description_reject_keywords": [
-      "benevole",
-      "benevolat"
-    ],
+    "title_keywords": [],
+    "description_keywords": [],
+    "reject_keywords": [],
+    "description_reject_keywords": [],
     "contract_types": [
       "cdi",
       "cdd",
@@ -72,25 +46,9 @@
     "min_description_hits": 2
   },
   "scoring": {
-    "title_scores": {
-      "archviz": 50,
-      "3d artist": 45,
-      "infographiste 3d": 40,
-      "artiste 3d": 40,
-      "3d": 30,
-      "blender": 20
-    },
-    "description_scores": {
-      "archviz": 15,
-      "rendu 3d": 10,
-      "3d": 8,
-      "blender": 8,
-      "3ds max": 8
-    },
-    "penalty_scores": {
-      "bim": -20,
-      "genie civil": -30
-    }
+    "title_scores": {},
+    "description_scores": {},
+    "penalty_scores": {}
   },
   "discord": {
     "min_score": 30,
