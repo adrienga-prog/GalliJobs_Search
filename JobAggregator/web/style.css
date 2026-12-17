@@ -1503,7 +1503,7 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
   padding: 14px 16px;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--panel);
+  background: var(--log-bg);
   transition: border-color 0.15s ease, transform 0.15s ease;
 }
 .manual-highlight:hover {
@@ -1543,6 +1543,13 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
   font-family: var(--font-mono);
   font-size: var(--font-small);
 }
+/* Thème clair : les liens du manuel (dont le dépôt GitHub) passent en bleu
+   clair, sinon l'accent foncé se lit mal sur les cartes sombres. Les liens du
+   sommaire gardent leurs couleurs propres. */
+:root[data-theme="light"] .manual-section a,
+:root[data-theme="light"] .manual-footer a { color: #cfe0ff; }
+:root[data-theme="light"] .manual-section a:hover,
+:root[data-theme="light"] .manual-footer a:hover { color: #ffffff; }
 .manual-pre {
   margin: var(--space-stack) 0;
   padding: var(--banner-padding);
