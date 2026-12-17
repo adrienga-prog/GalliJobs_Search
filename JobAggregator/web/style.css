@@ -1187,10 +1187,18 @@ button.danger {
   color: var(--danger-button-text);
 }
 button.danger:hover { background: var(--danger-button-hover); }
-/* Thème clair : texte blanc sur les boutons rouges du contenu (Supprimer,
-   Fermer, Effacer…). Le bandeau du haut garde son texte rouge, seul lisible
-   sur son fond clair. */
-:root[data-theme="light"] main button.danger { color: #ffffff; }
+/* Thème clair : les boutons rouges du contenu (Supprimer, Fermer, Effacer…)
+   passent en rouge sombre uni avec un texte blanc ; le survol éclaircit
+   légèrement le fond. Le bandeau du haut garde son style rouge translucide. */
+:root[data-theme="light"] main button.danger {
+  background: #791a1a;
+  border-color: #791a1a;
+  color: #ffffff;
+}
+:root[data-theme="light"] main button.danger:hover {
+  background: #8f2020;
+  border-color: #8f2020;
+}
 
 /* Barre d'action fixe : n'apparaît que lorsqu'un réglage a changé. */
 .save-bar {
