@@ -1163,6 +1163,10 @@ button.danger {
   color: var(--danger-button-text);
 }
 button.danger:hover { background: var(--danger-button-hover); }
+/* Thème clair : texte blanc sur les boutons rouges du contenu (Supprimer,
+   Fermer, Effacer…). Le bandeau du haut garde son texte rouge, seul lisible
+   sur son fond clair. */
+:root[data-theme="light"] main button.danger { color: #ffffff; }
 
 /* Barre d'action fixe : n'apparaît que lorsqu'un réglage a changé. */
 .save-bar {
