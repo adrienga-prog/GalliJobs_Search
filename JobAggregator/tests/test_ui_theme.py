@@ -530,6 +530,18 @@ class FavoriteProfileHighlightTests(StylesheetTestCase):
         self.assertIn("border-color: var(--accent)", rule)
 
 
+class DisabledButtonTests(StylesheetTestCase):
+    """Un bouton désactivé doit se voir, même sans style dédié."""
+
+    SELECTOR = "button:disabled {"
+
+    def test_disabled_button_is_dimmed(self) -> None:
+        rule = self.rule_block(self.SELECTOR)
+
+        self.assertIn("opacity: 0.55", rule)
+        self.assertIn("cursor: not-allowed", rule)
+
+
 if __name__ == "__main__":
     unittest.main()
 

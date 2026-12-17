@@ -1167,6 +1167,13 @@ button:where(:hover:not(:disabled)) {
 button:where(:active:not(:disabled)) {
   background: color-mix(in srgb, var(--button-bg) 82%, white);
 }
+/* Bouton désactivé : état visible et curseur interdit. Sans cette règle, un
+   bouton grisé (ex. « Appliquer » d'un profil inactif) garde l'apparence d'un
+   bouton actif et semble ne pas réagir au survol. */
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 button.primary {
   background: var(--primary);
   border-color: var(--primary);
