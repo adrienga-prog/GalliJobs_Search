@@ -430,6 +430,18 @@ button.activity:disabled:hover {
   filter: grayscale(1);
   opacity: 0.55;
 }
+/* Thème clair uniquement : --muted y vaut blanc, le libellé du bouton
+   désactivé (serveur arrêté) disparaissait donc blanc sur blanc. Fond
+   ardoise et texte blanc explicites (contraste 4,7:1) ; le thème sombre
+   garde son état d'origine. */
+:root[data-theme="light"] button.activity:disabled,
+:root[data-theme="light"] button.activity:disabled:hover {
+  background: #64748f;
+  border-color: #64748f;
+  color: #ffffff;
+  filter: none;
+  opacity: 1;
+}
 #profile-active:disabled {
   cursor: not-allowed;
   filter: grayscale(1);
@@ -693,6 +705,14 @@ button.run-copy:disabled {
   color: var(--danger-soft-text);
   border-color: var(--danger-soft-border);
   background: var(--danger-soft-bg);
+}
+/* Thème clair uniquement : --danger-soft-text y est rouge foncé sur un voile
+   rouge translucide, donc illisible. Pastille rouge plein et texte blanc ;
+   le thème sombre garde son état d'origine. */
+:root[data-theme="light"] .badge.err {
+  color: #ffffff;
+  border-color: #c9343a;
+  background: #c9343a;
 }
 
 main { max-width: var(--page-width); margin: var(--content-margin); padding: 0 var(--page-padding); }

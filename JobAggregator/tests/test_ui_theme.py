@@ -371,6 +371,115 @@ class PageWiringTests(unittest.TestCase):
         self.assertIn("applyUiTexts", script)
 
 
+def _relative_luminance(hex_color: str) -> float:
+    """Luminance relative WCAG d'une couleur #rrggbb."""
+    channels = []
+    for index in (1, 3, 5):
+        value = int(hex_color[index:index + 2], 16) / 255
+        channels.append(
+            value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+        )
+    red, green, blue = channels
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast_ratio(first: str, second: str) -> float:
+    """Rapport de contraste WCAG entre deux couleurs #rrggbb."""
+    lighter, darker = sorted(
+        (_relative_luminance(first), _relative_luminance(second)), reverse=True
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+class StylesheetTestCase(unittest.TestCase):
+    """Charge style.css une fois et extrait un bloc de règle CSS."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.css = (config.BASE_DIR / "web" / "style.css").read_text(
+            encoding="utf-8"
+        )
+
+    def rule_block(self, selector: str) -> str:
+        start = self.css.index(selector)
+        return self.css[start:self.css.index("}", start)]
+
+    def declaration(self, rule: str, name: str) -> re.Match[str] | None:
+        """Valeur hexadécimale d'une propriété du bloc (ex. « color »)."""
+        return re.search(
+            rf"^\s*{name}:\s*(#[0-9a-fA-F]{{6}});", rule, re.MULTILINE
+        )
+
+
+class ActivityButtonContrastTests(StylesheetTestCase):
+    """Thème clair : le bouton « Activité » désactivé doit rester lisible.
+
+    Serveur arrêté : le bouton est désactivé. En thème clair --muted vaut
+    blanc, si bien que le libellé blanc disparaissait sur la pastille blanche.
+    Le thème sombre garde son état d'origine.
+    """
+
+    LIGHT_SELECTOR = ':root[data-theme="light"] button.activity:disabled,'
+
+    def test_dark_theme_rule_keeps_its_original_tokens(self) -> None:
+        rule = self.rule_block("button.activity:disabled,")
+
+        self.assertIn("var(--muted)", rule)
+        self.assertIn("opacity: 0.55", rule)
+
+    def test_light_theme_override_avoids_the_white_muted_color(self) -> None:
+        rule = self.rule_block(self.LIGHT_SELECTOR)
+
+        self.assertNotIn("var(--muted)", rule)
+        self.assertIn("opacity: 1", rule)
+
+    def test_light_theme_override_contrast_is_readable(self) -> None:
+        rule = self.rule_block(self.LIGHT_SELECTOR)
+        background = self.declaration(rule, "background")
+        color = self.declaration(rule, "color")
+
+        self.assertIsNotNone(background, rule)
+        self.assertIsNotNone(color, rule)
+        assert background is not None and color is not None
+        self.assertGreaterEqual(
+            _contrast_ratio(background.group(1), color.group(1)), 4.5
+        )
+
+
+class ErrorBadgeTests(StylesheetTestCase):
+    """Pastille rouge : texte blanc sur fond rouge franc en thème clair seul."""
+
+    LIGHT_SELECTOR = ':root[data-theme="light"] .badge.err {'
+
+    def test_dark_theme_rule_keeps_its_soft_tokens(self) -> None:
+        rule = self.rule_block(".badge.err {")
+
+        self.assertIn("var(--danger-soft-text)", rule)
+        self.assertIn("var(--danger-soft-bg)", rule)
+
+    def test_light_theme_error_badge_is_white_on_solid_red(self) -> None:
+        rule = self.rule_block(self.LIGHT_SELECTOR)
+
+        self.assertNotIn("--danger-soft-bg", rule)
+        color = self.declaration(rule, "color")
+        background = self.declaration(rule, "background")
+        self.assertIsNotNone(color, rule)
+        self.assertIsNotNone(background, rule)
+        assert color is not None and background is not None
+        self.assertEqual(color.group(1).lower(), "#ffffff")
+
+        red = int(background.group(1)[1:3], 16)
+        green = int(background.group(1)[3:5], 16)
+        blue = int(background.group(1)[5:7], 16)
+        # Un rouge franc, pas le voile translucide qui se fondait dans la carte.
+        self.assertGreater(red, 150)
+        self.assertGreater(red - green, 80)
+        self.assertGreater(red - blue, 80)
+        self.assertGreaterEqual(
+            _contrast_ratio(background.group(1), color.group(1)), 4.5
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 
