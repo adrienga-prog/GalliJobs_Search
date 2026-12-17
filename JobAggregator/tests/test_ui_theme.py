@@ -513,6 +513,23 @@ class DefaultButtonHoverTests(StylesheetTestCase):
             self.assertIn(":not(:disabled)", selector)
 
 
+class FavoriteProfileHighlightTests(StylesheetTestCase):
+    """Le profil favori courant est signalé par un filet, pas par un fond bleu."""
+
+    SELECTOR = ".favorite-profiles button.current {"
+
+    def test_current_profile_keeps_the_default_background(self) -> None:
+        rule = self.rule_block(self.SELECTOR)
+
+        self.assertNotIn("background", rule)
+        self.assertNotIn("--text-on-primary", rule)
+
+    def test_current_profile_uses_an_accent_border(self) -> None:
+        rule = self.rule_block(self.SELECTOR)
+
+        self.assertIn("border-color: var(--accent)", rule)
+
+
 if __name__ == "__main__":
     unittest.main()
 

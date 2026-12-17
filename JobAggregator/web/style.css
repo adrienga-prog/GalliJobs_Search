@@ -923,10 +923,10 @@ form { display: grid; gap: var(--space-card); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Profil favori courant : un simple filet accentué signale la sélection ;
+   le fond reste celui des autres boutons (survol et clic compris). */
 .favorite-profiles button.current {
-  background: var(--accent);
   border-color: var(--accent);
-  color: var(--text-on-primary);
   font-weight: 600;
 }
 .favorite-profiles button.empty {
