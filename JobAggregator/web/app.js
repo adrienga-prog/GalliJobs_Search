@@ -895,9 +895,9 @@ async function loadActivity() {
 async function clearActivity(allProfiles = false) {
   const confirmed = window.confirm(
     allProfiles
-      ? "Effacer les journaux d'activité de tous les profils ?\n" +
+      ? "Supprimer les journaux d'activité de tous les profils ?\n" +
           "Les erreurs des collectes précédentes ne seront plus affichées pour aucun profil."
-      : "Effacer le journal d'activité du profil actuel ?\n" +
+      : "Supprimer le journal d'activité du profil actuel ?\n" +
           "Les erreurs des collectes précédentes ne seront plus affichées."
   );
   if (!confirmed) {
@@ -920,10 +920,10 @@ async function clearActivity(allProfiles = false) {
     renderActivity(data.activity);
     if (allProfiles) {
       toast(
-        `${data.deleted} entrée(s) effacée(s) dans ${data.profiles} profil(s).`
+        `${data.deleted} entrée(s) supprimée(s) dans ${data.profiles} profil(s).`
       );
     } else {
-      toast(`${data.deleted} entrée(s) effacée(s).`);
+      toast(`${data.deleted} entrée(s) supprimée(s).`);
     }
   } catch (error) {
     toast(error.message, "error");

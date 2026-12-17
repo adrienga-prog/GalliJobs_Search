@@ -388,7 +388,11 @@
       <section class="card">
         <div class="card-head">
           <h2>🗂️ Historique</h2>
-          <button type="button" class="cartouche-toggle" data-cartouche-toggle="historique" aria-controls="cartouche-historique" aria-expanded="false" aria-label="Afficher l'explication de l'historique" title="Afficher l'explication" hidden>ⓘ</button>
+          <div class="inline-actions">
+            <button type="button" id="reset-seen" class="danger">Supprimer l'historique (profil actuel)</button>
+            <button type="button" id="reset-seen-all" class="danger">Supprimer l'historique (tous les profils)</button>
+            <button type="button" class="cartouche-toggle" data-cartouche-toggle="historique" aria-controls="cartouche-historique" aria-expanded="false" aria-label="Afficher l'explication de l'historique" title="Afficher l'explication" hidden>ⓘ</button>
+          </div>
         </div>
         <aside class="cartouche" id="cartouche-historique" data-cartouche="historique" aria-label="Explication de l'historique">
           <button type="button" class="cartouche-close" aria-label="Fermer l'explication" title="Fermer">×</button>
@@ -424,10 +428,6 @@
           </div>
         </div>
         <p class="hint history-last"><span>Dernière collecte :</span> <span id="last-collection">…</span></p>
-        <div class="inline-actions">
-          <button type="button" id="reset-seen" class="danger">Supprimer l'historique (profil actuel)</button>
-          <button type="button" id="reset-seen-all" class="danger">Supprimer l'historique (tous les profils)</button>
-        </div>
       </section>
       <section class="card activity-card">
         <div class="card-head">
@@ -435,8 +435,8 @@
           <div class="inline-actions">
             <span id="activity-count" class="badge">…</span>
             <button type="button" id="activity-refresh">Rafraîchir</button>
-            <button type="button" id="activity-clear" class="danger">Effacer</button>
-            <button type="button" id="activity-clear-all" class="danger" title="Effacer les journaux d'activité de tous les profils">Effacer (Tous les journaux)</button>
+            <button type="button" id="activity-clear" class="danger" title="Supprimer le journal d'activité du profil actuel">Supprimer (ce journal)</button>
+            <button type="button" id="activity-clear-all" class="danger" title="Supprimer les journaux d'activité de tous les profils">Supprimer (tous les journaux)</button>
             <button type="button" class="cartouche-toggle" data-cartouche-toggle="journal" aria-controls="cartouche-journal" aria-expanded="false" aria-label="Afficher l'explication du journal d'activité" title="Afficher l'explication" hidden>ⓘ</button>
           </div>
         </div>

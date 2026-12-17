@@ -109,5 +109,43 @@ class SettingsCartouchesTests(unittest.TestCase):
         self.assertIn(".cartouche-toggle[hidden] { display: none; }", self.css)
 
 
+class CardActionsTests(unittest.TestCase):
+    """Boutons de suppression : en haut à droite du bloc, libellés explicites."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        web = config.BASE_DIR / "web"
+        cls.html = (web / "settings.html").read_text(encoding="utf-8")
+        cls.app_js = (web / "app.js").read_text(encoding="utf-8")
+
+    def _history_section(self) -> str:
+        for chunk in self.html.split("<section class="):
+            if "Historique" in chunk:
+                return chunk
+        self.fail("Bloc Historique introuvable.")
+
+    def test_history_buttons_are_in_the_card_head(self) -> None:
+        section = self._history_section()
+        head = section.index('class="card-head"')
+        button = section.index('id="reset-seen"')
+        cartouche = section.index('<aside class="cartouche"')
+
+        self.assertLess(head, button)
+        self.assertLess(button, cartouche)
+        # Les boutons ont été déplacés, pas dupliqués.
+        self.assertEqual(self.html.count('id="reset-seen"'), 1)
+        self.assertEqual(self.html.count('id="reset-seen-all"'), 1)
+
+    def test_activity_buttons_use_explicit_labels(self) -> None:
+        self.assertIn(">Supprimer (ce journal)</button>", self.html)
+        self.assertIn(">Supprimer (tous les journaux)</button>", self.html)
+        self.assertNotIn(">Effacer</button>", self.html)
+
+    def test_activity_confirmations_use_supprimer(self) -> None:
+        self.assertIn("Supprimer les journaux d'activité", self.app_js)
+        self.assertIn("Supprimer le journal d'activité", self.app_js)
+        self.assertNotIn("Effacer le journal d'activité", self.app_js)
+
+
 if __name__ == "__main__":
     unittest.main()

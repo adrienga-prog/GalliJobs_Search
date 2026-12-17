@@ -555,15 +555,16 @@ Elle permet de régler :
 - **Historique** : compteurs cumulés du profil actif — offres déjà vues,
   nouvelles offres trouvées aujourd'hui, offres envoyées vers Discord (avec
   le détail du jour), nombre de collectes effectuées et date de la dernière
-  collecte — puis boutons **Supprimer l'historique (profil actuel)** /
-  **(tous les profils)**, avec confirmation ;
+  collecte. Les boutons **Supprimer l'historique (profil actuel)** /
+  **(tous les profils)**, en haut à droite du bloc, demandent confirmation ;
 - **Journal d'activité** : en bas de page, un tableau propre au profil
   affiche les événements importants : nouvelles annonces trouvées et envois
   Discord (niveau **info**, vert), avertissements et erreurs (site
   inaccessible, HTTP 4xx/5xx, DataDome, Discord, exception). Une entrée par
   ligne, avec date, niveau, source et résumé ; un clic ouvre une bulle
-  contenant le message complet. Le bouton **Effacer** vide le journal
-  courant ; **Effacer (Tous les journaux)** vide celui de tous les profils,
+  contenant le message complet. Le bouton **Supprimer (ce journal)** vide le
+  journal courant ; **Supprimer (tous les journaux)** vide celui de tous les
+  profils,
   après confirmation. Le journal est écrit dans
   `data/profiles/<profil>/activity.jsonl`, limité aux 500 dernières entrées,
   et peut être rafraîchi ou effacé depuis l'interface. Il est distinct des

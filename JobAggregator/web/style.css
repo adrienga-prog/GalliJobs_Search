@@ -1301,7 +1301,9 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
   background: var(--log-bg);
 }
 #activity-clear,
-#activity-clear-all { white-space: nowrap; }
+#activity-clear-all,
+#reset-seen,
+#reset-seen-all { white-space: nowrap; }
 .activity-table {
   width: 100%;
   min-width: 700px;
