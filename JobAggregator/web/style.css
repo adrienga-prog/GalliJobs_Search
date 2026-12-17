@@ -118,6 +118,7 @@
   --profilebar-bg: rgba(22, 26, 34, 0.8);
   --input-bg: #0d1016;
   --button-bg: #222834;
+  --button-text: #e7ebf3;
   --button-hover-border: #3a4353;
   --log-bg: #0f131a;
   --toast-bg: #1b2230;
@@ -180,7 +181,7 @@
   --panel: #364359;
   --panel-2: #364359;
   --border: #d8e0ea;
-  --text: #1b2430;
+  --text: #e2e6ef;
   --muted: #5f6b7a;
   --accent: #2f6fed;
   --accent-2: #1f56c7;
@@ -191,8 +192,9 @@
   --profilebar-bg: rgba(255, 255, 255, 0.82);
   --input-bg: #8494ac;
   --button-bg: #8494ac;
+  --button-text: #364359;
   --button-hover-border: #b8c4d4;
-  --log-bg: #f8fafc;
+  --log-bg: #586780;
   --toast-bg: #ffffff;
   --banner-text: #7a4a00;
   --banner-bg: #fff7e6;
@@ -1103,7 +1105,7 @@ button {
   cursor: pointer;
   border: var(--border-width) solid var(--border);
   background: var(--button-bg);
-  color: var(--text);
+  color: var(--button-text);
   box-shadow: none;
   background-image: none;
 }
