@@ -297,6 +297,29 @@ class LayoutInterfaceTests(unittest.TestCase):
             html.index('id="schedule-card"'), html.index('id="schedule-banner"')
         )
 
+    def test_location_fields_are_stacked_under_the_country(self) -> None:
+        # Ville, distance et ancienneté sont empilées sous le pays, dans la
+        # colonne de droite de la recherche ; la textarea occupe la gauche.
+        html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
+        start = html.index('class="grid search-grid"')
+        end = html.index("<fieldset", start)
+        column = html[start:end]
+        positions = []
+        for field_id in (
+            'id="location"',
+            'id="country"',
+            'id="reference-city"',
+            'id="distance"',
+            'id="days"',
+        ):
+            self.assertIn(field_id, column)
+            positions.append(column.index(field_id))
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('class="field search-terms-field"', column)
+        self.assertNotIn('class="grid three"', column)
+        css = (config.BASE_DIR / "web" / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".search-terms-field > textarea { height: 100%; }", css)
+
 
 class FranceTravailRemovalTests(unittest.TestCase):
     """France Travail est retiré du produit : sites, secrets et documentation."""

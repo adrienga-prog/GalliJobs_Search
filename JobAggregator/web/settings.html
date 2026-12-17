@@ -162,7 +162,7 @@
           <p>Conseil : mettez-en le plus possible.</p>
         </aside>
         <div class="grid search-grid">
-          <label class="field">
+          <label class="field search-terms-field">
             <span>Termes de recherche</span>
             <textarea id="terms" rows="7" spellcheck="false"></textarea>
           </label>
@@ -175,22 +175,19 @@
               <span>Pays (À renseigner pour Indeed et Glassdoor)</span>
               <select id="country" aria-label="Pays renseigné pour Indeed et Glassdoor"></select>
             </label>
+            <label class="field">
+              <span>Ville de référence</span>
+              <input id="reference-city" type="text" placeholder="Marseille">
+            </label>
+            <label class="field">
+              <span>Distance max (km)</span>
+              <input id="distance" type="number" min="0" max="2000" step="10">
+            </label>
+            <label class="field">
+              <span>Ancienneté max (jours)</span>
+              <input id="days" type="number" min="1" max="30">
+            </label>
           </div>
-        </div>
-
-        <div class="grid three">
-          <label class="field">
-            <span>Ville de référence</span>
-            <input id="reference-city" type="text" placeholder="Marseille">
-          </label>
-          <label class="field">
-            <span>Distance max (km)</span>
-            <input id="distance" type="number" min="0" max="2000" step="10">
-          </label>
-          <label class="field">
-            <span>Ancienneté max (jours)</span>
-            <input id="days" type="number" min="1" max="30">
-          </label>
         </div>
 
         <fieldset class="field sites-fieldset">

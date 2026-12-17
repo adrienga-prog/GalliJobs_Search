@@ -712,17 +712,21 @@ form { display: grid; gap: var(--space-card); }
 .planification-grid { align-items: end; }
 .planification-grid .stack { align-content: end; }
 
-/* Recherche : la colonne de droite occupe toute la hauteur de la textarea.
-   Le premier libellé démarre à la même hauteur que la zone de texte, et
-   « Pays » se termine sur son bas (même formule pour les deux côtés). */
+/* Recherche : deux colonnes, la textarea à gauche et les cinq champs de
+   localisation empilés à droite. « Localisation » démarre à la hauteur de la
+   zone de texte, et la textarea s'étire verticalement jusqu'au bas du dernier
+   champ de droite (« Ancienneté max »). */
 .search-grid { align-items: stretch; }
 .search-grid .field > span { line-height: var(--label-line-height); }
 .search-grid > .stack {
   padding-top: calc(var(--font-label) * var(--label-line-height) + var(--space-label));
-  /* Gap minimal : « space-between » répartit le reste sans déborder. */
-  row-gap: var(--space-label);
-  align-content: space-between;
+  row-gap: var(--space-stack);
+  align-content: start;
 }
+/* Colonne de gauche : libellé auto, puis la textarea occupe le reste de la
+   hauteur de la rangée (7 lignes restent la hauteur minimale en petit écran). */
+.search-terms-field { grid-template-rows: auto minmax(0, 1fr); }
+.search-terms-field > textarea { height: 100%; }
 
 .card > .grid + .grid,
 .card > .grid + .field,
