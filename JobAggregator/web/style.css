@@ -275,6 +275,9 @@ body {
 .brand-title span { display: block; }
 .brand-title .brand-name { font-size: var(--font-brand-name); }
 .brand-title .brand-search { font-weight: 700; }
+/* Thème clair : titre de marque en bleu ardoise foncé, lisible sur la barre
+   du haut, qui reste claire. */
+:root[data-theme="light"] .brand-title { color: #34354a; }
 /* Pastilles du header : « Aide » au centre, « Journal de débogage » à sa
    gauche et le bouton de thème à sa droite, posées à cheval sur le bas du
    header (moitié dans le header, moitié dans l'espace du contenu). */
