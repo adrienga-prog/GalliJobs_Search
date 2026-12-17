@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -136,59 +134,6 @@ class SearchTermsSettingsTests(unittest.TestCase):
             config._apply_overrides()
 
         self.assertEqual(config.SEARCH_TERMS, [])
-
-
-class FranceTravailCredentialsTests(unittest.TestCase):
-    """Identifiants France Travail : fichier local prioritaire sur l'environnement."""
-
-    def test_local_file_is_used_before_environment(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "france_travail.json"
-            path.write_text(
-                json.dumps(
-                    {"client_id": "fichier-id", "client_secret": "fichier-secret"}
-                ),
-                encoding="utf-8",
-            )
-            with (
-                mock.patch.object(
-                    config, "FRANCE_TRAVAIL_CREDENTIALS_FILE", path
-                ),
-                mock.patch.dict(
-                    os.environ,
-                    {
-                        "FRANCE_TRAVAIL_CLIENT_ID": "env-id",
-                        "FRANCE_TRAVAIL_CLIENT_SECRET": "env-secret",
-                    },
-                ),
-            ):
-                credentials = config.france_travail_credentials()
-
-        self.assertEqual(
-            credentials,
-            {"client_id": "fichier-id", "client_secret": "fichier-secret"},
-        )
-
-    def test_environment_is_used_without_local_file(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "france_travail.json"
-            with (
-                mock.patch.object(
-                    config, "FRANCE_TRAVAIL_CREDENTIALS_FILE", path
-                ),
-                mock.patch.dict(
-                    os.environ,
-                    {
-                        "FRANCE_TRAVAIL_CLIENT_ID": "env-id",
-                        "FRANCE_TRAVAIL_CLIENT_SECRET": "env-secret",
-                    },
-                ),
-            ):
-                credentials = config.france_travail_credentials()
-
-        self.assertEqual(
-            credentials, {"client_id": "env-id", "client_secret": "env-secret"}
-        )
 
 
 class GeoExclusionSettingsTests(unittest.TestCase):
@@ -321,9 +266,6 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
         )
         self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
         self.assertIn('id="generate-keywords"', html)
-        self.assertIn('id="france-travail-client-id"', html)
-        self.assertIn('id="france-travail-client-secret"', html)
-        self.assertIn("France Travail — identifiants API", html)
         self.assertLess(
             html.index('id="terms"'), html.index('id="search-term-keywords"')
         )
@@ -354,6 +296,65 @@ class LayoutInterfaceTests(unittest.TestCase):
         self.assertLess(
             html.index('id="schedule-card"'), html.index('id="schedule-banner"')
         )
+
+
+class FranceTravailRemovalTests(unittest.TestCase):
+    """France Travail est retiré du produit : sites, secrets et documentation."""
+
+    @staticmethod
+    def _web_page(name: str) -> str:
+        root = Path(__file__).resolve().parents[1]
+        return (root / "web" / name).read_text(encoding="utf-8")
+
+    def test_site_lists_have_no_france_travail(self) -> None:
+        import collector
+
+        for sites in (
+            config.SITES,
+            config.CUSTOM_SITES,
+            config.FETCH_DESCRIPTIONS_SITES,
+            sorted(collector.VALID_SITES),
+        ):
+            with self.subTest(sites=tuple(sites)):
+                self.assertNotIn("francetravail", sites)
+
+    def test_credentials_helpers_are_gone(self) -> None:
+        for name in (
+            "france_travail_credentials",
+            "reload_france_travail_credentials",
+            "FRANCE_TRAVAIL_CREDENTIALS_FILE",
+            "FRANCE_TRAVAIL_CLIENT_ID",
+            "FRANCE_TRAVAIL_CLIENT_SECRET",
+            "FRANCE_TRAVAIL_SCOPE",
+            "FRANCE_TRAVAIL_TOKEN_URL",
+            "FRANCE_TRAVAIL_API_URL",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(config, name))
+
+    def test_settings_page_has_no_france_travail_controls(self) -> None:
+        html = self._web_page("settings.html")
+        self.assertNotIn('value="francetravail"', html)
+        self.assertNotIn('id="france-travail-client-id"', html)
+        self.assertNotIn('id="france-travail-client-secret"', html)
+        self.assertNotIn("France Travail", html)
+
+    def test_manual_has_no_france_travail_section(self) -> None:
+        html = self._web_page("manual.html")
+        self.assertNotIn("France Travail", html)
+        self.assertNotIn("francetravail.io", html)
+
+    def test_script_has_no_france_travail_credentials(self) -> None:
+        script = self._web_page("app.js")
+        self.assertNotIn("france_travail", script)
+        self.assertNotIn("france-travail-client", script)
+
+    def test_obsolete_custom_source_is_ignored(self) -> None:
+        import custom_sources
+
+        with self.assertLogs("custom_sources", level="ERROR"):
+            frame = custom_sources.collect("francetravail", "3d", 5, False)
+        self.assertTrue(frame.empty)
 
 
 if __name__ == "__main__":
