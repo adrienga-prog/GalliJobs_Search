@@ -22,20 +22,49 @@ BAT_MODEL = (
     'python main.py --profile drone %* >> "logs\\collecte_drone.log" 2>&1\r\n'
 )
 
+# Tous les tests qui manipulent des profils doivent aussi isoler les favoris et
+# le profil actif : renommer ou supprimer un profil réécrit
+# data/favorite_profiles.json. Sans cette isolation, lancer les tests écraserait
+# les données réelles de l'utilisateur (favoris perdus, profil actif changé).
+_PROFILE_CONFIG_NAMES = (
+    "PROFILES_DIR",
+    "BASE_DIR",
+    "DATA_DIR",
+    "LOG_DIR",
+    "PROFILE_DIR",
+    "FAVORITE_PROFILES_FILE",
+    "ACTIVE_PROFILE_FILE",
+)
+
+
+def isolate_profile_data(root: Path) -> dict[str, object]:
+    """Redirige profils, favoris et profil actif vers un dossier temporaire."""
+    saved = {name: getattr(config, name) for name in _PROFILE_CONFIG_NAMES}
+    config.BASE_DIR = root
+    config.DATA_DIR = root / "data"
+    config.PROFILES_DIR = config.DATA_DIR / "profiles"
+    config.PROFILE_DIR = config.PROFILES_DIR / config.DEFAULT_PROFILE
+    config.LOG_DIR = root / "logs"
+    config.FAVORITE_PROFILES_FILE = config.DATA_DIR / "favorite_profiles.json"
+    config.ACTIVE_PROFILE_FILE = config.DATA_DIR / "active_profile.txt"
+    config.PROFILES_DIR.mkdir(parents=True)
+    config.LOG_DIR.mkdir(parents=True)
+    return saved
+
+
+def restore_profile_data(saved: dict[str, object]) -> None:
+    """Restaure les chemins réels après un test."""
+    for name, value in saved.items():
+        setattr(config, name, value)
+
 
 class RenameProfileTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        root = Path(self._tmp.name)
-        self._saved = (config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR)
-        config.PROFILES_DIR = root / "data" / "profiles"
-        config.BASE_DIR = root
-        config.LOG_DIR = root / "logs"
-        config.PROFILES_DIR.mkdir(parents=True)
-        config.LOG_DIR.mkdir(parents=True)
+        self._saved = isolate_profile_data(Path(self._tmp.name))
 
     def tearDown(self) -> None:
-        config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def _make_profile(self, slug: str, seen: int = 1) -> None:
@@ -105,16 +134,10 @@ class ProfileEnabledTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        root = Path(self._tmp.name)
-        self._saved = (config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR)
-        config.PROFILES_DIR = root / "data" / "profiles"
-        config.BASE_DIR = root
-        config.LOG_DIR = root / "logs"
-        config.PROFILES_DIR.mkdir(parents=True)
-        config.LOG_DIR.mkdir(parents=True)
+        self._saved = isolate_profile_data(Path(self._tmp.name))
 
     def tearDown(self) -> None:
-        config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def test_profiles_are_enabled_by_default(self) -> None:
@@ -138,27 +161,10 @@ class FavoriteProfileTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        root = Path(self._tmp.name)
-        self._saved = (
-            config.PROFILES_DIR,
-            config.BASE_DIR,
-            config.LOG_DIR,
-            config.FAVORITE_PROFILES_FILE,
-        )
-        config.PROFILES_DIR = root / "data" / "profiles"
-        config.BASE_DIR = root
-        config.LOG_DIR = root / "logs"
-        config.FAVORITE_PROFILES_FILE = root / "data" / "favorite_profiles.json"
-        config.PROFILES_DIR.mkdir(parents=True)
-        config.LOG_DIR.mkdir(parents=True)
+        self._saved = isolate_profile_data(Path(self._tmp.name))
 
     def tearDown(self) -> None:
-        (
-            config.PROFILES_DIR,
-            config.BASE_DIR,
-            config.LOG_DIR,
-            config.FAVORITE_PROFILES_FILE,
-        ) = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def test_first_four_created_profiles_are_favorites(self) -> None:
@@ -268,16 +274,10 @@ class CollectBatTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        root = Path(self._tmp.name)
-        self._saved = (config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR)
-        config.PROFILES_DIR = root / "data" / "profiles"
-        config.BASE_DIR = root
-        config.LOG_DIR = root / "logs"
-        config.PROFILES_DIR.mkdir(parents=True)
-        config.LOG_DIR.mkdir(parents=True)
+        self._saved = isolate_profile_data(Path(self._tmp.name))
 
     def tearDown(self) -> None:
-        config.PROFILES_DIR, config.BASE_DIR, config.LOG_DIR = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def test_create_profile_writes_collect_bat(self) -> None:
@@ -356,15 +356,12 @@ class ActiveProfileTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        root = Path(self._tmp.name)
-        self._saved = (config.PROFILES_DIR, config.ACTIVE_PROFILE_FILE)
-        config.PROFILES_DIR = root / "profiles"
-        config.ACTIVE_PROFILE_FILE = root / "active_profile.txt"
-        (config.PROFILES_DIR / "archviz").mkdir(parents=True)
+        self._saved = isolate_profile_data(Path(self._tmp.name))
+        (config.PROFILES_DIR / "archviz").mkdir()
         (config.PROFILES_DIR / "drone").mkdir()
 
     def tearDown(self) -> None:
-        config.PROFILES_DIR, config.ACTIVE_PROFILE_FILE = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def test_roundtrip(self) -> None:
@@ -383,16 +380,7 @@ class EnsureProfilesTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
-        self._saved = (
-            config.BASE_DIR,
-            config.DATA_DIR,
-            config.PROFILES_DIR,
-            config.PROFILE_DIR,
-        )
-        config.BASE_DIR = root
-        config.DATA_DIR = root / "data"
-        config.PROFILES_DIR = config.DATA_DIR / "profiles"
-        config.PROFILE_DIR = config.PROFILES_DIR / config.DEFAULT_PROFILE
+        self._saved = isolate_profile_data(root)
         template = root / "profile_templates" / profiles.EXAMPLE_PROFILE
         template.mkdir(parents=True)
         (template / "settings.json").write_text(
@@ -400,12 +388,7 @@ class EnsureProfilesTests(unittest.TestCase):
         )
 
     def tearDown(self) -> None:
-        (
-            config.BASE_DIR,
-            config.DATA_DIR,
-            config.PROFILES_DIR,
-            config.PROFILE_DIR,
-        ) = self._saved
+        restore_profile_data(self._saved)
         self._tmp.cleanup()
 
     def test_fresh_install_seeds_example_profile(self) -> None:
