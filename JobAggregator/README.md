@@ -27,6 +27,21 @@ Suivi des vues      ← étape 5, implémentée
 Discord             ← étape 6, implémentée
 ```
 
+## Versions
+
+Le projet est encore en **beta** : les versions restent en `0.1.x` et
+s'incrémentent à chaque livraison poussée sur `main` (`v0.1.1`, `v0.1.2`, …).
+Le passage en version finale se fera explicitement en `1.0.0`.
+
+| Tag | Contenu |
+|---|---|
+| `v0.1.0` | première version stable de la beta |
+| `v0.1.1` | processus console silencieux (`CREATE_NO_WINDOW`) et état courant du livrable |
+
+Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
+qui alimente la version affichée par Windows dans « Applications et
+fonctionnalités ».
+
 ## Structure
 
 ```
