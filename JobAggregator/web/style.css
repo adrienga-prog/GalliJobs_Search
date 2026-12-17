@@ -1158,6 +1158,15 @@ button {
   background-image: none;
 }
 button:hover { border-color: var(--button-hover-border); }
+/* Survol et clic des boutons au fond par défaut : le fond s'éclaircit un peu.
+   Le sélecteur `:where()` garde une spécificité minimale pour que les boutons
+   colorés (.primary, .warning, .danger, .activity…) gardent leurs couleurs. */
+button:where(:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--button-bg) 90%, white);
+}
+button:where(:active:not(:disabled)) {
+  background: color-mix(in srgb, var(--button-bg) 82%, white);
+}
 button.primary {
   background: var(--primary);
   border-color: var(--primary);

@@ -480,6 +480,40 @@ class ErrorBadgeTests(StylesheetTestCase):
         )
 
 
+class DefaultButtonHoverTests(StylesheetTestCase):
+    """Boutons au fond par défaut : fond plus clair au survol et au clic."""
+
+    HOVER_SELECTOR = "button:where(:hover:not(:disabled))"
+    ACTIVE_SELECTOR = "button:where(:active:not(:disabled))"
+
+    def _mix_percent(self, selector: str) -> int:
+        """Part de --button-bg dans le mélange (le reste est du blanc)."""
+        rule = self.rule_block(selector)
+        match = re.search(r"var\(--button-bg\)\s+(\d+)%", rule)
+
+        self.assertIsNotNone(match, rule)
+        assert match is not None
+        return int(match.group(1))
+
+    def test_hover_lightens_the_background(self) -> None:
+        rule = self.rule_block(self.HOVER_SELECTOR)
+
+        self.assertIn("color-mix(in srgb, var(--button-bg)", rule)
+        self.assertIn("white)", rule)
+        self.assertLess(self._mix_percent(self.HOVER_SELECTOR), 100)
+
+    def test_click_lightens_more_than_hover(self) -> None:
+        self.assertLess(
+            self._mix_percent(self.ACTIVE_SELECTOR),
+            self._mix_percent(self.HOVER_SELECTOR),
+        )
+
+    def test_disabled_buttons_do_not_lighten(self) -> None:
+        for selector in (self.HOVER_SELECTOR, self.ACTIVE_SELECTOR):
+            self.assertIn(":not(:disabled)", selector)
+
+
 if __name__ == "__main__":
     unittest.main()
+
 
