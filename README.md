@@ -1,7 +1,8 @@
 # GalliJobs Search
 
-GalliJobs Search rassemble les offres d'emploi de plusieurs sites, les filtre selon vos critères, les score, puis envoie les nouvelles
-offres sur votre Discord.
+GalliJobs Search rassemble les offres d'emploi de plusieurs sites, les filtre
+selon vos critères, les score, puis envoie les nouvelles offres sur votre
+Discord.
 
 C'est une veille automatique : vous définissez une fois vos recherches, le
 programme interroge les sites à votre place, écarte le bruit et vous prévient
@@ -102,7 +103,7 @@ transport…), avec ses propres réglages, son historique et son webhook Discord
 Une installation neuve contient un profil `exemple` vierge.
 
 - **+ Nouveau** : crée un profil vierge.
--  **Favoris** : accès rapide depuis le haut de la page.
+- **Favoris** : accès rapide depuis le haut de la page.
 - **Supprimer** : déplace le profil dans `data/profiles/.trash` (il peut être
   récupéré).
 - **Actif / Inactif** : un profil inactif est exclu de « tous les profils » et
@@ -114,7 +115,7 @@ Une installation neuve contient un profil `exemple` vierge.
   Profil Culture, AFJV, APEC, Jooble et ArtStation Jobs.
 - **Termes de recherche** : un par ligne. Ils sont envoyés aux sites pour
   trouver des annonces.
-- **Pays** : Champ géographique. Il sert de localisation pour toutes les
+- **Pays** : champ géographique. Il sert de localisation pour toutes les
   sources et choisit le site national d'Indeed et de Glassdoor.
 - **Ville de référence** et **distance max** : rayon de 0 à 2 000 km autour de
   cette ville ; les offres en télétravail complet ne sont pas concernées.
