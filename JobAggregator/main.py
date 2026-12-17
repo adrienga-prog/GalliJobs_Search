@@ -192,7 +192,7 @@ def setup_logging() -> None:
 def parse_args() -> argparse.Namespace:
     """Options en ligne de commande (toutes ont une valeur par défaut via config.py)."""
     parser = argparse.ArgumentParser(
-        description="GalliJobs Search — agrégateur personnel d'offres d'emploi 3D / CGI / Archviz / jeu vidéo / drone."
+        description="GalliJobs Search — agrégateur personnel d'offres d'emploi, tous métiers."
     )
     parser.add_argument(
         "--profile",

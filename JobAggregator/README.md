@@ -1,6 +1,8 @@
 # GalliJobs Search
 
-Agrégateur personnel d'offres d'emploi 3D / CGI / Archviz / jeu vidéo / drone (France).
+Agrégateur personnel d'offres d'emploi, tous métiers : LinkedIn, Indeed,
+Glassdoor, HelloWork, Welcome to the Jungle, Profil Culture, AFJV, APEC, Jooble
+et ArtStation Jobs, puis déduplication, filtrage, scoring et envoi Discord.
 
 > **GalliJobs Search** est le nom de l'application. **JobSpy** reste le nom de
 > la bibliothèque open-source utilisée pour interroger LinkedIn, Indeed,
@@ -287,7 +289,7 @@ s'ouvre directement dans Excel.
 
 ## Profils de recherche
 
-Chaque « univers » de recherche (3D/Archi, Drone, ...) est un **profil**
+Chaque métier ou univers de recherche (3D, drone, transport…) est un **profil**
 indépendant, avec ses propres réglages, son historique, ses CSV et son
 webhook Discord.
 

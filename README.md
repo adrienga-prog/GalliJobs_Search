@@ -1,8 +1,8 @@
 # GalliJobs Search
 
-GalliJobs Search rassemble les offres d'emploi 3D, CGI, Archviz, jeu vidéo et
-drone de plusieurs sites, les filtre selon vos critères, les score, puis envoie
-les nouvelles offres sur Discord.
+GalliJobs Search rassemble les offres d'emploi de plusieurs sites, quel que soit
+le métier, les filtre selon vos critères, les score, puis envoie les nouvelles
+offres sur Discord.
 
 C'est une veille automatique : vous définissez une fois vos recherches, le
 programme interroge les sites à votre place, écarte le bruit et vous prévient
@@ -36,8 +36,9 @@ Chaque collecte suit le même chemin, sans intervention :
    description, malus) ;
 5. les nouvelles offres au-dessus du score minimum arrivent sur Discord.
 
-- **Un profil par recherche** : Archviz, jeu vidéo, drone… chacun ses réglages,
-  son historique et son webhook Discord.
+- **Un profil par recherche** : un métier ou un univers par profil (3D, drone,
+  transport, bâtiment…), chacun ses réglages, son historique et son webhook
+  Discord.
 - **Très peu de bruit** : mots-clés autorisés et interdits, contrat, durée,
   télétravail, distance et score minimum : seules les annonces qui vous
   correspondent vraiment arrivent.
@@ -100,9 +101,9 @@ Démarrage automatique à l'ouverture de session : lancez
 
 ## Profils
 
-Un profil représente un univers de recherche (Archviz, jeu vidéo, drone…) avec
-ses propres réglages, son historique et son webhook Discord. Une installation
-neuve contient un profil `exemple` vierge.
+Un profil représente un métier ou un univers de recherche (3D, drone,
+transport…), avec ses propres réglages, son historique et son webhook Discord.
+Une installation neuve contient un profil `exemple` vierge.
 
 - **+ Nouveau** : crée un profil vierge ; **Favoris** : accès rapide depuis le
   haut de la page.
