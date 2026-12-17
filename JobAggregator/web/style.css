@@ -924,9 +924,10 @@ form { display: grid; gap: var(--space-card); }
   text-overflow: ellipsis;
 }
 /* Profil favori courant : un simple filet accentué signale la sélection ;
-   le fond reste celui des autres boutons (survol et clic compris). */
+   le fond reste celui des autres boutons (survol et clic compris). La bordure
+   est complète et `!important` car le reset global force `border: 0`. */
 .favorite-profiles button.current {
-  border-color: var(--accent);
+  border: var(--border-width) solid var(--accent) !important;
   font-weight: 600;
 }
 .favorite-profiles button.empty {

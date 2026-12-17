@@ -527,7 +527,11 @@ class FavoriteProfileHighlightTests(StylesheetTestCase):
     def test_current_profile_uses_an_accent_border(self) -> None:
         rule = self.rule_block(self.SELECTOR)
 
-        self.assertIn("border-color: var(--accent)", rule)
+        # Le reset global force `border: 0` : le filet doit être complet et
+        # `!important`, sinon il n'a aucune épaisseur.
+        self.assertIn(
+            "border: var(--border-width) solid var(--accent) !important", rule
+        )
 
 
 class DisabledButtonTests(StylesheetTestCase):
