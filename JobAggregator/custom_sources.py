@@ -28,6 +28,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterable
 from ctypes import wintypes
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -38,7 +39,7 @@ from xml.etree import ElementTree
 
 import pandas as pd
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 try:  # curl_cffi vient avec python-jobspy ; secours requests s'il manque.
     from curl_cffi import requests as curl_requests
@@ -113,6 +114,33 @@ def _parse_french_date(value: object) -> date | None:
     return None
 
 
+def _parse_int(value: object) -> int | None:
+    """Entier d'un code d'API (int, float entier ou chaîne numérique).
+
+    Renvoie None si la valeur est absente ou inutilisable, ce qui évite les
+    ``int()`` non protégés sur des champs JSON de type inconnu.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return int(text)
+        except ValueError:
+            try:
+                number = float(text)
+            except ValueError:
+                return None
+            return int(number) if number.is_integer() else None
+    return None
+
+
 def _keep_date(value: date | None, cutoff: date | None = None) -> bool:
     if value is None:
         return True
@@ -128,7 +156,7 @@ def _clean_text(value: object) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def _join_nonempty(parts: list[object], separator: str = "\n\n") -> str:
+def _join_nonempty(parts: Iterable[object], separator: str = "\n\n") -> str:
     return separator.join(str(part).strip() for part in parts if str(part).strip())
 
 
@@ -139,6 +167,13 @@ def _format_location(city: object, region: object = None, country: object = None
         if str(value or "").strip()
     ]
     return ", ".join(dict.fromkeys(values))
+
+
+def _attr_str(value: object) -> str:
+    """Chaîne sûre pour un attribut HTML (str, liste d'attributs ou None)."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+    return "" if value is None else str(value).strip()
 
 
 def _request(url: str, **kwargs) -> requests.Response:
@@ -442,17 +477,21 @@ def _afjv_list_items() -> list[dict]:
         if not link_tag:
             continue
         title = link_tag.get_text(" ", strip=True)
-        link = urljoin(config.AFJV_LIST_URL, link_tag.get("href") or "")
+        href = _attr_str(link_tag.get("href"))
+        if not title or not href:
+            continue
+        link = urljoin(config.AFJV_LIST_URL, href)
         company_tag = section.select_one(".empt_soc")
         location_tag = section.select_one(".emp_vil")
         contract_tag = section.select_one(".emp_cat")
         date_tag = section.select_one(".emp_dat")
 
         published = None
-        if date_tag and date_tag.get("data-ts"):
+        raw_timestamp = _attr_str(date_tag.get("data-ts")) if date_tag else ""
+        if raw_timestamp:
             try:
                 published = datetime.fromtimestamp(
-                    int(date_tag["data-ts"]), timezone.utc
+                    int(raw_timestamp), timezone.utc
                 ).date()
             except (TypeError, ValueError, OSError):
                 published = None
@@ -658,7 +697,10 @@ _PC_DETAIL_CACHE: dict[str, dict] = {}
 _PC_CACHE_SECONDS = 300
 
 
-def _pc_card(link_tag) -> dict | None:
+def _pc_card(link_tag: Tag) -> dict | None:
+    href = _attr_str(link_tag.get("href"))
+    if not href:
+        return None
     article = link_tag.find("article")
     if not article:
         return None
@@ -687,7 +729,7 @@ def _pc_card(link_tag) -> dict | None:
             posted = _parse_french_date(date_tags[-1].get_text(" ", strip=True))
 
     return {
-        "url": urljoin(_PC_BASE, link_tag.get("href") or ""),
+        "url": urljoin(_PC_BASE, href),
         "title": title,
         "company": company,
         "location": location,
@@ -838,7 +880,7 @@ def _pc_row(card: dict, fetch_descriptions: bool) -> dict:
 # APEC — API JSON publique
 # ---------------------------------------------------------------------------
 _APEC_DISABLED = False
-_APEC_CONTRACTS = {
+_APEC_CONTRACTS: dict[int, str] = {
     101887: "contract",   # CDD
     101888: "fulltime",   # CDI
     597171: "internship", # stage
@@ -854,6 +896,13 @@ _APEC_CONTRACTS = {
     102459: "other",
 }
 _APEC_TELETRAVAIL_NON = 20949
+
+
+def _apec_contract_job_type(contract_code: int | None) -> str:
+    """Type de contrat JobSpy d'un code APEC (``other`` si code absent/inconnu)."""
+    if contract_code is None:
+        return "other"
+    return _APEC_CONTRACTS.get(contract_code, "other")
 
 
 def _apec_credentials() -> tuple[str, str]:
@@ -959,11 +1008,7 @@ def _apec_row(offre: dict) -> dict | None:
     location = str(offre.get("lieuTexte") or "").strip()
     description = _clean_text(offre.get("texteOffre"))
     remote, wfh = _remote_from_text(title, location, description)
-    teletravail_code = offre.get("idNomTeletravail")
-    try:
-        teletravail_code = int(teletravail_code)
-    except (TypeError, ValueError):
-        pass
+    teletravail_code = _parse_int(offre.get("idNomTeletravail"))
     if remote is None and teletravail_code not in (None, _APEC_TELETRAVAIL_NON):
         # APEC ne distingue pas toujours total/partiel : on reste prudent
         # (la distance s'applique) sauf si le texte dit explicitement
@@ -974,11 +1019,7 @@ def _apec_row(offre: dict) -> dict | None:
     if offre.get("offreConfidentielle"):
         company = company or "Confidentiel"
 
-    contract_code = offre.get("typeContrat")
-    try:
-        contract_code = int(contract_code)
-    except (TypeError, ValueError):
-        pass
+    contract_code = _parse_int(offre.get("typeContrat"))
 
     return {
         "id": str(offre.get("id") or number),
@@ -994,7 +1035,7 @@ def _apec_row(offre: dict) -> dict | None:
         "date_posted": _parse_iso_date(
             offre.get("datePublication") or offre.get("dateValidation")
         ),
-        "job_type": _APEC_CONTRACTS.get(contract_code, "other"),
+        "job_type": _apec_contract_job_type(contract_code),
         "salary_source": "apec" if offre.get("salaireTexte") else None,
         "interval": None,
         "min_amount": None,

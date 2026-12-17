@@ -67,6 +67,26 @@ class CustomSourceHelpersTests(unittest.TestCase):
         self.assertEqual(sources._parse_french_date("14/12/26"), date(2026, 12, 14))
         self.assertIsNone(sources._parse_french_date("date invalide"))
 
+    def test_parse_int_accepts_api_codes(self) -> None:
+        """Codes APEC : entier, chaîne numérique entière, sinon None."""
+        self.assertEqual(sources._parse_int(101888), 101888)
+        self.assertEqual(sources._parse_int(" 101888 "), 101888)
+        self.assertEqual(sources._parse_int(20949.0), 20949)
+        self.assertIsNone(sources._parse_int(None))
+        self.assertIsNone(sources._parse_int(""))
+        self.assertIsNone(sources._parse_int("inconnu"))
+        self.assertIsNone(sources._parse_int(True))
+        self.assertIsNone(sources._parse_int(12.5))
+        self.assertIsNone(sources._parse_int({}))
+
+    def test_attr_str_normalises_soup_attributes(self) -> None:
+        """Un attribut HTML peut être None, une chaîne ou une liste."""
+        self.assertEqual(sources._attr_str(None), "")
+        self.assertEqual(sources._attr_str("  /annonce/1.html "), "/annonce/1.html")
+        self.assertEqual(sources._attr_str(["/annonce/1.html"]), "/annonce/1.html")
+        self.assertEqual(sources._attr_str(["/annonce/1.html", "/annonce/2.html"]), "/annonce/1.html")
+        self.assertEqual(sources._attr_str([]), "")
+
 
 class WttjMappingTests(unittest.TestCase):
     def test_row(self) -> None:
@@ -142,7 +162,10 @@ class ProfilCultureMappingTests(unittest.TestCase):
         </a>
         """
         soup = BeautifulSoup(html, "html.parser")
-        card = sources._pc_card(soup.select_one("a.link_offre"))
+        link_tag = soup.select_one("a.link_offre")
+        self.assertIsNotNone(link_tag)
+        assert link_tag is not None
+        card = sources._pc_card(link_tag)
 
         self.assertIsNotNone(card)
         assert card is not None
@@ -151,6 +174,35 @@ class ProfilCultureMappingTests(unittest.TestCase):
         self.assertEqual(card["location"], "Paris 10e")
         self.assertEqual(card["contract"], "CDI")
         self.assertEqual(card["posted"], date(2026, 12, 14))
+        self.assertEqual(
+            card["url"],
+            "https://www.profilculture.com/annonce/graphiste-3d-123.html",
+        )
+
+    def test_card_url_accepts_multi_valued_href(self) -> None:
+        html = """
+        <a class="link_offre">
+          <article>
+            <div class="heading"><h6>Graphiste 3D</h6></div>
+            <div class="entity"><small>Studio Culture</small><small>Paris 10e</small></div>
+          </article>
+        </a>
+        """
+        soup = BeautifulSoup(html, "html.parser")
+        link_tag = soup.select_one("a.link_offre")
+        self.assertIsNotNone(link_tag)
+        assert link_tag is not None
+        # Les stubs bs4 réservent les listes à AttributeValueList ; à
+        # l'exécution, un href multi-valué est une simple liste de chaînes.
+        link_tag["href"] = [  # type: ignore[arg-type]
+            "/annonce/graphiste-3d-123.html",
+            "/annonce/autre.html",
+        ]
+
+        card = sources._pc_card(link_tag)
+
+        self.assertIsNotNone(card)
+        assert card is not None
         self.assertEqual(
             card["url"],
             "https://www.profilculture.com/annonce/graphiste-3d-123.html",
@@ -179,6 +231,34 @@ class AfjvMappingTests(unittest.TestCase):
         text = "Nostra Games recrute un(e) Game Artist. Poste basé à Meudon (92)"
         self.assertEqual(sources._afjv_rss_company(text), "Nostra Games")
         self.assertEqual(sources._afjv_rss_location(text), "Meudon (92)")
+
+    def test_list_items_build_absolute_links(self) -> None:
+        timestamp = int(datetime.now(timezone.utc).timestamp())
+        html = f"""
+        <section data-ref="1">
+          <a class="emp_pos" href="/emploi-jeux-video/EINF1-1">3D Artist</a>
+          <span class="empt_soc">Studio Test</span>
+          <span class="emp_vil">Paris (75)</span>
+          <span class="emp_cat">CDI</span>
+          <span class="emp_dat" data-ts="{timestamp}"></span>
+        </section>
+        <section data-ref="2">
+          <a class="emp_pos">Offre sans lien</a>
+        </section>
+        """
+        response = mock.Mock(text=html)
+        response.raise_for_status.return_value = None
+        with mock.patch.object(sources, "_request", return_value=response), \
+                mock.patch.object(sources, "_AFJV_LIST_CACHE", None):
+            items = sources._afjv_list_items()
+
+        self.assertEqual(len(items), 1)
+        self.assertEqual(
+            items[0]["link"],
+            "https://emploi.afjv.com/emploi-jeux-video/EINF1-1",
+        )
+        self.assertEqual(items[0]["title"], "3D Artist")
+        self.assertEqual(items[0]["published"], date.today())
 
 
 class ApecMappingTests(unittest.TestCase):
