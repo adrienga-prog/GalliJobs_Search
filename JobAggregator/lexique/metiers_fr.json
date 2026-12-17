@@ -188,13 +188,13 @@
       "voisins": ["administrateur systeme", "auditeur", "devops"]
     },
     "web_design_ui": {
-      "termes": ["webdesigner", "web design", "ux", "ui", "ux designer", "ui designer", "product designer", "ergonome"],
+      "termes": ["webdesigner", "web design", "ux designer", "ui designer", "product designer", "ergonome"],
       "titre": ["webdesigner", "ux designer", "ui designer", "product designer", "ux ui designer", "directeur artistique digital"],
       "description": ["figma", "adobe xd", "sketch", "maquettes", "wireframes", "prototypage", "design system", "accessibilite", "rgaa", "tests utilisateurs", "parcours utilisateur", "html css"],
       "voisins": ["developpeur web", "graphiste", "chef de projet digital"]
     },
     "archviz_3d": {
-      "termes": ["archviz", "architecte 3d", "3d", "3ds max", "vray", "corona", "rendu 3d", "visualisation architecturale", "blender", "infographiste 3d", "artiste 3d", "unreal", "twinmotion", "lumion"],
+      "termes": ["archviz", "architecte 3d", "vray", "corona", "rendu 3d", "visualisation architecturale", "infographiste 3d", "twinmotion", "lumion"],
       "titre": ["archviz", "architecte 3d", "artiste 3d", "infographiste 3d", "modeleur 3d", "rendering artist", "visualiseur 3d", "3d artist", "generaliste 3d"],
       "description": ["3ds max", "vray", "corona renderer", "blender", "unreal engine", "twinmotion", "lumion", "substance painter", "photoshop", "mapping", "eclairage", "modelisation", "texturing", "rendu", "archviz", "immobilier", "concours", "moodboard"],
       "voisins": ["graphiste", "motion designer", "directeur artistique", "game artist"]
@@ -202,7 +202,7 @@
     "jeu_video": {
       "termes": ["jeu video", "game artist", "game designer", "level designer", "unity", "unreal engine", "gameplay", "character artist", "environment artist"],
       "titre": ["game artist", "game designer", "level designer", "character artist", "environment artist", "technical artist", "gameplay programmer", "ui artist"],
-      "description": ["unity", "unreal engine", "blender", "zbrush", "substance painter", "maya", "gameplay", "prototypage", "level design", "shader", "rigging", "animation", "c#", "blueprints"],
+      "description": ["unity", "unreal engine", "blender", "zbrush", "substance painter", "maya", "gameplay", "prototypage", "level design", "shader", "rigging", "animation", "csharp", "blueprints"],
       "voisins": ["artiste 3d", "motion designer", "developpeur", "sound designer"]
     },
     "graphisme_print": {
@@ -212,7 +212,7 @@
       "voisins": ["webdesigner", "motion designer", "artiste 3d", "charge de communication"]
     },
     "audiovisuel_video": {
-      "termes": ["monteur", "montage video", "motion design", "motion designer", "videos", "cadreur", "videaste", "audiovisuel", "etalonneur", "after effects"],
+      "termes": ["monteur", "montage video", "motion design", "motion designer", "cadreur", "videaste", "audiovisuel", "etalonneur", "after effects"],
       "titre": ["monteur video", "motion designer", "cadreur", "videaste", "etalonneur", "chef operateur", "monteur audiovisuel", "assistant plateau"],
       "description": ["premiere pro", "after effects", "davinci resolve", "final cut", "montage", "etalonnage", "cadrage", "tournage", "storyboard", "sound design", "sous titrage", "format court"],
       "voisins": ["photographe", "motion designer", "graphiste", "sound designer"]

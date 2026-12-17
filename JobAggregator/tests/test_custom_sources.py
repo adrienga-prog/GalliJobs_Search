@@ -552,6 +552,34 @@ class BrowserSilentModeTests(unittest.TestCase):
         session.detach.assert_called_once()
 
 
+class BrowserWindowHidingTests(unittest.TestCase):
+    """La fenêtre d'Edge (APEC, Jooble) est masquée, pas seulement déplacée."""
+
+    def test_masked_window_keeps_the_renderer_awake(self) -> None:
+        args = sources._browser_launch_args(headless=False, silent=True)
+
+        self.assertIn("--start-minimized", args)
+        self.assertIn("--disable-features=CalculateNativeWinOcclusion", args)
+
+    def test_hiding_helpers_are_inert_outside_windows(self) -> None:
+        with mock.patch.object(sources.sys, "platform", "linux"):
+            self.assertEqual(sources._browser_profile_pids(Path("profil")), [])
+            self.assertEqual(sources._hide_windows_for_pids({1}), 0)
+            self.assertFalse(sources._hide_browser_window(Path("profil")))
+
+    def test_both_browsers_hide_the_window_before_the_offscreen_fallback(self) -> None:
+        script = (
+            Path(__file__).resolve().parents[1] / "custom_sources.py"
+        ).read_text(encoding="utf-8")
+
+        # APEC et Jooble tentent le masquage Win32 avant le repli hors écran.
+        self.assertEqual(script.count("not _hide_browser_window(profile)"), 2)
+        self.assertEqual(
+            script.count("_move_browser_window_offscreen(context, page)"), 2
+        )
+        self.assertIn(", fenêtre masquée", script)
+
+
 if __name__ == "__main__":
     unittest.main()
 

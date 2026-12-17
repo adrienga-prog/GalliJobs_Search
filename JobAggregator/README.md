@@ -137,7 +137,8 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
   **Désinstaller**. La désinstallation proposée par ce menu peut conserver une
   sauvegarde des données (profils, historiques, webhook, profils Edge
   APEC/Jooble, cookie APEC) dans `Documents`.
-- **Désinstallation complète** : menu Démarrer → **GalliJobs Search** →
+- **Désinstallation complète** : raccourci **Desinstaller GalliJobs Search**
+  (icône rouge) sur le Bureau, menu Démarrer → **GalliJobs Search** →
   **Desinstaller GalliJobs Search** (icône rouge), ou
   `GalliJobs_Search_UNINSTALL.bat`. Elle supprime le programme, les raccourcis,
   les tâches planifiées et **toutes les données**, sans sauvegarde. Si le
@@ -326,12 +327,12 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
 
 - `SEARCH_TERMS` : un terme = une recherche lancée sur chaque site.
 - `RESULTS_WANTED` : limite technique d'offres par site et par recherche
-  (100 par défaut, réglable dans l'interface).
+  (30 par défaut ; ce réglage n'est plus proposé dans l'interface).
 - `LINKEDIN_RESULTS_WANTED` : plafond propre à LinkedIn (10 par défaut) ;
   JobSpy interroge les résultats page par page (10 par page), donc demander
   10 évite la requête de page 2, qui déclenche une partie des 429.
-- `SEARCH_DELAY_SECONDS` : pause entre deux requêtes site/terme (0,5 s par
-  défaut, réglable dans l'interface).
+- `SEARCH_DELAY_SECONDS` : pause entre deux requêtes site/terme (3 s par
+  défaut ; ce réglage n'est plus proposé dans l'interface).
 - `RANDOMIZE_QUERY_ORDER` : ordre aléatoire des termes et des sites à chaque
   passage (LinkedIn n'est pas systématiquement interrogé en premier).
 - `SEARCH_DELAY_JITTER` : variation aléatoire du délai (±40 % par défaut).
@@ -497,13 +498,11 @@ Elle permet de régler :
   propres réglages, son historique et son webhook ; les **quatre premiers
   profils créés** apparaissent comme **profils favoris** au-dessus du sélecteur
   et permettent de basculer directement sur l’un d’eux ;
-- **Recherche** : **termes de recherche**, localisation, **pays interrogé
-  par Indeed et Glassdoor** (menu des 62 pays gérés par JobSpy, par défaut
-  « Automatique (déduit de la localisation) » : « Allemagne » ou « Berlin,
-  Allemagne » interroge le site allemand, une ville française comme « Paris »
-  le site français ; le menu ne sert qu'à forcer un pays précis ; Indeed a un
-  site par pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement
-  ignorée), sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
+- **Recherche** : **termes de recherche**, **pays** (seul champ
+  géographique : menu des 62 pays gérés par JobSpy, dont le libellé sert de
+  localisation pour toutes les sources et qui choisit le site national
+  d'Indeed et de Glassdoor ; Glassdoor ne couvre que 20 pays, ailleurs elle est
+  simplement ignorée), sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
   Culture, AFJV, APEC, Jooble, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
@@ -515,7 +514,7 @@ Elle permet de régler :
   conservée ; et enfin quatre cases d'**exclusions géographiques** : **Ignorer
   les DOM TOM**, **Ignorer France métropolitaine**, **Ignorer la Corse** et
   **Ignorer international** (0 à 2 cases maximum ; la Corse est traitée
-  séparément de la métropole). Une localisation de recherche hors de France
+  séparément de la métropole). Un pays autre que la France
   désactive les exclusions françaises ;
 - **Filtre de pertinence** : les **termes de recherche** sont toujours utilisés
   comme mots-clés autorisés et affichés en gris (inutile de les recopier),
@@ -526,13 +525,15 @@ Elle permet de régler :
 - **Scoring** : barème de points propre à chaque profil, avec des lignes
   `mot-clé: points` pour le titre, la description et les malus ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
-  erreurs 429) et nombre d'offres maximum par site/recherche ; les
-  descriptions complètes sont toujours téléchargées. À chaque passage, l'ordre
-  des termes et des sites est **aléatoire** et les pauses varient (±40 %), avec
-  4 à 12 s supplémentaires avant LinkedIn ; LinkedIn est plafonné à 10 offres
-  par terme. Un 429 sur un site **n'arrête pas le passage** : la collecte
-  continue avec les autres sites et les termes suivants (les offres déjà
-  reçues sont conservées), sans désactiver le site pour tout le run ;
+  erreurs 429, 3 s par défaut) et nombre d'offres maximum par site/recherche
+  (30 par défaut) sont des constantes de `config.py`, plus proposées dans
+  l'interface ; les descriptions complètes sont toujours téléchargées. À
+  chaque passage, l'ordre des termes et des sites est **aléatoire** et les
+  pauses varient (±40 %), avec 4 à 12 s supplémentaires avant LinkedIn ;
+  LinkedIn est plafonné à 10 offres par terme. Un 429 sur un site **n'arrête
+  pas le passage** : la collecte continue avec les autres sites et les termes
+  suivants (les offres déjà reçues sont conservées), sans désactiver le site
+  pour tout le run ;
 - **Planification** : fréquence de collecte propre à chaque profil (pas d'heure
   de départ), avec un bouton **Appliquer la fréquence** qui recrée la tâche
   Windows du profil (démarrage ~1 min plus tard). Le script
@@ -627,18 +628,26 @@ Le backoffice permet de renommer les libellés et de changer les couleurs de la
 page des réglages sans toucher au code : `http://127.0.0.1:8000/admin`
 (pastille **Backoffice** dans le bandeau du haut de l'interface).
 
-Il affiche la page dans un cadre, à gauche, et le panneau d'édition à droite :
+Il affiche la page dans un cadre, à gauche, et le panneau d'édition à droite.
+Deux boutons de la barre d'outils activent la sélection directe dans l'aperçu :
 
-- **Couleurs** : chaque variable de `web/style.css` (fond, cartes, textes,
-  accent, bordures, états…) se règle avec le sélecteur de couleur ou une valeur
-  CSS (`#4f8cff`, `rgba(79, 140, 255, 0.35)`). L'aperçu est immédiat ; `↺`
+- **✏️ Texte** : cliquer sur un titre, un libellé ou un bouton de l'aperçu.
+  Le panneau de droite affiche le texte courant dans un champ d'édition, avec
+  **Appliquer** et **Texte d'origine** (retour au libellé livré). Le sélecteur
+  CSS est calculé automatiquement ; il peut aussi être saisi à la main dans
+  l'onglet **Textes** (`#run-now`, `.card h2`…). Le texte est appliqué avec
+  `textContent` : le HTML n'est jamais interprété.
+- **🎨 Couleur** : cliquer sur une zone (carte, bouton, champ, texte). Le
+  panneau affiche les couleurs réellement appliquées — fond, dégradé, texte,
+  bordure, contour — avec leur valeur (`#161a22`, `rgba(…)`) et la ou les
+  **variables du thème** qui les produisent (`--panel`, `--panel-2`, `--text`…).
+  Le sélecteur de couleur et le champ texte modifient la variable choisie en
+  direct : l'aperçu et la liste **Couleurs** suivent immédiatement. Une couleur
+  codée en dur dans `style.css` est signalée comme telle (aucune variable).
+- **Couleurs** : la liste complète des variables (fond, cartes, textes,
+  accent, bordures, états…) reste disponible pour tout régler d'un coup ; `↺`
   remet la valeur d'origine. Les couleurs choisies s'appliquent aux deux
   thèmes (sombre et clair).
-- **Textes** : cocher **Sélectionner un texte**, puis cliquer sur l'élément à
-  modifier dans l'aperçu (titre, libellé, bouton). Le sélecteur CSS est rempli
-  automatiquement ; il peut aussi être saisi à la main (`#run-now`,
-  `.card h2`…). Le texte est appliqué avec `textContent` : le HTML n'est jamais
-  interprété.
 - **Enregistrer** écrit `data/ui_theme.json` (commun à tous les profils, ignoré
   par Git) puis recharge l'aperçu ; **Réinitialiser tout** efface le fichier et
   retrouve le thème d'origine.
@@ -734,7 +743,7 @@ Corse est une zone distincte de la France métropolitaine ; une localisation
 inconnue reste conservée par sécurité. « Ignorer international » retire les
 offres dont la localisation désigne clairement un pays étranger. Ces exclusions
 s'appliquent aussi aux offres en télétravail.
-Une localisation de recherche hors de France (par exemple « Allemagne »)
+Un pays de recherche autre que la France (par exemple « Allemagne »)
 désactive les exclusions françaises : le bloc est alors grisé.
 
 - **Télétravail complet** (`is_remote` ou type « remote / télétravail ») :

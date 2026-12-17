@@ -168,12 +168,8 @@
           </label>
           <div class="stack">
             <label class="field">
-              <span>Localisation</span>
-              <input id="location" type="text" placeholder="France">
-            </label>
-            <label class="field">
-              <span>Pays (Indeed / Glassdoor)</span>
-              <select id="country" aria-label="Pays interrogé sur Indeed et Glassdoor"></select>
+              <span>Pays</span>
+              <select id="country" aria-label="Pays recherché (localisation et site Indeed / Glassdoor)"></select>
             </label>
             <label class="field">
               <span>Ville de référence</span>
@@ -291,13 +287,6 @@
             dans son titre, son entreprise ou sa description.
           </p>
         </aside>
-        <p class="hint">
-          Le générateur ne demande aucun réglage : il complète vos termes avec un
-          lexique de métiers livré avec le programme (intitulés proches, outils,
-          permis, certifications). Le vocabulaire de vos offres déjà collectées,
-          quand il y en a, est proposé à part. Rien ne sort de ce PC : relisez
-          les propositions, un clic les ajoute ou les retire.
-        </p>
         <div id="keyword-suggestions" class="keyword-suggestions" aria-live="polite" hidden></div>
         <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <div class="grid">
@@ -359,42 +348,6 @@
           <span>Malus (titre et description)</span>
           <textarea id="penalty-scores" rows="8" spellcheck="false"></textarea>
         </label>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>⏱️ Collecte et délais</h2>
-          <button type="button" class="cartouche-toggle" data-cartouche-toggle="collecte" aria-controls="cartouche-collecte" aria-expanded="false" aria-label="Afficher l'explication de la collecte et des délais" title="Afficher l'explication" hidden>ⓘ</button>
-        </div>
-        <aside class="cartouche" id="cartouche-collecte" data-cartouche="collecte" aria-label="Explication de la collecte et des délais">
-          <button type="button" class="cartouche-close" aria-label="Fermer l'explication" title="Fermer">×</button>
-          <p>
-            Le délai est une pause entre deux requêtes (site/terme) : 0 = aucune
-            pause, 0,5 à 2 s est raisonnable. Augmentez-le si LinkedIn ou Indeed
-            renvoie des erreurs 429.
-          </p>
-          <p>
-            <strong>Offres max par site/recherche</strong> = nombre d’offres
-            demandées à chaque site pour chaque terme (pagination). Plus haut =
-            plus de résultats, mais aussi plus de temps et plus de risques
-            d’erreur 429.
-          </p>
-          <p>
-            Les descriptions complètes sont toujours téléchargées (sources
-            compatibles, plus une récupération directe pour LinkedIn) : elles
-            servent au scoring et au contenu des notifications Discord.
-          </p>
-        </aside>
-        <div class="grid">
-          <label class="field">
-            <span>Délai entre deux requêtes (s)</span>
-            <input id="search-delay" type="number" min="0" max="60" step="0.5">
-          </label>
-          <label class="field">
-            <span>Offres max par site/recherche</span>
-            <input id="results-wanted" type="number" min="1" max="100">
-          </label>
-        </div>
       </section>
 
       <section class="card">

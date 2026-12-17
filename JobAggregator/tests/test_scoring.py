@@ -169,6 +169,18 @@ class ExtraKeywordsTests(unittest.TestCase):
             scoring.generate_from_terms(["livreur"]),
         )
 
+    def test_extra_short_word_is_ignored(self) -> None:
+        # « c# » du lexique devenait « c » après normalisation : un mot-clé
+        # d'une seule lettre marquait alors toutes les annonces. Les sigles
+        # connus (« 3d », « ue5 ») restent acceptés.
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_description=["c#", "3d", "ue5"]
+        )
+        description = generated["description_scores"]
+        self.assertNotIn("c", description)
+        self.assertIn("3d", description)
+        self.assertIn("ue5", description)
+
     def test_extra_never_adds_penalty_scores(self) -> None:
         generated = scoring.generate_from_terms(
             ["livreur"], extra_title=["chef d equipe"], extra_description=["adr"]

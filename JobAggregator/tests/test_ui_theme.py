@@ -6,6 +6,7 @@ Lancer : python tests/test_ui_theme.py
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -137,6 +138,16 @@ class SaveTextsTests(ThemeTestCase):
 
         self.assertIn(selector, state["texts"])
 
+    def test_selector_generated_by_the_picker_is_accepted(self) -> None:
+        # Le backoffice construit un chemin CSS (nth-of-type) en cliquant sur
+        # un texte : ce sélecteur doit passer la validation du serveur.
+        selector = "main div:nth-of-type(2) section:nth-of-type(1) h2"
+        self.assertTrue(ui_theme.valid_selector(selector))
+
+        state = ui_theme.save(texts={selector: "Titre de test"})
+
+        self.assertIn(selector, state["texts"])
+
     def test_invalid_selector_is_refused(self) -> None:
         for selector in ("", "a{}", "#a;color:red", "<script>", "x" * 300):
             with self.subTest(selector=selector[:20]):
@@ -188,11 +199,76 @@ class LoadResilienceTests(ThemeTestCase):
         self.assertFalse(state["custom"])
 
 
+class AdminPickerWiringTests(unittest.TestCase):
+    """Le backoffice permet de cliquer un texte ou une zone de couleur."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        web = config.BASE_DIR / "web"
+        cls.html = (web / "admin.html").read_text(encoding="utf-8")
+        cls.script = (web / "admin.js").read_text(encoding="utf-8")
+        cls.css = (web / "admin.css").read_text(encoding="utf-8")
+
+    def test_two_pick_modes_replace_the_checkbox(self) -> None:
+        self.assertIn('id="admin-pick-text"', self.html)
+        self.assertIn('id="admin-pick-color"', self.html)
+        self.assertIn('aria-pressed="false"', self.html)
+        self.assertNotIn('id="admin-pick"', self.html)
+        self.assertIn("function setPickMode(mode)", self.script)
+        self.assertIn("selectColorElement(event.target)", self.script)
+        self.assertIn("selectTextElement(event.target)", self.script)
+
+    def test_selection_panel_edits_text_and_colors(self) -> None:
+        for needle in (
+            'id="admin-selection"',
+            'id="admin-selection-selector"',
+            'id="admin-selection-text"',
+            'id="admin-selection-value"',
+            'id="admin-selection-apply"',
+            'id="admin-selection-revert"',
+            'id="admin-selection-colors"',
+            'id="admin-selection-color-list"',
+        ):
+            self.assertIn(needle, self.html)
+        for function in (
+            "function selectTextElement(element)",
+            "function selectColorElement(element)",
+            "function renderElementColors()",
+            "function buildElementColorRow(entry, variables)",
+            "function elementColorEntries(element)",
+            "function variableColorEntries()",
+            "function matchingVariables(color, entries)",
+            "function parseColor(value)",
+        ):
+            self.assertIn(function, self.script)
+        # Les cartes ont un fond en dégradé : la détection lit background-image.
+        self.assertIn("backgroundImage", self.script)
+
+    def test_stylesheet_blocks_are_balanced(self) -> None:
+        # Un bloc .admin-status non fermé imbriquait tout le panneau droit.
+        self.assertEqual(self.css.count("{"), self.css.count("}"))
+
+    def test_every_id_used_by_the_script_exists_in_the_page(self) -> None:
+        ids = set(re.findall(r'id="([^"]+)"', self.html))
+        used = set(re.findall(r'\$\("([^"]+)"\)', self.script))
+        self.assertTrue(used)
+        self.assertEqual(used - ids, set())
+
+
 class AdminHttpTests(ThemeTestCase):
     """Le backoffice et son API sont servis par le vrai handler HTTP."""
 
     def setUp(self) -> None:
         super().setUp()
+        # Le backoffice est réservé à la machine autorisée : les tests jouent
+        # le rôle de cette machine, quelle que soit la carte réseau réelle.
+        authorized = mock.patch.object(
+            webapp,
+            "_client_macs",
+            return_value={webapp._normalize_mac(webapp.BACKOFFICE_MAC)},
+        )
+        authorized.start()
+        self.addCleanup(authorized.stop)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), webapp.SettingsHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

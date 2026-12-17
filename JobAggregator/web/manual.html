@@ -7,13 +7,6 @@
   <script>
     (() => {
       const key = "galliJobsTheme";
-      let theme = "dark";
-      try {
-        theme = localStorage.getItem(key) || "dark";
-      } catch (error) {
-        theme = "dark";
-      }
-      document.documentElement.dataset.theme = theme;
       const renderThemeButton = () => {
         const button = document.getElementById("theme-toggle");
         if (!button) return;
@@ -22,6 +15,12 @@
         button.setAttribute("aria-pressed", light ? "true" : "false");
         button.title = light ? "Passer au thème sombre" : "Passer au thème clair";
       };
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem(key) || "dark";
+      } catch (error) {
+        document.documentElement.dataset.theme = "dark";
+      }
       window.addEventListener("DOMContentLoaded", () => {
         const button = document.getElementById("theme-toggle");
         renderThemeButton();
@@ -70,679 +69,283 @@
       <h1>Bienvenue dans GalliJobs Search</h1>
       <p>
         GalliJobs Search rassemble les offres d’emploi 3D, CGI, Archviz, jeu vidéo
-        et drone depuis plusieurs sites, filtre les annonces selon vos critères,
-        les score, puis envoie les nouvelles offres sur Discord.
+        et drone de plusieurs sites, les filtre selon vos critères, les score, puis
+        envoie les nouvelles offres sur Discord.
+      </p>
+      <p>
+        C’est une veille automatique : vous définissez une fois vos recherches,
+        le programme interroge les sites à votre place, écarte le bruit et vous
+        prévient uniquement des annonces qui vous correspondent.
       </p>
     </article>
 
     <nav class="manual-toc" aria-label="Sommaire du manuel">
+      <a href="#presentation">Présentation</a>
       <a href="#installation">Installation</a>
       <a href="#demarrage">Démarrage</a>
-      <a href="#profils">Profils de recherche</a>
-      <a href="#recherche">Critères de recherche</a>
+      <a href="#profils">Profils</a>
+      <a href="#recherche">Recherche</a>
       <a href="#filtres">Filtres et scoring</a>
-      <a href="#collecte">Collecte et délais</a>
       <a href="#planification">Planification</a>
       <a href="#discord">Discord</a>
-      <a href="#lancer">Lancer une collecte</a>
-      <a href="#journal">Journal d'activité</a>
-      <a href="#debug">Journal de débogage</a>
-      <a href="#backoffice">Backoffice (textes et couleurs)</a>
-      <a href="#fichiers">Fichiers et résultats</a>
-      <a href="#depannage">Dépannage</a>
+      <a href="#collecte">Collecte</a>
+      <a href="#journaux">Journaux</a>
+      <a href="#backoffice">Backoffice</a>
+      <a href="#fichiers">Fichiers</a>
     </nav>
+    <section class="manual-section" id="presentation">
+      <h2>Présentation</h2>
+      <p>
+        Fini les dizaines d’onglets ouverts chaque matin : décrivez vos recherches
+        une fois, et GalliJobs Search fait le tour des sites pour vous. Il écarte
+        les annonces hors sujet, garde les plus pertinentes et vous les envoie sur
+        Discord dès qu’elles paraissent.
+      </p>
+      <p>Chaque collecte suit le même chemin, sans intervention :</p>
+      <ol>
+        <li>vos termes de recherche partent sur tous les sites sélectionnés ;</li>
+        <li>les doublons d’une plateforme à l’autre sont éliminés ;</li>
+        <li>vos filtres s’appliquent (mots-clés, contrat, durée, télétravail, distance, exclusions) ;</li>
+        <li>chaque offre restante reçoit une note selon votre barème (titre, description, malus) ;</li>
+        <li>les nouvelles offres au-dessus du score minimum arrivent sur Discord.</li>
+      </ol>
+      <div class="manual-highlights">
+        <article class="manual-highlight">
+          <span class="manual-highlight-icon" aria-hidden="true">🧭</span>
+          <h3>Un profil par recherche</h3>
+          <p>Archviz, jeu vidéo, drone… chacun ses réglages, son historique et son webhook Discord.</p>
+        </article>
+        <article class="manual-highlight">
+          <span class="manual-highlight-icon" aria-hidden="true">🎯</span>
+          <h3>Très peu de bruit</h3>
+          <p>Mots-clés autorisés et interdits, contrat, durée, télétravail, distance et score minimum : seules les annonces qui vous correspondent vraiment arrivent.</p>
+        </article>
+        <article class="manual-highlight">
+          <span class="manual-highlight-icon" aria-hidden="true">🔔</span>
+          <h3>Aucun doublon sur Discord</h3>
+          <p>Une annonce déjà envoyée n’est pas renvoyée : seules les offres nouvelles — ou republiées avec une date plus récente — arrivent.</p>
+        </article>
+        <article class="manual-highlight">
+          <span class="manual-highlight-icon" aria-hidden="true">💻</span>
+          <h3>Tout reste sur votre PC</h3>
+          <p>L’interface et les données sont locales ; aucun compte sur les sites n’est nécessaire.</p>
+        </article>
+      </div>
+    </section>
 
     <section class="manual-section" id="installation">
       <h2>Installation</h2>
       <p>
-        GalliJobs Search s’installe dans un dossier de votre choix (par exemple
-        <code>C:\GalliJobs_Search</code>) et se lance ensuite avec
-        <code>Demarrer_interface.bat</code>. Prévoyez :
+        Double-cliquez sur <code>GalliJobs_Search_INSTALL.bat</code> et laissez-vous
+        guider : l’installateur crée l’environnement, installe les dépendances et
+        propose les raccourcis.
       </p>
       <ul>
-        <li><strong>Windows 10 ou 11</strong> : les collectes planifiées et l’icône de la zone de notification utilisent le Planificateur de tâches Windows ;</li>
-        <li><strong>Python 3.10 ou plus récent</strong> (testé avec Python 3.13), avec <code>pip</code> ;</li>
-        <li>une connexion Internet (téléchargement des dépendances, collecte, géocodage).</li>
+        <li><strong>Windows 10 ou 11</strong> et une connexion Internet ;</li>
+        <li><strong>Python 3.10 ou plus récent</strong> : s’il est absent, l’installateur propose de l’installer.</li>
       </ul>
 
-      <h3>Installateur Windows (recommandé)</h3>
-      <p>
-        À la racine du projet, double-cliquez sur
-        <code>GalliJobs_Search_INSTALL.bat</code>. Aucun droit administrateur
-        n’est nécessaire : l’installation se fait dans votre profil
-        utilisateur.
-      </p>
-      <ul>
-        <li><strong>Aucune installation détectée</strong> : l’installateur
-        propose d’installer le programme, demande le dossier de destination
-        (par défaut <code>C:\GalliJobs_Search</code>),
-        crée un environnement Python isolé (<code>.venv</code>), installe
-        toutes les dépendances, puis propose les raccourcis et le démarrage
-        automatique.</li>
-        <li><strong>Installation détectée</strong> : un menu propose
-        <strong>Mettre à jour</strong> (git pull ou copie depuis la source),
-        <strong>Réparer</strong> (recrée le venv et réinstalle les
-        dépendances) ou <strong>Désinstaller</strong>.</li>
-        <li><strong>Désinstallation complète</strong> : menu Démarrer →
-        <strong>GalliJobs Search</strong> →
-        <strong>Desinstaller GalliJobs Search</strong> (icône rouge), ou
-        <code>GalliJobs_Search_UNINSTALL.bat</code>. Elle supprime le
-        programme, les raccourcis, les tâches planifiées et toutes les données,
-        sans sauvegarde. Si le programme est installé dans son dossier source,
-        une question supplémentaire propose de supprimer aussi le code source et
-        l’historique Git (par défaut, le code est conservé). Pour conserver
-        une sauvegarde, utilisez plutôt <strong>Gérer l’installation</strong> →
-        <strong>Désinstaller</strong>.</li>
-        <li>Si Python 3.10 ou plus récent est absent, l’installateur propose de
-        l’installer avec <code>winget</code> ; sinon installez-le depuis
-        python.org puis relancez.</li>
-        <li><strong>Installation neuve = données propres</strong> : aucun
-        profil, historique, webhook ou cookie n’est copié par défaut, même si
-        le dossier source en contient. Le premier démarrage livre uniquement
-        le profil d’exemple <code>exemple</code>. Pour importer les données
-        d’une installation existante, répondez <strong>Oui</strong> à la
-        question d’import ou utilisez <code>-ImportData</code>.</li>
-        <li>Mise à jour d’une installation issue d’une archive ZIP :
-        téléchargez la nouvelle archive, débloquez-la, puis lancez son
-        <code>GalliJobs_Search_INSTALL.bat</code> ; il détecte l’installation
-        existante et propose <strong>Mettre à jour</strong>.</li>
-      </ul>
-      <p class="manual-note">
-        Les données (profils, historiques, webhook Discord, profils Edge
-        APEC/Jooble, cookie APEC de secours) ne sont jamais écrasées par une
-        mise à jour ou une réparation. À la désinstallation, elles sont copiées dans
-        <code>Documents\GalliJobs Search - donnees …</code> si vous le
-        demandez.
-      </p>
-      <p>
-        Le fichier <code>Manual.html</code>, à la racine du projet, ouvre ce
-        manuel directement dans le navigateur.
-      </p>
-
-      <h3>Installation manuelle depuis le terminal (Git)</h3>
-      <p>
-        Le dépôt sera créé à l’étape suivante : son adresse sera alors indiquée
-        ici. Dans PowerShell, en remplaçant <code>&lt;URL_DU_DEPOT&gt;</code> par
-        cette adresse :
-      </p>
-      <pre class="manual-pre"><code>cd C:\
-git clone &lt;URL_DU_DEPOT&gt; JobSpy
-cd JobSpy\JobAggregator
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt</code></pre>
-      <p class="manual-note">
-        Si PowerShell refuse d’exécuter <code>Activate.ps1</code>, autorisez les
-        scripts pour la session en cours avec
-        <code>Set-ExecutionPolicy -Scope Process Bypass</code>, puis relancez
-        l’activation. Si <code>git</code> n’est pas reconnu, installez
-        <strong>Git for Windows</strong> (git-scm.com) et rouvrez PowerShell.
-        Le venv est facultatif : vous pouvez aussi installer les dépendances
-        globalement.
-      </p>
-      <p>Pour mettre à jour une installation existante :</p>
-      <pre class="manual-pre"><code>cd C:\GalliJobs_Search
-git pull
-cd JobAggregator
-python -m pip install -r requirements.txt</code></pre>
-
-      <h3>Installation manuelle depuis une archive ZIP (sans Git)</h3>
+      <h3>Télécharger depuis GitHub</h3>
       <ol>
-        <li>Ouvrez la page du dépôt dans votre navigateur (adresse communiquée à l’étape suivante).</li>
+        <li>Ouvrez la page du dépôt : <a href="https://github.com/adrienga-prog/GalliJobs_Search" target="_blank" rel="noopener noreferrer">github.com/adrienga-prog/GalliJobs_Search</a>.</li>
         <li>Cliquez sur le bouton vert <strong>Code</strong>, puis sur <strong>Download ZIP</strong>.</li>
-        <li>Faites un clic droit sur l’archive → <strong>Propriétés</strong> → cochez <strong>Débloquer</strong> → <strong>OK</strong> (Windows bloque sinon les scripts téléchargés).</li>
-        <li>Extrayez l’archive dans <code>C:\GalliJobs_Search</code> : vous devez obtenir le dossier <code>C:\GalliJobs_Search\JobAggregator</code>.</li>
-        <li>Ouvrez PowerShell dans ce dossier (maj + clic droit → « Ouvrir PowerShell ici », ou <code>cd C:\GalliJobs_Search\JobAggregator</code>) et installez les dépendances :
-          <pre class="manual-pre"><code>python -m pip install --upgrade pip
-python -m pip install -r requirements.txt</code></pre>
-        </li>
+        <li>Clic droit sur l’archive téléchargée → <strong>Propriétés</strong> → cochez <strong>Débloquer</strong> → <strong>OK</strong> (sinon Windows bloque les scripts).</li>
+        <li>Extrayez l’archive (clic droit → <strong>Extraire tout…</strong>), par exemple dans <code>C:\GalliJobs_Search</code>.</li>
+        <li>Ouvrez le dossier extrait : <code>GalliJobs_Search_INSTALL.bat</code> doit se trouver à côté du dossier <code>JobAggregator</code>. Double-cliquez dessus et suivez les étapes.</li>
       </ol>
       <p class="manual-note">
-        Le venv est facultatif pour une archive ZIP : l’installation globale de
-        Python suffit. Il reste recommandé si vous utilisez plusieurs projets
-        Python. Les dépendances installées sont JobSpy, pandas, requests,
-        curl_cffi, beautifulsoup4, pystray et Pillow.
+        Mise à jour : téléchargez la nouvelle archive, débloquez-la, puis lancez son
+        <code>GalliJobs_Search_INSTALL.bat</code> ; il détecte l’installation
+        existante et propose <strong>Mettre à jour</strong>. Avec Git :
+        <code>git clone https://github.com/adrienga-prog/GalliJobs_Search.git</code>
+        puis lancez l’installateur.
       </p>
 
-      <h3>Après l’installation</h3>
-      <ol>
-        <li>Double-cliquez sur le raccourci <strong>GalliJobs Search</strong> (Bureau ou menu Démarrer) ou sur <code>Demarrer_interface.bat</code> : l’icône apparaît dans la zone de notification et le serveur écoute sur <code>http://127.0.0.1:8000</code>.</li>
-        <li>Ouvrez les réglages (double-clic sur l’icône), choisissez le profil, les sources et le webhook Discord, puis cliquez sur <strong>Enregistrer les modifications</strong> dans le bandeau vert en bas.</li>
-        <li>Pour une première collecte : <strong>Lancer une recherche maintenant (ce profil uniquement)</strong>.</li>
-        <li>Le manuel reste accessible par <code>Manual.html</code> (racine) ou par le raccourci <strong>Manuel</strong> du menu Démarrer.</li>
-        <li>Pour un démarrage automatique de l’icône à l’ouverture de session : l’installateur le propose, ou lancez <code>Installer_demarrage_interface.ps1</code> (voir le README).</li>
-      </ol>
+      <p>
+        À la fin, lancez <code>Demarrer_interface.bat</code> (ou le raccourci
+        <strong>GalliJobs Search</strong>) : une icône apparaît dans la zone de
+        notification et l’interface s’ouvre sur <code>http://127.0.0.1:8000</code>.
+      </p>
       <p class="manual-note">
-        Pour vérifier l’installation sans lancer de collecte (facultatif) :
-        <code>python -m unittest discover -s tests -v</code> dans le dossier
-        <code>JobAggregator</code>.
+        Mise à jour ou réparation : relancez le même <code>.bat</code>, il détecte
+        l’installation. Désinstallation : raccourci
+        <strong>Désinstaller GalliJobs Search</strong> sur le Bureau, menu Démarrer →
+        <strong>GalliJobs Search</strong> → <strong>Désinstaller</strong>, ou
+        <code>GalliJobs_Search_UNINSTALL.bat</code>.
       </p>
       <p class="manual-warning">
-        N’exposez pas l’interface sur Internet : elle écoute uniquement sur
-        <code>127.0.0.1</code> et ne demande pas de mot de passe.
+        L’interface écoute uniquement en local et ne demande pas de mot de passe :
+        ne l’exposez pas sur Internet.
       </p>
     </section>
 
     <section class="manual-section" id="demarrage">
       <h2>Démarrage</h2>
-      <p class="manual-note">
-        Si l’installation n’est pas encore faite, commencez par la section
-        <a href="#installation">Installation</a>.
-      </p>
       <ol>
         <li>Double-cliquez sur <code>Demarrer_interface.bat</code> : l’interface démarre sans fenêtre et affiche une icône dans la zone de notification.</li>
-        <li>Double-cliquez sur l’icône (ou clic droit → <strong>Ouvrir les réglages</strong>) pour afficher <code>http://127.0.0.1:8000</code>.</li>
-        <li>Clic droit sur l’icône : <strong>Mettre les collectes en pause</strong> / <strong>Reprendre les collectes</strong>, ou <strong>Quitter le serveur</strong>.</li>
-        <li>Cliquez sur <strong>Enregistrer les modifications</strong> après avoir modifié les réglages.</li>
+        <li>Double-cliquez sur l’icône pour ouvrir les réglages (clic droit : pause, reprise, quitter).</li>
+        <li>Choisissez un profil, renseignez vos critères, puis cliquez sur <strong>Enregistrer les modifications</strong>.</li>
+        <li>Cliquez sur <strong>Lancer une recherche maintenant (ce profil uniquement)</strong> pour une première collecte.</li>
       </ol>
       <p class="manual-note">
-        Pour un démarrage automatique à l’ouverture de session :
-        <code>Installer_demarrage_interface.ps1</code> (voir le README). Le mode
-        console de débogage reste disponible avec
-        <code>GalliJobs Search.bat</code>. En mode icône, aucune fenêtre ne
-        s’ouvre : les vérifications de planification et les collectes lancées
-        depuis l’interface s’exécutent en arrière-plan.
-      </p>
-      <p>
-        Le header contient les pastilles <strong>Journal de débogage</strong>
-        (à gauche), <strong>Aide</strong> (au centre) et le bouton de thème
-        (à droite), ainsi que les boutons serveur et d’enregistrement.
-      </p>
-      <p>
-        Si le port 8000 est déjà occupé par l’interface (icône ou autre
-        instance), <code>GalliJobs Search.bat</code> propose de l’arrêter et
-        de la relancer. Sinon, fermez l’instance ou lancez
-        <code>python webapp.py --port 9000</code> depuis un terminal.
-      </p>
-    </section>
-    <section class="manual-section" id="profils">
-      <h2>Profils de recherche</h2>
-      <p>
-        Un profil représente un univers de recherche : Archviz, jeu vidéo,
-        drone, etc. Chaque profil possède ses propres réglages, son historique
-        et son webhook Discord.
-      </p>
-      <p>
-        Une installation neuve livre un seul profil d’exemple,
-        <code>exemple</code>, <strong>vierge</strong> : aucun terme de
-        recherche, aucun mot-clé et aucun scoring (seuls les réglages
-        génériques — sites, pays, filtres contrat/durée/télétravail — sont
-        préremplis). C’est un profil normal : il peut être renommé, dupliqué,
-        désactivé ou supprimé comme les autres. Les profils personnels restent
-        dans <code>data/profiles/</code> et ne sont jamais publiés dans le
-        dépôt.
-      </p>
-      <ul>
-        <li><strong>+ Nouveau</strong> : crée un profil vierge, sans reprendre les termes de recherche, les mots-clés ni le scoring du profil courant.</li>
-        <li><strong>Profils favoris</strong> : les quatre premiers profils créés apparaissent au-dessus du sélecteur. Cliquez sur l’un d’eux pour basculer directement sur ce profil. Le bouton <strong>Favoris</strong> ajoute ou retire le profil courant (six maximum).</li>
-        <li><strong>Favoris</strong> : le bouton devient orange lorsque le profil courant est favori ; sinon il reprend une couleur mélangée entre l’orange et le fond bleu.</li>
-        <li><strong>Supprimer</strong> : déplace le profil dans <code>data/profiles/.trash</code>. Il n’est pas effacé immédiatement. L’application conserve toujours au moins un profil ; l’exemple n’est pas recréé après suppression.</li>
-        <li><strong>Actif / Inactif</strong> : désactive le profil courant ou le réactive. Un profil inactif est exclu de « tous les profils » et sa tâche planifiée est supprimée ; son bouton devient orange <strong>Inactif</strong>. Le bouton est vert <strong>Actif</strong> lorsque le profil participe aux collectes.</li>
-      </ul>
-      <p>
-        Le profil sélectionné est utilisé par les boutons de lancement et par
-        les tâches planifiées correspondantes, sauf s’il est marqué
-        <strong>Inactif</strong>.
+        Démarrage automatique à l’ouverture de session : lancez
+        <code>Installer_demarrage_interface.ps1</code>.
       </p>
     </section>
 
-    <section class="manual-section" id="recherche">
-      <h2>Critères de recherche</h2>
+    <section class="manual-section" id="profils">
+      <h2>Profils</h2>
+      <p>
+        Un profil représente un univers de recherche (Archviz, jeu vidéo, drone…)
+        avec ses propres réglages, son historique et son webhook Discord. Une
+        installation neuve contient un profil <code>exemple</code> vierge.
+      </p>
       <ul>
-        <li><strong>Sources</strong> : LinkedIn, Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture, AFJV, APEC, Jooble et ArtStation Jobs.</li>
-        <li><strong>APEC &amp; DataDome</strong> : APEC protège son API avec
-        DataDome. Par défaut, GalliJobs ouvre un <strong>Edge silencieux</strong>
-        (Playwright, fenêtre placée hors de l'écran) et effectue la recherche
-        depuis le navigateur ; le profil <code>data/apec_browser_profile/</code>
-        conserve le cookie entre les collectes. Si un captcha apparaît, relancez
-        avec <code>APEC_BROWSER_SILENT=0</code> pour afficher la fenêtre, validez-la,
-        puis relancez normalement. Le mode HTTP de secours reste
-        disponible en configuration avancée
-        (<code>APEC_USE_BROWSER=0</code>, cookie dans
-        <code>data/apec_cookie.txt</code> ou <code>APEC_COOKIE</code>) ; le cookie
-        APEC n’est pas exposé dans les réglages.</li>
-        <li><strong>Jooble &amp; Cloudflare</strong> : Jooble est interrogé sur
-        <code>fr.jooble.org</code> avec la ville de référence. Edge s’exécute
-        <strong>sans fenêtre visible</strong> (hors écran) et le profil
-        <code>data/jooble_browser_profile/</code> conserve la validation
-        Cloudflare. Si une vérification de sécurité apparaît, relancez avec
-        <code>JOOBLE_BROWSER_SILENT=0</code>, validez-la dans la fenêtre puis
-        relancez. Les descriptions sont les extraits Jooble.</li>
-        <li><strong>ArtStation Jobs</strong> : API publique JSON. La recherche utilise le paramètre <code>query</code> et
-        récupère le titre, la description, la société, le lieu, le télétravail,
-        le contrat et le salaire lorsqu’ils sont fournis.</li>
-        <li><strong>Termes de recherche</strong> : un terme par ligne. Chaque terme est recherché sur chaque site sélectionné ; il sert à trouver des annonces, pas à les filtrer.</li>
-        <li><strong>Localisation</strong> : zone recherchée (ville, région ou
-pays, texte libre).</li>
-        <li><strong>Pays (Indeed / Glassdoor)</strong> : les seuls sites qui
-utilisent un pays. Le menu propose les 62 pays gérés par JobSpy ; il reste par
-défaut sur <strong>Automatique (déduit de la localisation)</strong>. Dans ce
-cas, nommez le pays dans la localisation (<code>Allemagne</code>,
-<code>Belgique</code>, <code>Berlin, Allemagne</code>…) pour changer de site
-national ; une ville française comme <code>Paris</code> utilise le site
-français (fr.indeed.com) et, sans pays reconnaissable, le site français est
-utilisé. Choisissez un pays dans le menu uniquement pour forcer un site
-précis (par exemple <code>Suisse</code> avec une localisation
-<code>Genève</code>). Glassdoor ne couvre que 20 pays : ailleurs, la source
-est ignorée et les autres continuent.</li>
-        <li><strong>Ville de référence</strong> : ville depuis laquelle la distance des offres est calculée. La valeur standard est <code>Marseille</code>.</li>
-        <li><strong>Distance max</strong> : rayon accepté autour de la ville de référence, de 0 à 2 000 km (2 000 km couvre toute la France métropolitaine).</li>
+        <li><strong>+ Nouveau</strong> : crée un profil vierge ; <strong>Favoris</strong> : accès rapide depuis le haut de la page.</li>
+        <li><strong>Supprimer</strong> : déplace le profil dans <code>data/profiles/.trash</code> (il peut être récupéré).</li>
+        <li><strong>Actif / Inactif</strong> : un profil inactif est exclu de « tous les profils » et sa tâche planifiée est supprimée.</li>
+      </ul>
+    </section>
+    <section class="manual-section" id="recherche">
+      <h2>Recherche</h2>
+      <ul>
+        <li><strong>Sources</strong> : LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil Culture, AFJV, APEC, Jooble et ArtStation Jobs.</li>
+        <li><strong>Termes de recherche</strong> : un par ligne. Ils sont envoyés aux sites pour trouver des annonces.</li>
+        <li><strong>Pays</strong> : seul champ géographique. Il sert de localisation pour toutes les sources et choisit le site national d’Indeed et de Glassdoor.</li>
+        <li><strong>Ville de référence</strong> et <strong>distance max</strong> : rayon de 0 à 2 000 km autour de cette ville ; les offres en télétravail complet ne sont pas concernées.</li>
         <li><strong>Ancienneté max</strong> : nombre de jours pendant lesquels une offre est encore recherchée.</li>
-        <li><strong>Exclusions géographiques</strong> : cochez <strong>Ignorer les DOM TOM</strong>, <strong>Ignorer France métropolitaine</strong>, <strong>Ignorer la Corse</strong> ou <strong>Ignorer international</strong> pour retirer ces zones avant le calcul de distance. Deux cases maximum peuvent être cochées ; tout décoché ne filtre aucune zone. La Corse est traitée séparément de la France métropolitaine. « Ignorer international » retire les offres dont la localisation désigne clairement un pays étranger. Une localisation de recherche hors de France, comme « Allemagne », désactive les exclusions françaises.</li>
+        <li><strong>Exclusions géographiques</strong> : DOM-TOM, France métropolitaine, Corse ou international (2 cases maximum).</li>
       </ul>
       <p class="manual-warning">
-        Le filtre de distance et les exclusions géographiques sont souvent la
-        cause d’un faible nombre d’offres. Vérifiez la ville de référence, le
-        rayon et les cases d’exclusion avant de conclure qu’une source ne
-        fonctionne pas.
+        Un nombre d’offres trop faible vient souvent de la distance, de la ville de
+        référence ou des exclusions : vérifiez-les avant de conclure qu’une source
+        ne fonctionne pas.
       </p>
     </section>
 
     <section class="manual-section" id="filtres">
       <h2>Filtres et scoring</h2>
       <p>
-        Le pipeline applique les filtres dans cet ordre : déduplication,
-        filtrage métier, filtre de distance, descriptions manquantes,
-        scoring, suivi des offres vues, puis Discord.
-      </p>
-      <p>
-        Dans l’interface, les critères de contrat, de durée et de télétravail
-        se règlent dans la carte <strong>Recherche</strong>, sous la ville de
-        référence ; les mots-clés restent dans la carte
-        <strong>Filtre de pertinence</strong>.
-      </p>
-      <p>
-        Les <strong>termes envoyés aux sites</strong> et les
-        <strong>mots-clés autorisés</strong> ne jouent pas le même rôle : les
-        premiers sont envoyés aux plateformes pour trouver des annonces, les
-        seconds filtrent les annonces déjà collectées. Les termes de recherche
-        sont toujours ajoutés aux mots-clés autorisés et apparaissent en gris
-        dans le filtre : inutile de les recopier. La liste supplémentaire sert
-        uniquement à ajouter des variantes ou des synonymes.
+        Les termes trouvent les annonces ; les <strong>mots-clés</strong> filtrent
+        ensuite les annonces collectées (titre, entreprise et description). Les
+        termes sont toujours autorisés et affichés en gris : inutile de les
+        recopier.
       </p>
       <ul>
-        <li><strong>Mots-clés autorisés supplémentaires</strong> : un mot-clé par ligne, normalisé automatiquement (minuscules, sans accents). La liste peut rester vide.</li>
-        <li><strong>Mots-clés interdits</strong> : rejettent une offre dès qu’un mot apparaît dans son titre, son entreprise ou sa description.</li>
-        <li><strong>Générer les mots-clés</strong> : le bouton remplit la liste des mots-clés autorisés à partir des termes de recherche, sans réglage et sans connexion Internet : un lexique de 57 familles de métiers complète vos termes avec les intitulés proches, les outils, permis et certifications (livraison légère et transport routier sont deux familles distinctes : un livreur de pizza ne reçoit ni CACES ni FIMO), puis le vocabulaire des offres déjà collectées par le profil est proposé à part. Les propositions s’affichent en pastilles groupées par origine : celles en pointillés (métiers proches, vocabulaire de vos offres) élargissent le filtre et ne sont retenues que si vous cliquez dessus ; un second clic les retire. Il ne propose ni mots-clés interdits ni malus : ces listes restent à votre main. Le générateur complète la liste existante sans l’effacer.</li>
-        <li><strong>Types de contrat acceptés</strong> : CDI, CDD, freelance, stage, intérim, alternance. Le contrat est déduit du titre (« Graphiste CDI »), sinon de la description, sinon du type fourni par la plateforme.</li>
-        <li><strong>Durée du travail</strong> : temps plein, temps partiel (« temps partiel », « mi-temps », type de la plateforme).</li>
-        <li><strong>Télétravail</strong> : pas de télétravail, partiel (hybride), complet (100 % télétravail). Le mode vient du champ de la plateforme puis, à défaut, du texte de l’annonce.</li>
-        <li><strong>Ignorer la distance pour les offres hybrides</strong> : conserve les offres hybrides même si elles sont hors rayon ; les offres sans télétravail restent soumises au rayon.</li>
+        <li><strong>Mots-clés autorisés supplémentaires</strong> : un par ligne (la liste peut rester vide). <strong>Générer les mots-clés</strong> propose des variantes à partir des termes et des offres déjà collectées, sans connexion Internet.</li>
+        <li><strong>Mots-clés interdits</strong> : rejettent une offre dès qu’un mot apparaît.</li>
+        <li><strong>Contrat, durée, télétravail</strong> : filtres indulgents — une offre sans mention est conservée.</li>
+        <li><strong>Scoring</strong> : une ligne <code>mot-clé: points</code> par critère, dans le titre, la description ou en malus (<code>nucléaire: -50</code>). <strong>Générer un scoring</strong> remplit le barème à partir des termes ; les malus restent à saisir à la main.</li>
       </ul>
-      <p>
-        Ces trois derniers critères sont <strong>indulgents</strong> : quand une offre ne
-        permet pas de savoir (aucune mention), elle est conservée. Ils servent à écarter
-        ce qui est explicitement hors critères, pas à exiger une mention.
-      </p>
-      <p>
-        Le score privilégie les mots-clés du profil dans le titre et la
-        description. Le score minimum d’envoi Discord est configurable dans
-        le bloc Discord.
-      </p>
-      <h3>Barème propre au profil</h3>
-      <p>
-        Le bloc <strong>Scoring</strong> permet de régler les points du profil
-        sélectionné. Chaque ligne suit le format <code>mot-clé: points</code> :
-      </p>
-      <ul>
-        <li><strong>Points dans le titre</strong> : bonus fort pour les intitulés de poste.</li>
-        <li><strong>Points dans la description</strong> : bonus pour les outils et compétences, avec un plafond global.</li>
-        <li><strong>Malus</strong> : points négatifs pour les termes hors sujet.</li>
-      </ul>
-      <p>
-        Aucun barème n’est fourni au départ : l’outil est généraliste. Le bouton
-        <strong>Générer un scoring</strong> construit automatiquement les points du
-        titre et de la description à partir des <strong>termes de recherche</strong>
-        du bloc <em>Recherche</em> : chaque terme devient un mot-clé fort, ses mots
-        significatifs sont ajoutés plus bas, les mentions <code>H/F</code> ou
-        <code>CDI</code> sont retirées et les mots vides (<code>de</code>,
-        <code>pour</code>…) ignorés. Les malus ne sont pas générés : vous pouvez les
-        rentrer manuellement si vous constatez trop de bruit dans vos résultats de
-        recherche. Pensez à
-        <strong>Enregistrer les modifications</strong> ensuite : le générateur remplit les champs,
-        il n’enregistre pas.
-      </p>
-      <p class="manual-warning">
-        Les termes de recherche doivent être renseignés pour que le générateur
-        puisse travailler : sinon un avertissement s’affiche et le barème reste
-        inchangé.
-      </p>
-      <p>
-        Exemple : <code>drone: 40</code>, <code>télépilote: 40</code>,
-        <code>nucléaire: -50</code>. Ces valeurs sont enregistrées dans le
-        <code>settings.json</code> du profil et ne modifient pas les autres profils.
+      <p class="manual-note">
+        Pensez à <strong>Enregistrer les modifications</strong> après avoir utilisé
+        un générateur : il remplit les champs, il n’enregistre pas.
       </p>
     </section>
-
-    <section class="manual-section" id="collecte">
-      <h2>Collecte et délais</h2>
-      <ul>
-        <li><strong>Délai entre deux requêtes</strong> : pause entre les recherches. Une valeur de 0,5 à 2 secondes est raisonnable ; le programme la fait varier aléatoirement (±40 %) et ajoute 4 à 12 s avant chaque recherche LinkedIn.</li>
-        <li><strong>Ordre aléatoire</strong> : les termes et les sites sont mélangés à chaque passage, pour ne pas toujours interroger LinkedIn en premier.</li>
-        <li><strong>Offres max par source/recherche</strong> : limite technique envoyée aux sources. LinkedIn est plafonné à 10 offres par terme (une seule page), ce qui évite la requête de page 2 souvent bloquée en 429.</li>
-        <li><strong>Descriptions</strong> : toujours téléchargées (sources compatibles, plus une récupération directe pour LinkedIn après filtrage).</li>
-        <li><strong>Erreur 429 sur un site</strong> : la collecte passe aux autres sites et aux termes suivants ; les offres déjà reçues sont conservées et le site n’est pas désactivé pour tout le passage.</li>
-      </ul>
-      <p>
-        Une collecte complète peut prendre plusieurs minutes. Les logs indiquent
-        le nombre d’offres avant et après chaque étape.
-      </p>
-    </section>
-
     <section class="manual-section" id="planification">
       <h2>Planification</h2>
       <ul>
-        <li><strong>Fréquence de collecte</strong> : nombre d’heures entre deux collectes, propre à chaque profil (par exemple 1 h pour Archviz, 3 h pour Drone).</li>
-        <li><strong>Pas d’heure de départ</strong> : les tâches démarrent environ une minute après <strong>Appliquer la fréquence</strong>, puis se répètent 24 h/24.</li>
-        <li><strong>Appliquer la fréquence</strong> : crée ou met à jour la tâche Windows de ce profil (disponible uniquement sous Windows). Les autres profils ne sont pas touchés. Enregistrer les modifications applique aussi automatiquement la fréquence si elle a changé ou si la tâche du profil manque ; le bouton permet de forcer une reprogrammation.</li>
+        <li><strong>Fréquence</strong> : nombre d’heures entre deux collectes, propre à chaque profil.</li>
+        <li><strong>Appliquer la fréquence</strong> : crée ou met à jour la tâche Windows du profil, qui démarre une minute plus tard puis tourne 24 h/24. Enregistrer applique aussi la fréquence si elle a changé.</li>
+        <li>Chaque profil a sa tâche <code>GalliJobs Search - &lt;profil&gt;</code> ; plusieurs profils programmés ensemble sont décalés de 10 minutes.</li>
+        <li>Une collecte manuelle remet le chrono du profil à zéro ; deux collectes ne se chevauchent jamais.</li>
       </ul>
-      <p>
-        Chaque profil a sa propre tâche Windows
-        (<code>GalliJobs Search - &lt;profil&gt;</code>). Le profil appliqué
-        seul démarre environ une minute plus tard ; lorsque plusieurs profils
-        sont programmés ensemble, ils sont décalés de 10 minutes les uns des
-        autres pour éviter de solliciter LinkedIn en même temps.
-        Le script <code>Collecte_&lt;profil&gt;.bat</code> est créé
-        automatiquement avec le profil ; s’il manque, l’interface le recrée au
-        démarrage.
-      </p>
-      <p>
-        Le bloc Fréquence affiche « Planification en attente. ⚠️ Attention, veille
-        inactive ! » tant que la tâche du profil n’existe pas, puis la fréquence
-        enregistrée et la prochaine exécution réelle lue dans le Planificateur de
-        tâches. Pour vérifier un écart avec la tâche Windows, utilisez
-        <code>python diagnose_schedule.py</code>.
-      </p>
       <p class="manual-note">
-        <strong>Lancer une recherche maintenant (ce profil uniquement)</strong>
-        lance le profil sélectionné. <strong>Lancer une recherche maintenant
-        (tous les profils)</strong> lance les profils l’un après l’autre.
-        Une collecte manuelle <strong>remet le chrono à zéro</strong> : la
-        prochaine collecte planifiée du profil lancé passe à « maintenant +
-        fréquence » (et, pour « tous les profils », chaque profil actif est
-        recalé avec un décalage de 10 minutes). Le bloc Fréquence est rafraîchi
-        immédiatement. Le panneau Activité précise si le passage a été lancé
-        depuis l’interface ou par le planificateur Windows.
-        Deux collectes ne peuvent pas se chevaucher : la seconde attend la fin
-        de la première (15 minutes maximum), puis est ignorée avec un message
-        dans le journal.
-      </p>
-      <p>
-        Pour un contrôle complet en ligne de commande :
-        <code>python diagnose_schedule.py</code> (tâches, verrou, processus
-        actifs et verdict).
+        Le bloc Fréquence affiche la prochaine exécution réelle. Pour un contrôle
+        complet : <code>python diagnose_schedule.py</code>.
       </p>
     </section>
 
     <section class="manual-section" id="discord">
       <h2>Discord</h2>
+      <h3>Créer un webhook</h3>
       <ol>
-        <li>Créez un webhook Discord pour le salon souhaité.</li>
-        <li>Collez son URL dans <strong>URL du webhook Discord (ce profil)</strong>.</li>
-        <li>Cliquez sur <strong>Enregistrer les modifications</strong>, puis sur <strong>Tester le webhook</strong>.</li>
-        <li>Le statut passe à <strong>configuré</strong> si l’URL est enregistrée.</li>
+        <li>Ouvrez Discord et allez dans le serveur où envoyer les offres (un webhook ne peut pas être créé dans une conversation privée).</li>
+        <li>Survolez le salon de texte voulu, puis cliquez sur l’icône ⚙️ (ou clic droit sur le salon → <strong>Modifier le salon</strong>).</li>
+        <li>Ouvrez l’onglet <strong>Intégrations</strong> → <strong>Webhooks</strong>, puis cliquez sur <strong>Nouveau webhook</strong>.</li>
+        <li>Donnez-lui un nom (par exemple <strong>GalliJobs</strong>), vérifiez le salon, puis cliquez sur <strong>Copier l’URL du webhook</strong>.</li>
+        <li>Dans GalliJobs, collez cette URL dans <strong>URL du webhook Discord (ce profil)</strong>.</li>
+        <li>Cliquez sur <strong>Enregistrer les modifications</strong>, puis sur <strong>Tester le webhook</strong> : un message de test doit apparaître dans le salon.</li>
       </ol>
+      <p class="manual-note">
+        Il faut la permission « Gérer les webhooks » sur le serveur. Si l’onglet
+        <strong>Webhooks</strong> n’apparaît pas, demandez cette permission à
+        l’administrateur. L’URL du webhook est un secret : ne la partagez pas.
+        En cas de fuite, supprimez le webhook dans Discord et créez-en un nouveau.
+      </p>
+      <p>
+        Ensuite, un message par offre nouvelle (ou repostée) au-dessus du
+        <strong>score minimum</strong>, de la mieux notée à la moins bonne. Une
+        offre déjà envoyée n’est <strong>pas renvoyée</strong> à la collecte
+        suivante : seules les annonces nouvelles — ou republiées avec une date
+        plus récente — arrivent dans le salon. La
+        <strong>pause entre messages</strong> évite la limitation Discord. Le
+        webhook est propre au profil ; sans webhook, la collecte continue sans
+        envoi.
+      </p>
+      <p class="manual-note">
+        Guide officiel :
+        <a href="https://support.discord.com/hc/fr/articles/228383668" target="_blank" rel="noopener noreferrer">Créer un webhook Discord</a>.
+      </p>
+    </section>
+
+    <section class="manual-section" id="collecte">
+      <h2>Collecte</h2>
       <ul>
-        <li><strong>Score minimum</strong> : les offres en dessous ne sont pas envoyées.</li>
-        <li><strong>Toutes les autres partent</strong> : un message par offre nouvelle (ou repostée), de la mieux notée à la moins bonne, sans limite de nombre.</li>
-        <li><strong>Pause entre messages</strong> : évite la limitation de débit Discord.</li>
+        <li><strong>Enregistrer les modifications</strong> : bandeau vert en bas, dès qu’un réglage change.</li>
+        <li><strong>Lancer une recherche maintenant</strong> : ce profil, ou tous les profils l’un après l’autre.</li>
+        <li><strong>Activité serveur</strong> : étapes en cours, durée et journal ; le panneau s’ouvre automatiquement au démarrage.</li>
+        <li><strong>Résumé</strong> : offres trouvées, doublons, rejets, nouvelles offres et envois Discord, par profil.</li>
+        <li><strong>Arrêter</strong> : stoppe la collecte en cours ; <strong>Relancer</strong> redémarre l’interface locale.</li>
       </ul>
       <p class="manual-note">
-        Le webhook est propre au profil. Un profil sans webhook continue à
-        collecter et à mettre à jour son historique, mais n’envoie rien.
+        Une collecte complète prend plusieurs minutes. Si un site limite son débit
+        (erreurs 429), la collecte passe aux sites et aux termes suivants sans
+        s’arrêter ; les offres déjà reçues sont conservées.
       </p>
     </section>
-
-    <section class="manual-section" id="lancer">
-      <h2>Lancer une collecte</h2>
+    <section class="manual-section" id="journaux">
+      <h2>Journaux</h2>
       <ul>
-        <li><strong>Enregistrer les modifications</strong> (bandeau vert fixe en bas) : apparaît uniquement lorsqu’un réglage a été modifié, puis sauvegarde les réglages du profil courant. Il disparaît après l’enregistrement et est désactivé pendant une collecte.</li>
-        <li><strong>Relancer</strong> : redémarre l’interface locale sans lancer de collecte — utile après une modification du code (le serveur recharge les modules Python). La page se reconnecte toute seule ; les réglages non enregistrés sont perdus, donc enregistrez d’abord. Le bouton est désactivé pendant une collecte.</li>
-        <li><strong>Arrêter</strong> (rouge, à droite) : arrête l’interface locale. La page reste ouverte ; le bouton disparaît et <strong>Relancer</strong> devient <strong>Démarrer</strong> (vert). Un clic sur ce dernier redémarre le serveur puis recharge la page. L’arrêt est refusé pendant une collecte. Pendant l’arrêt, le bloc de fréquence actuelle et la planification sont grisés, leurs boutons désactivés et leur contenu est gelé.</li>
-        <li><strong>Ce profil uniquement</strong> : dans le bloc Fréquence, sauvegarde et lance uniquement le profil sélectionné.</li>
-        <li><strong>Tous les profils</strong> : lance les profils l’un après l’autre. Le bouton est grisé s’il n’y a qu’un seul profil. Le panneau Activité serveur indique la progression de la séquence.</li>
+        <li><strong>Journal d’activité</strong> (en bas des réglages) : propre au profil, 500 dernières entrées (annonces, envois Discord, erreurs). Cliquez sur une ligne pour le détail ; <strong>Effacer</strong> vide le profil courant.</li>
+        <li><strong>Journal de débogage</strong> (pastille en haut) : messages détaillés dans <code>logs/debug.log</code>, à désactiver après le diagnostic.</li>
       </ul>
-      <p>
-        Une collecte ne peut pas être lancée si une autre est déjà en cours.
-        Le bouton <strong>Arrêter</strong> arrête le profil courant et vide la
-        suite d’une séquence « tous les profils ». Il fonctionne aussi pour une
-        collecte planifiée en cours.
-      </p>
-      <p>
-        Le panneau <strong>▶️ Activité serveur</strong> s’ouvre automatiquement
-        dès qu’une collecte démarre, y compris une tâche planifiée, et affiche
-        l’étape en cours avec son numéro (par exemple
-        « Étape 4/8 : Filtre de distance »), la durée écoulée et le journal.
-        Une fois la collecte terminée, le bouton <strong>Arrêter</strong>
-        devient <strong>Fermer</strong> au même emplacement et avec le même
-        style. Il masque le panneau ; le bouton bleu ardoise <strong>Activité</strong>,
-        à gauche de <strong>Relancer</strong>, apparaît alors avec
-        une bulle d’aide et permet de rouvrir le journal. Il reste ensuite
-        affiché en permanence, même après réouverture du panneau ou
-        rechargement de la page (mémorisé dans le navigateur). Cliquer sur
-        <strong>Activité</strong> ouvre ou referme le panneau ; le bouton est
-        grisé et désactivé lorsque le serveur est arrêté. La bulle d’aide ne
-        s’affiche que les deux premières fois, puis le bouton reste seul. Les étapes sont :
-        collecte, déduplication, filtrage métier, filtre de distance,
-        descriptions LinkedIn manquantes, scoring, suivi des offres vues, envoi
-        Discord.
-      </p>
-      <p>
-        À la fin, le bloc <strong>Résumé de la dernière collecte</strong> apparaît dans le panneau : offres
-        trouvées, doublons supprimés, rejets par filtres métier et distance,
-        nouvelles offres, offres déjà vues ou repostées, offres sous le score
-        minimum et envois Discord. Pour une collecte <strong>tous les
-        profils</strong>, un bloc de résultats est affiché <strong>pour chaque
-        profil</strong> (nom et heure de fin), dans l’ordre de la séquence ;
-        les profils déjà terminés apparaissent pendant que les suivants
-        tournent. Le dernier indicateur, <strong>Envoyées à
-        Discord</strong>, est teinté de vert pour mettre en avant le résultat
-        final. Ces compteurs aident à ajuster les mots-clés, la distance ou le
-        scoring.
-      </p>
-      <p>
-        Juste au-dessus du journal, le petit bouton <strong>⧉ Copier le log</strong>
-        copie son contenu dans le presse-papiers. Il devient vert quelques
-        secondes après la copie pour confirmer l’opération.
-      </p>
-    </section>
-
-    <section class="manual-section" id="journal">
-      <h2>Journal d'activité</h2>
-      <p>
-        En bas des réglages, la carte <strong>Journal d'activité</strong>
-        affiche les événements importants du profil courant : nouvelles annonces
-        trouvées et envois Discord (niveau <strong>info</strong>, en vert),
-        avertissements et erreurs (site inaccessible, réponse HTTP 403/429,
-        protection DataDome, problème Discord ou exception du pipeline). Chaque
-        entrée occupe une seule ligne (date, niveau, source, résumé) ; cliquez
-        sur la ligne pour ouvrir une bulle avec le message complet et, le cas
-        échéant, la trace de l’exception.
-      </p>
-      <ul>
-        <li>Le journal est <strong>distinct par profil</strong> et stocké dans
-        <code>data/profiles/&lt;profil&gt;/activity.jsonl</code>.</li>
-        <li>Il conserve les 500 dernières entrées (taille limitée) ; les
-        messages normaux du type « aucune offre à exporter » ne sont pas
-        enregistrés.</li>
-        <li><strong>Rafraîchir</strong> recharge le journal ; <strong>Effacer</strong>
-        vide uniquement le journal du profil courant, après confirmation.
-        Le bouton <strong>Effacer (Tous les journaux)</strong> vide les journaux
-        d’activité de tous les profils après confirmation.</li>
-        <li>Il ne remplace pas le <a href="#debug">journal de débogage</a> :
-        celui-ci reste disponible pour les diagnostics techniques détaillés.</li>
-      </ul>
-    </section>
-
-    <section class="manual-section" id="debug">
-      <h2>Journal de débogage</h2>
-      <p>
-        Activez la pastille <strong>Journal de débogage</strong> (à gauche de
-        <strong>Aide</strong>) pour
-        les messages détaillés au prochain lancement. Le journal est écrit dans
-        <code>logs/debug.log</code> et le lien <strong>Télécharger</strong>
-        permet de le récupérer.
-      </p>
-      <ul>
-        <li>Les logs normaux restent dans <code>logs/aggregator.log</code>.</li>
-        <li>Le journal de débogage contient aussi les messages des bibliothèques, notamment JobSpy.</li>
-        <li>Désactive l’option après le diagnostic : le fichier peut devenir volumineux.</li>
-        <li>Équivalent en ligne de commande : <code>JOBSPY_DEBUG=1</code>.</li>
-        <li>Les recherches LinkedIn sont aussi mesurées dans
-        <code>data/linkedin_probe.jsonl</code> (tentatives HTTP, rang du premier
-        429, délais). Le rapport s’obtient avec
-        <code>python analyze_linkedin_429.py --verbose</code> (option
-        <code>--csv</code> pour un export Excel).</li>
-      </ul>
-      <p class="manual-warning">
-        En cas de problème, joins le fichier <code>logs/debug.log</code> et
-        précise le profil concerné ainsi que l’heure approximative du lancement.
-      </p>
     </section>
 
     <section class="manual-section" id="backoffice">
-      <h2>Backoffice (textes et couleurs)</h2>
+      <h2>Backoffice</h2>
       <p>
-        La pastille <strong>Backoffice</strong>, à côté de <strong>Journal de
-        débogage</strong>, ouvre la page <code>/admin</code>. Elle affiche
-        l’interface dans un cadre (à gauche) et un panneau d’édition (à droite) :
-        les modifications sont visibles immédiatement, avant enregistrement.
+        La pastille <strong>Backoffice</strong> ouvre <code>/admin</code> :
+        l’aperçu de l’interface à gauche, l’édition à droite.
       </p>
       <ul>
-        <li><strong>Couleurs</strong> : chaque couleur de l’interface (fond,
-        cartes, textes, accent, bordures, états) se règle avec le sélecteur de
-        couleur ou une valeur CSS. Le bouton <strong>↺</strong> remet la valeur
-        d’origine. Les couleurs choisies s’appliquent aux thèmes sombre et clair.</li>
-        <li><strong>Textes</strong> : cochez <strong>Sélectionner un texte</strong>,
-        puis cliquez sur un titre, un libellé ou un bouton dans l’aperçu. Le
-        sélecteur CSS est rempli automatiquement ; vous pouvez aussi le saisir à
-        la main (<code>#run-now</code>, <code>.card h2</code>…). Le texte est
-        affiché tel quel (le HTML n’est pas interprété).</li>
-        <li><strong>Enregistrer</strong> applique les changements à la page des
-        réglages ; <strong>Annuler</strong> revient à l’état enregistré et
-        <strong>Réinitialiser tout</strong> retrouve le thème d’origine.</li>
+        <li><strong>✏️ Texte</strong> : cliquez sur un titre, un libellé ou un bouton, modifiez son texte, puis <strong>Appliquer</strong>.</li>
+        <li><strong>🎨 Couleur</strong> : cliquez sur une zone pour voir les couleurs et les variables appliquées, puis changez-les en direct.</li>
+        <li><strong>Enregistrer</strong> écrit <code>data/ui_theme.json</code> ; <strong>Réinitialiser tout</strong> retrouve l’interface d’origine.</li>
+        <li><strong>Accès réservé</strong> : le backoffice et l’enregistrement du thème ne répondent qu’à l’appareil dont une carte réseau porte l’adresse MAC autorisée (réponse 403 depuis toute autre machine).</li>
       </ul>
-      <p>
-        Les personnalisations sont enregistrées dans
-        <code>data/ui_theme.json</code> (commun à tous les profils, jamais
-        versionné). Supprimer ce fichier remet l’interface dans son état livré.
-      </p>
-      <p class="manual-warning">
-        Un texte personnalisé remplace le libellé d’origine : si une mise à jour
-        change ce libellé, pensez à supprimer la personnalisation correspondante
-        dans l’onglet <strong>Textes</strong>.
-      </p>
     </section>
 
     <section class="manual-section" id="fichiers">
-      <h2>Fichiers et résultats</h2>
-      <h3>Historique</h3>
+      <h2>Fichiers</h2>
       <p>
-        La carte <strong>Historique</strong> affiche les compteurs cumulés du
-        profil actif : <strong>offres déjà vues</strong>,
-        <strong>nouvelles offres trouvées aujourd’hui</strong> (découvertes par
-        la ou les collectes du jour), <strong>offres envoyées vers Discord</strong>
-        (total et détail du jour), <strong>nombre de collectes effectuées</strong>
-        (total et détail du jour) et la date de la
-        <strong>dernière collecte</strong> avec son bilan.
-      </p>
-      <p>
-        Ces totaux proviennent du journal cumulatif
-        <code>data/run_history.jsonl</code>, alimenté à la fin de chaque
-        collecte ; il n’est jamais vidé, contrairement au résumé du panneau
-        « Collecte ». La carte propose aussi deux actions :
-        <strong>Supprimer l’historique (profil actuel)</strong> et
-        <strong>Supprimer l’historique (tous les profils)</strong>. Les deux
-        demandent une confirmation. Après suppression, les offres concernées
-        seront considérées comme nouvelles au prochain passage ; les compteurs
-        de collectes et d’envois Discord, eux, restent inchangés.
+        La carte <strong>Historique</strong> affiche les compteurs du profil :
+        offres déjà vues, nouvelles offres, envois Discord, collectes et dernière
+        collecte. Elle peut être vidée (profil courant ou tous les profils).
       </p>
       <table class="manual-table">
         <thead>
           <tr><th>Fichier</th><th>Contenu</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>jobs_raw.csv</code></td><td>Offres brutes collectées.</td></tr>
-          <tr><td><code>jobs_deduped.csv</code></td><td>Offres après déduplication inter-plateformes.</td></tr>
-          <tr><td><code>jobs_filtered.csv</code></td><td>Offres retenues, scorées, avec distance et statut de suivi.</td></tr>
-          <tr><td><code>jobs_seen.json</code></td><td>Historique des offres déjà vues et déjà envoyées.</td></tr>
-          <tr><td><code>activity.jsonl</code></td><td>Journal d’activité du profil : nouvelles annonces, envois Discord, avertissements et erreurs importants, affichés dans l’interface.</td></tr>
-          <tr><td><code>settings.json</code></td><td>Réglages du profil.</td></tr>
-          <tr><td><code>discord_webhook.txt</code></td><td>Webhook Discord du profil, non affiché dans les logs.</td></tr>
-          <tr><td><code>logs/aggregator.log</code></td><td>Journal normal du pipeline.</td></tr>
-          <tr><td><code>logs/debug.log</code></td><td>Journal détaillé quand l’option est active.</td></tr>
+          <tr><td><code>data/profiles/&lt;profil&gt;/settings.json</code></td><td>Réglages du profil.</td></tr>
+          <tr><td><code>jobs_seen.json</code></td><td>Offres déjà vues et envoyées.</td></tr>
+          <tr><td><code>activity.jsonl</code></td><td>Journal d’activité du profil.</td></tr>
+          <tr><td><code>jobs_raw.csv</code> / <code>jobs_deduped.csv</code> / <code>jobs_filtered.csv</code></td><td>Offres collectées, dédupliquées puis retenues (UTF-8, lisibles dans Excel).</td></tr>
+          <tr><td><code>data/run_history.jsonl</code></td><td>Historique cumulé des collectes.</td></tr>
+          <tr><td><code>logs/aggregator.log</code> / <code>logs/debug.log</code></td><td>Journaux du pipeline.</td></tr>
         </tbody>
       </table>
-      <p>
-        Les CSV sont encodés en UTF-8 avec BOM et s’ouvrent correctement dans
-        Excel.
-      </p>
-      <p class="manual-note">
-        Les profils Edge APEC et Jooble vivent dans
-        <code>data/apec_browser_profile/</code> et
-        <code>data/jooble_browser_profile/</code> ; ils peuvent être supprimés
-        (ils seront recréés). Le cookie manuel du mode HTTP de secours, s’il est
-        utilisé, est commun aux profils :
-        <code>data/apec_cookie.txt</code> ou variable <code>APEC_COOKIE</code>.
-        Il n’est jamais écrit dans <code>settings.json</code>.
-      </p>
-    </section>
-
-    <section class="manual-section" id="depannage">
-      <h2>Dépannage</h2>
-      <h3>Aucune offre trouvée</h3>
-      <ul>
-        <li>Vérifiez que les sources et les termes sont sélectionnés.</li>
-        <li>Regardez le nombre d’offres après filtrage métier et après le filtre de distance dans le log.</li>
-        <li>Augmentez la distance ou vérifiez la ville de référence.</li>
-        <li>Les erreurs 429 indiquent une limitation temporaire de LinkedIn ou d’un autre site.</li>
-      </ul>
-      <h3>LinkedIn ne donne pas de description</h3>
-      <p>
-        JobSpy est souvent limité sur les pages de détail LinkedIn. GalliJobs
-        Search tente une récupération directe sur les offres retenues ; si LinkedIn
-        bloque aussi cette requête, la description reste indisponible et le
-        log contient un avertissement.
-      </p>
-      <h3>APEC est bloqué (HTTP 403, DataDome)</h3>
-      <ol>
-        <li>Vérifiez que Microsoft Edge est installé et que <code>playwright</code> est présent dans l’environnement (il est installé avec <code>requirements.txt</code>).</li>
-        <li>Lancez une collecte : Edge s’exécute sans fenêtre visible (hors écran). Si un captcha apparaît, relancez avec <code>APEC_BROWSER_SILENT=0</code> pour afficher la fenêtre, validez le captcha puis relancez normalement.</li>
-        <li>Le profil <code>data/apec_browser_profile/</code> conserve le cookie. S’il est corrompu ou bloqué, supprimez-le : il sera recréé.</li>
-        <li>Le mode HTTP de secours reste disponible avec la variable d’environnement <code>APEC_USE_BROWSER=0</code> et un cookie placé dans <code>data/apec_cookie.txt</code> ou <code>APEC_COOKIE</code> (mode avancé, sans champ dans les réglages). DataDome refuse souvent ce mode : le cookie est lié à l’empreinte du navigateur.</li>
-        <li>En dernier recours, décochez APEC dans les sources : les autres sources continuent.</li>
-      </ol>
-      <p class="manual-note">
-        Les échecs APEC sont aussi repris dans le <strong>Journal d’activité</strong>
-        du profil (en bas des réglages) avec le message complet et les actions
-        utiles. Pour une collecte planifiée, la session Windows doit être ouverte :
-        Edge ne peut pas démarrer dans une session déconnectée, APEC est alors
-        ignoré pour ce passage.
-      </p>
-      <p class="manual-note">
-        La fiche détaillée d’une offre APEC reste protégée par DataDome : elle
-        n’est pas contournée, la description se limite à l’extrait renvoyé par
-        l’API.
-      </p>
-      <h3>Le statut du webhook reste absent</h3>
-      <ul>
-        <li>Cliquez d’abord sur <strong>Enregistrer les modifications</strong>, puis sur <strong>Tester le webhook</strong>.</li>
-        <li>Vérifiez que l’URL commence par <code>https://discord.com/api/webhooks/</code>.</li>
-        <li>Le serveur doit être redémarré : fermez le terminal puis relancez <code>GalliJobs Search.bat</code> et rechargez avec <strong>Ctrl+F5</strong>.</li>
-      </ul>
-      <h3>Une collecte semble bloquée</h3>
-      <ul>
-        <li>Consultez le panneau Activité serveur et le journal affiché ; s’il est masqué, cliquez sur <strong>Activité</strong> dans le header.</li>
-        <li>Vérifiez que le réseau fonctionne et que Discord n’est pas limité.</li>
-        <li>Utilisez <strong>Arrêter</strong> si nécessaire, puis relancez.</li>
-        <li>Activez le journal de débogage avant de relancer pour obtenir plus de détails.</li>
-      </ul>
-      <h3>La fonction « tous les profils » inclut un profil de test</h3>
-      <p>
-        Le bouton « tous les profils » lance tous les dossiers de profils existants.
-        Supprimez ou renommez le profil de test si vous ne voulez pas l’inclure.
-      </p>
     </section>
 
     <footer class="manual-footer">
@@ -757,4 +360,3 @@ est ignorée et les autres continuent.</li>
   </main>
 </body>
 </html>
-

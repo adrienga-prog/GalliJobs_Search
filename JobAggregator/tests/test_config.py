@@ -322,7 +322,7 @@ class LayoutInterfaceTests(unittest.TestCase):
         )
 
     def test_search_grid_lays_out_terms_fields_and_sources(self) -> None:
-        # La textarea occupe la gauche de la grille de recherche, les cinq
+        # La textarea occupe la gauche de la grille de recherche, les quatre
         # champs de localisation le centre et les sources la droite : les trois
         # blocs sont côte à côte, sur la même rangée.
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
@@ -330,7 +330,6 @@ class LayoutInterfaceTests(unittest.TestCase):
         block = html[start : html.index('id="geo-exclusions"')]
         positions = []
         for field_id in (
-            'id="location"',
             'id="country"',
             'id="reference-city"',
             'id="distance"',
@@ -339,15 +338,17 @@ class LayoutInterfaceTests(unittest.TestCase):
             self.assertIn(field_id, block)
             positions.append(block.index(field_id))
         self.assertEqual(positions, sorted(positions))
+        # Le menu des pays est le seul champ géographique : le champ texte
+        # « Localisation » a été retiré (son libellé sert de localisation).
+        self.assertNotIn('id="location"', html)
         self.assertIn('class="field search-terms-field"', block)
         self.assertIn('class="field sites-fieldset search-sources-field"', block)
         self.assertNotIn('class="grid three"', block)
-        # Le pays ne concerne qu'Indeed et Glassdoor : le menu reste, alimenté
-        # par la liste JobSpy, avec « Automatique » (déduit de la localisation)
-        # par défaut.
+        # La liste reste celle de JobSpy, le seul référentiel accepté par
+        # Indeed et Glassdoor.
         self.assertIn(
-            '<select id="country" aria-label="Pays interrogé sur Indeed et '
-            'Glassdoor"></select>',
+            '<select id="country" aria-label="Pays recherché (localisation et '
+            'site Indeed / Glassdoor)"></select>',
             block,
         )
         self.assertNotIn("menu déroulant</span>", html)
@@ -366,21 +367,37 @@ class LayoutInterfaceTests(unittest.TestCase):
             ".search-grid > .search-terms-field { grid-column: 1 / -1; }", css
         )
 
-    def test_country_select_lists_jobspy_countries_with_automatic_default(self) -> None:
-        # Le menu « Pays (Indeed / Glassdoor) » propose toute la liste JobSpy
-        # (les seuls pays acceptés par ces deux sites) et reste par défaut sur
-        # « Automatique » : le serveur déduit alors le pays de la localisation.
+    def test_collect_settings_are_not_exposed_in_the_interface(self) -> None:
+        # Le délai entre requêtes et les offres max sont des constantes de
+        # config.py : la carte « Collecte et délais » a été retirée de la page
+        # et le formulaire n'envoie plus ces valeurs (le serveur applique ses
+        # valeurs par défaut, 3 s et 30 offres).
+        html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="search-delay"', html)
+        self.assertNotIn('id="results-wanted"', html)
+        self.assertNotIn("Collecte et délais", html)
+        script = (config.BASE_DIR / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn('$("search-delay")', script)
+        self.assertNotIn('$("results-wanted")', script)
+        self.assertNotIn("search_delay_seconds:", script)
+        self.assertNotIn("results_wanted:", script)
+        self.assertEqual(config.SEARCH_DELAY_SECONDS, 3.0)
+        self.assertEqual(config.RESULTS_WANTED, 30)
+
+    def test_country_select_is_the_only_geographic_field(self) -> None:
+        # Le menu « Pays » propose toute la liste JobSpy (les seuls pays
+        # acceptés par Indeed et Glassdoor) et sert aussi de localisation :
+        # son libellé part dans search.location.
         script = (config.BASE_DIR / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("function renderCountries()", script)
-        self.assertIn(
-            '"Automatique (déduit de la localisation)"',
-            script,
-        )
+        self.assertNotIn('"Automatique (déduit de la localisation)"', script)
         self.assertIn("countriesState.forEach((country) => {", script)
+        self.assertIn("function countryLabel(value)", script)
         self.assertIn("function countryForLocation(location)", script)
         self.assertIn("function setCountry(value, location)", script)
-        # Valeur vide = pas de forçage : le serveur décide.
-        self.assertIn('country_indeed: $("country").value,', script)
+        self.assertIn('country_indeed: country,', script)
+        self.assertIn("location: countryLabel(country),", script)
+        self.assertIn('international: country !== "france",', script)
 
 
 class FranceTravailRemovalTests(unittest.TestCase):

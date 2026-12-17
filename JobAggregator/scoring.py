@@ -281,8 +281,14 @@ def generate_from_terms(
     ):
         for raw_keyword in source if isinstance(source, (list, tuple, set)) else ():
             keyword = " ".join(normalize_text(raw_keyword).split())
-            if keyword:
-                _add_score(bucket, keyword, points)
+            if not keyword:
+                continue
+            # Un mot-clé d'un seul caractère (un « c# » de lexique devient
+            # « c ») marquerait toutes les annonces. Les expressions courtes
+            # comme « permis b », « 3d » ou « rh » restent acceptées.
+            if len(keyword) < 2:
+                continue
+            _add_score(bucket, keyword, points)
 
     return {
         "title_scores": ordered(title),

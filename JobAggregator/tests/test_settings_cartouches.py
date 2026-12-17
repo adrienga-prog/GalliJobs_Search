@@ -39,7 +39,7 @@ class SettingsCartouchesTests(unittest.TestCase):
 
     def test_every_cartouche_has_an_id_a_close_button_and_a_toggle(self) -> None:
         tags = re.findall(r'<aside class="cartouche"[^>]*>', self.html)
-        self.assertGreaterEqual(len(tags), 7)
+        self.assertGreaterEqual(len(tags), 6)
         names = self.cartouche_names()
         self.assertEqual(len(names), len(set(names)))
         for name in names:

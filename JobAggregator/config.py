@@ -86,9 +86,9 @@ LOCATION = "France"
 # Pays interrogé par Indeed (et Glassdoor) : JobSpy choisit le site national
 # (france -> fr.indeed.com) et les en-têtes associés. La zone réellement
 # cherchée reste LOCATION ; cette valeur ne filtre pas les résultats.
-# Valeur canonique (nom officiel JobSpy, en minuscules). Le pays n'est plus
-# demandé dans l'interface : il est déduit de la localisation
-# (voir indeed_country_for_location).
+# Valeur canonique (nom officiel JobSpy, en minuscules). C'est le seul champ
+# géographique de l'interface : son libellé sert aussi de localisation
+# (voir indeed_country_label).
 COUNTRY_INDEED = "france"
 DISTANCE_KM = 50
 
@@ -120,10 +120,10 @@ INTERNATIONAL = False
 
 # Nombre maximum d'offres demandées à CHAQUE site pour CHAQUE recherche.
 # C'est une limite technique des sites, réglable dans l'interface.
-RESULTS_WANTED = 100
+RESULTS_WANTED = 30
 
 # Pause entre deux requêtes (site/terme) pour limiter les erreurs 429.
-SEARCH_DELAY_SECONDS = 0.5
+SEARCH_DELAY_SECONDS = 3.0
 
 # LinkedIn : plafond de résultats demandés par terme (0 = pas de plafond).
 # JobSpy interroge LinkedIn page par page (10 résultats par page) : demander
@@ -415,6 +415,18 @@ def indeed_country_options() -> list[dict[str, str]]:
         for country in Country
     ]
     return sorted(options, key=lambda option: _country_key(option["label"]))
+
+
+def indeed_country_label(value: object) -> str:
+    """Libellé français d'un pays JobSpy (« france » -> « France »).
+
+    L'interface n'a plus qu'un menu de pays : le libellé choisi sert de
+    localisation pour toutes les sources. Une valeur inconnue donne « ».
+    """
+    canonical = normalize_indeed_country(value)
+    if not canonical:
+        return ""
+    return INDEED_COUNTRY_LABELS.get(canonical, canonical.title())
 
 
 def indeed_country_for_location(value: object) -> str:

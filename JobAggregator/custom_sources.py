@@ -18,13 +18,17 @@ Appelé par collector.py.
 from __future__ import annotations
 
 import atexit
+import ctypes
 import html as html_lib
 import json
 import logging
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
+from ctypes import wintypes
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -1106,6 +1110,8 @@ def _browser_launch_args(headless: bool, silent: bool) -> list[str]:
         "--disable-background-timer-throttling",
         "--disable-renderer-backgrounding",
         "--disable-backgrounding-occluded-windows",
+        # La fenêtre est masquée : Windows ne doit pas mettre le rendu en pause.
+        "--disable-features=CalculateNativeWinOcclusion",
     ]
     if not headless and silent:
         args.extend(
@@ -1155,6 +1161,82 @@ def _move_browser_window_offscreen(context: Any, page: Any) -> None:
             session.detach()
         except Exception:  # noqa: BLE001 - session déjà fermée
             pass
+
+
+BROWSER_HIDE_ATTEMPTS = 15
+BROWSER_HIDE_INTERVAL = 0.1
+
+
+def _browser_profile_pids(profile: Path) -> list[int]:
+    """PID des processus Edge lancés sur ce profil (Windows uniquement)."""
+    if not sys.platform.startswith("win"):
+        return []
+    needle = str(profile).replace("'", "''")
+    command = (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -like '*{needle}*' }} | "
+        "Select-Object -ExpandProperty ProcessId"
+    )
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [int(line) for line in result.stdout.split() if line.strip().isdigit()]
+
+
+def _hide_windows_for_pids(pids: set[int]) -> int:
+    """Cache (SW_HIDE) les fenêtres de ces processus ; renvoie le nombre."""
+    if not pids or not sys.platform.startswith("win"):
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+    except AttributeError:  # pragma: no cover - plateforme sans windll
+        return 0
+    hidden = 0
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def visit(hwnd: int, _lparam: int) -> bool:
+        nonlocal hidden
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value in pids and user32.IsWindowVisible(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            title = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, title, length + 1)
+            # Les fenêtres IME/outils n'ont pas de titre : seules les vraies
+            # fenêtres du navigateur sont masquées.
+            if title.value:
+                user32.ShowWindow(hwnd, 0)  # SW_HIDE
+                hidden += 1
+        return True
+
+    user32.EnumWindows(callback_type(visit), 0)
+    return hidden
+
+
+def _hide_browser_window(profile: Path) -> bool:
+    """Masque la fenêtre Edge du profil : aucune fenêtre visible.
+
+    Une fenêtre minimisée ou placée hors écran reste dans la barre des tâches
+    et peut réapparaître quand Edge restaure la session du profil. Le masquage
+    Win32 (``SW_HIDE``) rend le navigateur totalement invisible, tout en le
+    laissant fonctionner (les drapeaux anti-throttling sont passés au
+    lancement). Renvoie True si une fenêtre a été masquée.
+    """
+    if not sys.platform.startswith("win"):
+        return False
+    for _ in range(BROWSER_HIDE_ATTEMPTS):
+        pids = set(_browser_profile_pids(profile))
+        if pids and _hide_windows_for_pids(pids):
+            return True
+        time.sleep(BROWSER_HIDE_INTERVAL)
+    return False
 
 
 def _apec_browser_enabled() -> bool:
@@ -1245,8 +1327,8 @@ def _apec_browser_start_locked() -> Any:
             "{get: () => undefined});"
         )
         page = context.pages[0] if context.pages else context.new_page()
-        if not headless and silent:
-            # Collecte silencieuse : la fenêtre est déplacée hors de l'écran.
+        if not headless and silent and not _hide_browser_window(profile):
+            # Repli si le masquage Windows est indisponible : hors écran.
             _move_browser_window_offscreen(context, page)
         timeout = max(int(getattr(config, "APEC_BROWSER_TIMEOUT", 60)), 15)
         page.set_default_timeout(timeout * 1000)
@@ -1256,7 +1338,7 @@ def _apec_browser_start_locked() -> Any:
         logger.info(
             "APEC : navigateur Edge prêt (profil %s%s).",
             profile,
-            ", fenêtre hors écran" if silent and not headless else "",
+            ", fenêtre masquée" if silent and not headless else "",
         )
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
@@ -1681,8 +1763,8 @@ def _jooble_browser_start_locked() -> Any:
             "{get: () => undefined});"
         )
         page = context.pages[0] if context.pages else context.new_page()
-        if not headless and silent:
-            # Collecte silencieuse : la fenêtre est déplacée hors de l'écran.
+        if not headless and silent and not _hide_browser_window(profile):
+            # Repli si le masquage Windows est indisponible : hors écran.
             _move_browser_window_offscreen(context, page)
         timeout = max(int(getattr(config, "JOOBLE_BROWSER_TIMEOUT", 60)), 15)
         page.set_default_timeout(timeout * 1000)
@@ -1692,7 +1774,7 @@ def _jooble_browser_start_locked() -> Any:
         logger.info(
             "Jooble : navigateur Edge prêt (profil %s%s).",
             profile,
-            ", fenêtre hors écran" if silent and not headless else "",
+            ", fenêtre masquée" if silent and not headless else "",
         )
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé

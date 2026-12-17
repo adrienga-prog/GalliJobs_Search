@@ -10,7 +10,9 @@ const FRAME = $("admin-preview");
 
 const state = { colors: {}, texts: {}, defaults: {}, variables: [] };
 let dirty = false;
-let pickMode = false;
+let pickMode = ""; // "" | "text" | "color"
+let selectedSelector = "";
+let selectedElement = null;
 
 // --------------------------------------------------------------------- outils
 function setStatus(text, kind = "") {
@@ -227,6 +229,129 @@ function setColor(name, value) {
 }
 
 
+// ------------------------------------------------------- couleurs calculées
+// Un élément sentinelle du backoffice convertit n'importe quelle valeur CSS
+// (nom, #hex, rgb(), hsl()) en canaux comparables : c'est ce qui permet de
+// retrouver la variable du thème appliquée à une zone cliquée dans l'aperçu.
+const colorProbe = document.createElement("span");
+colorProbe.style.display = "none";
+document.body.append(colorProbe);
+
+function parseColor(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return null;
+  }
+  colorProbe.style.color = "";
+  colorProbe.style.color = text;
+  if (!colorProbe.style.color) {
+    return null;
+  }
+  const computed = window.getComputedStyle(colorProbe).color || "";
+  const match = /^rgba?\(([^)]+)\)$/i.exec(computed.trim());
+  if (!match) {
+    return null;
+  }
+  const parts = match[1].split(",").map((part) => Number.parseFloat(part));
+  if (parts.length < 3 || parts.slice(0, 3).some((part) => Number.isNaN(part))) {
+    return null;
+  }
+  return {
+    r: parts[0],
+    g: parts[1],
+    b: parts[2],
+    a: parts.length > 3 ? parts[3] : 1,
+  };
+}
+
+function formatColor(color) {
+  const channel = (value) =>
+    Math.max(0, Math.min(255, Math.round(value)))
+      .toString(16)
+      .padStart(2, "0");
+  if (color.a >= 1) {
+    return `#${channel(color.r)}${channel(color.g)}${channel(color.b)}`;
+  }
+  const alpha = Math.round(color.a * 100) / 100;
+  return (
+    `rgba(${Math.round(color.r)}, ${Math.round(color.g)}, ` +
+    `${Math.round(color.b)}, ${alpha})`
+  );
+}
+
+function sameColor(one, other) {
+  return (
+    Boolean(one) &&
+    Boolean(other) &&
+    Math.abs(one.r - other.r) <= 1 &&
+    Math.abs(one.g - other.g) <= 1 &&
+    Math.abs(one.b - other.b) <= 1 &&
+    Math.abs(one.a - other.a) <= 0.01
+  );
+}
+
+// Couleurs effectives des variables du thème, telles que l'aperçu les rend
+// (personnalisations en cours comprises).
+function variableColorEntries() {
+  const doc = frameDocument();
+  if (!doc) {
+    return [];
+  }
+  const styles = doc.defaultView.getComputedStyle(doc.documentElement);
+  return state.variables
+    .map((item) => {
+      const raw = (styles.getPropertyValue(item.name) || "").trim();
+      const color = parseColor(raw);
+      return color ? { item, raw, color } : null;
+    })
+    .filter(Boolean);
+}
+
+function matchingVariables(color, entries) {
+  return entries.filter((entry) => sameColor(entry.color, color));
+}
+
+// Couleurs visibles d'un élément (fond, dégradé, texte, bordure, contour).
+function elementColorEntries(element) {
+  const doc = frameDocument();
+  if (!doc || !element) {
+    return [];
+  }
+  const styles = doc.defaultView.getComputedStyle(element);
+  const entries = [];
+  const seen = new Set();
+  const add = (label, value) => {
+    const color = parseColor(value);
+    if (!color || color.a === 0) {
+      return;
+    }
+    const key = formatColor(color);
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    entries.push({ label, value, color });
+  };
+  add("Fond", styles.backgroundColor);
+  // Les cartes utilisent un dégradé : la couleur est dans background-image,
+  // pas dans background-color (qui reste transparent).
+  const image = styles.backgroundImage || "none";
+  if (image !== "none") {
+    const stops = image.match(/rgba?\([^)]+\)/g) || [];
+    stops.forEach((stop) => add("Fond (dégradé)", stop));
+  }
+  add("Texte", styles.color);
+  const borderWidth = Number.parseFloat(styles.borderTopWidth || "0");
+  if (borderWidth > 0 && styles.borderTopStyle !== "none") {
+    add("Bordure", styles.borderTopColor);
+  }
+  const outlineWidth = Number.parseFloat(styles.outlineWidth || "0");
+  if (outlineWidth > 0 && styles.outlineStyle !== "none") {
+    add("Contour", styles.outlineColor);
+  }
+  return entries;
+}
+
 // ---------------------------------------------------- application à l'aperçu
 function applyColorsToFrame() {
   const doc = frameDocument();
@@ -314,8 +439,12 @@ function buildTextRow(selector, text) {
   edit.addEventListener("click", () => {
     $("admin-text-selector").value = selector;
     $("admin-text-value").value = state.texts[selector] || "";
+    showSelection(selector);
+    $("admin-selection-text").hidden = false;
+    $("admin-selection-colors").hidden = true;
+    $("admin-selection-value").value = state.texts[selector] || "";
     selectTab("texts");
-    $("admin-text-value").focus();
+    $("admin-selection-value").focus();
   });
 
   const remove = document.createElement("button");
@@ -379,24 +508,67 @@ function deepestTextElement(element) {
   return node;
 }
 
+// --------------------------------------------------------------- mode de clic
+const PICK_STYLE_ID = "admin-pick-style";
+
+function setPickMode(mode) {
+  pickMode = pickMode === mode ? "" : mode;
+  $("admin-pick-text").setAttribute("aria-pressed", String(pickMode === "text"));
+  $("admin-pick-color").setAttribute("aria-pressed", String(pickMode === "color"));
+  updateFrameCursor();
+  if (pickMode === "color") {
+    setStatus("Cliquez sur une zone de l'aperçu pour voir ses couleurs.", "dirty");
+  } else if (pickMode === "text") {
+    setStatus("Cliquez sur un texte de l'aperçu pour le modifier.", "dirty");
+  } else {
+    setStatus("", "");
+  }
+}
+
+// Le curseur et le liseré de survol changent selon le mode choisi.
+function updateFrameCursor() {
+  const doc = frameDocument();
+  if (!doc) {
+    return;
+  }
+  const style = doc.getElementById(PICK_STYLE_ID);
+  if (!style) {
+    return;
+  }
+  if (!pickMode) {
+    style.textContent = "";
+    return;
+  }
+  const color = pickMode === "color" ? "#ff9f43" : "#4f8cff";
+  style.textContent =
+    `.admin-pick-hover{outline:2px dashed ${color} !important;` +
+    "outline-offset:2px !important;cursor:crosshair !important;}";
+}
+
 function installPickListeners(doc) {
   if (!doc || !doc.documentElement) {
     return;
   }
   const root = doc.documentElement;
   if (root.dataset.adminPick === "1") {
+    updateFrameCursor();
     return;
   }
   root.dataset.adminPick = "1";
   const style = doc.createElement("style");
-  style.textContent =
-    ".admin-pick-hover{outline:2px dashed #4f8cff !important;" +
-    "outline-offset:2px !important;cursor:crosshair !important;}";
+  style.id = PICK_STYLE_ID;
   doc.head.append(style);
+  const highlightable = (target) => {
+    if (!target || target.nodeType !== 1 || !target.classList) {
+      return false;
+    }
+    const tag = target.tagName.toLowerCase();
+    return tag !== "html" && tag !== "body";
+  };
   doc.addEventListener(
     "mouseover",
     (event) => {
-      if (pickMode && event.target && event.target.classList) {
+      if (pickMode && highlightable(event.target)) {
         event.target.classList.add("admin-pick-hover");
       }
     },
@@ -422,35 +594,207 @@ function installPickListeners(doc) {
       if (event.target && event.target.classList) {
         event.target.classList.remove("admin-pick-hover");
       }
-      const target = deepestTextElement(event.target);
-      if (target) {
-        selectElement(target);
+      if (pickMode === "color") {
+        selectColorElement(event.target);
+      } else {
+        selectTextElement(event.target);
       }
     },
     true
   );
+  updateFrameCursor();
 }
 
-function selectElement(element) {
-  const selector = cssPath(element);
+// ------------------------------------------------------ panneau de sélection
+function showSelection(selector) {
+  selectedSelector = selector;
+  $("admin-selection").hidden = false;
+  const code = $("admin-selection-selector");
+  code.textContent = selector || "";
+  code.title = selector || "";
+}
+
+function clearSelection() {
+  selectedElement = null;
+  selectedSelector = "";
+  $("admin-selection").hidden = true;
+  $("admin-selection-text").hidden = true;
+  $("admin-selection-colors").hidden = true;
+  $("admin-selection-color-list").textContent = "";
+}
+
+function selectTextElement(element) {
+  const target = deepestTextElement(element);
+  if (!target) {
+    return;
+  }
+  const selector = cssPath(target);
   if (!selector) {
     return;
   }
+  selectedElement = target;
+  showSelection(selector);
+  $("admin-selection-text").hidden = false;
+  $("admin-selection-colors").hidden = true;
+  $("admin-selection-value").value = (target.textContent || "").trim();
   $("admin-text-selector").value = selector;
-  $("admin-text-value").value = (element.textContent || "").trim();
-  $("admin-pick").checked = false;
-  pickMode = false;
+  $("admin-text-value").value = state.texts[selector] || "";
+  setPickMode("");
   selectTab("texts");
-  $("admin-text-value").focus();
-  if (element.children.length > 0) {
+  $("admin-selection-value").focus();
+  if (target.children.length > 0) {
     setStatus(
-      `${selector} contient ${element.children.length} élément(s) : ` +
+      `${selector} contient ${target.children.length} élément(s) : ` +
         "le texte saisi remplacera tout son contenu.",
       "error"
     );
   } else {
-    setStatus(`Élément sélectionné : ${selector}`, "dirty");
+    setStatus(`Texte sélectionné : ${selector}`, "dirty");
   }
+}
+
+function selectColorElement(element) {
+  if (!element || element.nodeType !== 1) {
+    return;
+  }
+  const selector = cssPath(element);
+  if (!selector) {
+    return;
+  }
+  selectedElement = element;
+  showSelection(selector);
+  $("admin-selection-text").hidden = true;
+  $("admin-selection-colors").hidden = false;
+  renderElementColors();
+  // Le mode reste actif : on peut cliquer d'autres zones à la suite.
+  selectTab("colors");
+  setStatus(`Zone sélectionnée : ${selector}`, "dirty");
+}
+
+// --------------------------------------------- couleurs de l'élément cliqué
+function renderElementColors() {
+  const list = $("admin-selection-color-list");
+  list.textContent = "";
+  if (!selectedElement || !selectedElement.isConnected) {
+    const lost = document.createElement("p");
+    lost.className = "admin-empty";
+    lost.textContent =
+      "L'aperçu a été rechargé : cliquez à nouveau sur une zone.";
+    list.append(lost);
+    return;
+  }
+  const entries = elementColorEntries(selectedElement);
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "admin-empty";
+    empty.textContent =
+      "Aucune couleur de fond, de texte ou de bordure sur cet élément.";
+    list.append(empty);
+    return;
+  }
+  const variables = variableColorEntries();
+  entries.forEach((entry) => {
+    list.append(buildElementColorRow(entry, variables));
+  });
+}
+
+function buildElementColorRow(entry, variables) {
+  const row = document.createElement("div");
+  row.className = "element-color-row";
+
+  const swatch = document.createElement("span");
+  swatch.className = "element-color-swatch";
+  swatch.style.background = entry.value;
+  swatch.title = entry.value;
+
+  const meta = document.createElement("div");
+  meta.className = "element-color-meta";
+  const label = document.createElement("span");
+  label.className = "element-color-label";
+  label.textContent = entry.label;
+  const value = document.createElement("code");
+  value.className = "element-color-value";
+  value.textContent = formatColor(entry.color);
+  meta.append(label, value);
+
+  const controls = document.createElement("div");
+  controls.className = "element-color-controls";
+
+  // Retrouve la ou les variables du thème qui produisent cette couleur : c'est
+  // elles que l'on peut modifier, la couleur elle-même vient de style.css.
+  const matches = matchingVariables(entry.color, variables);
+  if (!matches.length) {
+    const note = document.createElement("span");
+    note.className = "element-color-note";
+    note.textContent =
+      "Couleur définie dans style.css, sans variable du thème.";
+    controls.append(note);
+    row.append(swatch, meta, controls);
+    return row;
+  }
+
+  const select = document.createElement("select");
+  select.className = "element-color-variable";
+  select.setAttribute(
+    "aria-label",
+    `Variable du thème pour « ${entry.label.toLowerCase()} »`
+  );
+  matches.forEach((match) => {
+    const option = document.createElement("option");
+    option.value = match.item.name;
+    option.textContent = `${match.item.name} — ${match.item.label}`;
+    select.append(option);
+  });
+
+  const picker = document.createElement("input");
+  picker.type = "color";
+  picker.className = "element-color-picker";
+  const text = document.createElement("input");
+  text.type = "text";
+  text.className = "element-color-input";
+  text.spellcheck = false;
+
+  const sync = () => {
+    const name = select.value;
+    const current = colorValue(name);
+    picker.value = toHex(current, state.defaults[name] || "#000000");
+    picker.title = `Changer ${name}`;
+    text.value = current;
+    text.setAttribute("aria-label", `Valeur de ${name}`);
+  };
+  sync();
+
+  const show = (color) => {
+    swatch.style.background = color;
+    const parsed = parseColor(color);
+    value.textContent = parsed ? formatColor(parsed) : color;
+  };
+
+  picker.addEventListener("input", () => {
+    setColor(select.value, picker.value);
+    show(picker.value);
+    text.value = picker.value;
+  });
+  text.addEventListener("change", () => {
+    const candidate = text.value.trim();
+    const supported =
+      window.CSS && window.CSS.supports
+        ? window.CSS.supports("color", candidate)
+        : Boolean(candidate);
+    if (!candidate || !supported) {
+      setStatus(`Couleur invalide : « ${candidate} »`, "error");
+      text.value = colorValue(select.value);
+      return;
+    }
+    setColor(select.value, candidate);
+    picker.value = toHex(candidate, state.defaults[select.value] || "#000000");
+    show(candidate);
+  });
+  select.addEventListener("change", sync);
+
+  controls.append(select, picker, text);
+  row.append(swatch, meta, controls);
+  return row;
 }
 
 // ----------------------------------------------------------------- onglets
@@ -524,14 +868,51 @@ $("admin-revert").addEventListener("click", () => {
   setStatus("Modifications annulées.", "");
 });
 
-$("admin-pick").addEventListener("change", (event) => {
-  pickMode = event.target.checked;
-  if (pickMode) {
-    setStatus("Cliquez sur un élément de l'aperçu.", "dirty");
-    installPickListeners(frameDocument());
-  } else {
-    setStatus("", "");
+$("admin-pick-text").addEventListener("click", () => {
+  setPickMode("text");
+  installPickListeners(frameDocument());
+});
+
+$("admin-pick-color").addEventListener("click", () => {
+  setPickMode("color");
+  installPickListeners(frameDocument());
+});
+
+$("admin-selection-close").addEventListener("click", () => clearSelection());
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && pickMode) {
+    setPickMode("");
   }
+});
+
+$("admin-selection-apply").addEventListener("click", () => {
+  if (!selectedSelector) {
+    return;
+  }
+  const value = $("admin-selection-value").value.trim();
+  if (value) {
+    state.texts[selectedSelector] = value;
+  } else {
+    delete state.texts[selectedSelector];
+  }
+  applyTextsToFrame();
+  renderTexts();
+  markDirty();
+  setStatus(`Texte appliqué à ${selectedSelector}.`, "dirty");
+});
+
+$("admin-selection-revert").addEventListener("click", () => {
+  if (!selectedSelector) {
+    return;
+  }
+  delete state.texts[selectedSelector];
+  $("admin-text-value").value = "";
+  renderTexts();
+  markDirty();
+  // Le texte livré n'est pas mémorisé : l'aperçu est rechargé.
+  reloadFrame();
+  setStatus(`Texte d'origine rétabli pour ${selectedSelector}.`, "");
 });
 
 $("admin-theme").addEventListener("change", (event) => {
@@ -590,6 +971,8 @@ $("admin-text-clear").addEventListener("click", () => {
 });
 
 FRAME.addEventListener("load", () => {
+  // L'aperçu recharge ses éléments : la sélection précédente n'existe plus.
+  clearSelection();
   installPickListeners(frameDocument());
   applyStateToFrame();
 });

@@ -1,0 +1,258 @@
+# GalliJobs Search
+
+GalliJobs Search rassemble les offres d'emploi 3D, CGI, Archviz, jeu vidéo et
+drone de plusieurs sites, les filtre selon vos critères, les score, puis envoie
+les nouvelles offres sur Discord.
+
+C'est une veille automatique : vous définissez une fois vos recherches, le
+programme interroge les sites à votre place, écarte le bruit et vous prévient
+uniquement des annonces qui vous correspondent.
+
+> **Windows 10/11**, Python 3.10+. Interface et données 100 % locales, aucun
+> compte sur les sites n'est nécessaire. La collecte s'appuie sur la
+> bibliothèque open-source [JobSpy](https://github.com/speedyapply/JobSpy)
+> (licence MIT) pour LinkedIn, Indeed, Glassdoor et HelloWork.
+
+**Sommaire** — [Présentation](#présentation) · [Installation](#installation) ·
+[Démarrage](#démarrage) · [Profils](#profils) · [Recherche](#recherche) ·
+[Filtres et scoring](#filtres-et-scoring) · [Planification](#planification) ·
+[Discord](#discord) · [Collecte](#collecte) · [Journaux](#journaux) ·
+[Backoffice](#backoffice) · [Fichiers](#fichiers)
+
+## Présentation
+
+Fini les dizaines d'onglets ouverts chaque matin : décrivez vos recherches une
+fois, et GalliJobs Search fait le tour des sites pour vous. Il écarte les
+annonces hors sujet, garde les plus pertinentes et vous les envoie sur Discord
+dès qu'elles paraissent.
+
+Chaque collecte suit le même chemin, sans intervention :
+
+1. vos termes de recherche partent sur tous les sites sélectionnés ;
+2. les doublons d'une plateforme à l'autre sont éliminés ;
+3. vos filtres s'appliquent (mots-clés, contrat, durée, télétravail, distance,
+   exclusions) ;
+4. chaque offre restante reçoit une note selon votre barème (titre,
+   description, malus) ;
+5. les nouvelles offres au-dessus du score minimum arrivent sur Discord.
+
+- **Un profil par recherche** : Archviz, jeu vidéo, drone… chacun ses réglages,
+  son historique et son webhook Discord.
+- **Très peu de bruit** : mots-clés autorisés et interdits, contrat, durée,
+  télétravail, distance et score minimum : seules les annonces qui vous
+  correspondent vraiment arrivent.
+- **Aucun doublon sur Discord** : une annonce déjà envoyée n'est pas renvoyée ;
+  seules les offres nouvelles — ou republiées avec une date plus récente —
+  arrivent.
+- **Tout reste sur votre PC** : l'interface et les données sont locales.
+
+## Installation
+
+Double-cliquez sur `GalliJobs_Search_INSTALL.bat` (à la racine du dépôt) et
+laissez-vous guider : l'installateur crée l'environnement Python isolé
+(`.venv`), installe les dépendances et propose les raccourcis.
+
+- **Windows 10 ou 11** et une connexion Internet ;
+- **Python 3.10 ou plus récent** : s'il est absent, l'installateur propose de
+  l'installer avec `winget`.
+
+### Télécharger depuis GitHub
+
+1. Ouvrez la page du dépôt :
+   [github.com/adrienga-prog/GalliJobs_Search](https://github.com/adrienga-prog/GalliJobs_Search).
+2. Cliquez sur le bouton vert **Code**, puis sur **Download ZIP**.
+3. Clic droit sur l'archive téléchargée → **Propriétés** → cochez
+   **Débloquer** → **OK** (sinon Windows bloque les scripts).
+4. Extrayez l'archive (clic droit → **Extraire tout…**), par exemple dans
+   `C:\GalliJobs_Search`.
+5. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
+
+Mise à jour : téléchargez la nouvelle archive, débloquez-la, puis lancez son
+`GalliJobs_Search_INSTALL.bat` ; il détecte l'installation existante et propose
+**Mettre à jour**. Avec Git :
+`git clone https://github.com/adrienga-prog/GalliJobs_Search.git` puis lancez
+l'installateur.
+
+À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
+Search**) : une icône apparaît dans la zone de notification et l'interface
+s'ouvre sur `http://127.0.0.1:8000`.
+
+Désinstallation : raccourci **Désinstaller GalliJobs Search** sur le Bureau,
+menu Démarrer → **GalliJobs Search** → **Désinstaller**, ou
+`GalliJobs_Search_UNINSTALL.bat`.
+
+> ⚠️ L'interface écoute uniquement en local et ne demande pas de mot de passe :
+> ne l'exposez pas sur Internet.
+
+## Démarrage
+
+1. Double-cliquez sur `Demarrer_interface.bat` : l'interface démarre sans
+   fenêtre et affiche une icône dans la zone de notification.
+2. Double-cliquez sur l'icône pour ouvrir les réglages (clic droit : pause,
+   reprise, quitter).
+3. Choisissez un profil, renseignez vos critères, puis cliquez sur
+   **Enregistrer les modifications**.
+4. Cliquez sur **Lancer une recherche maintenant (ce profil uniquement)** pour
+   une première collecte.
+
+Démarrage automatique à l'ouverture de session : lancez
+`Installer_demarrage_interface.ps1`.
+
+## Profils
+
+Un profil représente un univers de recherche (Archviz, jeu vidéo, drone…) avec
+ses propres réglages, son historique et son webhook Discord. Une installation
+neuve contient un profil `exemple` vierge.
+
+- **+ Nouveau** : crée un profil vierge ; **Favoris** : accès rapide depuis le
+  haut de la page.
+- **Supprimer** : déplace le profil dans `data/profiles/.trash` (il peut être
+  récupéré).
+- **Actif / Inactif** : un profil inactif est exclu de « tous les profils » et
+  sa tâche planifiée est supprimée.
+
+## Recherche
+
+- **Sources** : LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle,
+  Profil Culture, AFJV, APEC, Jooble et ArtStation Jobs.
+- **Termes de recherche** : un par ligne. Ils sont envoyés aux sites pour
+  trouver des annonces.
+- **Pays** : seul champ géographique. Il sert de localisation pour toutes les
+  sources et choisit le site national d'Indeed et de Glassdoor.
+- **Ville de référence** et **distance max** : rayon de 0 à 2 000 km autour de
+  cette ville ; les offres en télétravail complet ne sont pas concernées.
+- **Ancienneté max** : nombre de jours pendant lesquels une offre est encore
+  recherchée.
+- **Exclusions géographiques** : DOM-TOM, France métropolitaine, Corse ou
+  international (2 cases maximum).
+
+> Un nombre d'offres trop faible vient souvent de la distance, de la ville de
+> référence ou des exclusions : vérifiez-les avant de conclure qu'une source ne
+> fonctionne pas.
+
+## Filtres et scoring
+
+Les termes trouvent les annonces ; les **mots-clés** filtrent ensuite les
+annonces collectées (titre, entreprise et description). Les termes sont
+toujours autorisés et affichés en gris : inutile de les recopier.
+
+- **Mots-clés autorisés supplémentaires** : un par ligne (la liste peut rester
+  vide). **Générer les mots-clés** propose des variantes à partir des termes et
+  des offres déjà collectées, sans connexion Internet.
+- **Mots-clés interdits** : rejettent une offre dès qu'un mot apparaît.
+- **Contrat, durée, télétravail** : filtres indulgents — une offre sans mention
+  est conservée.
+- **Scoring** : une ligne `mot-clé: points` par critère, dans le titre, la
+  description ou en malus (`nucléaire: -50`). **Générer un scoring** remplit le
+  barème à partir des termes ; les malus restent à saisir à la main.
+
+> Pensez à **Enregistrer les modifications** après avoir utilisé un
+> générateur : il remplit les champs, il n'enregistre pas.
+
+## Planification
+
+- **Fréquence** : nombre d'heures entre deux collectes, propre à chaque profil.
+- **Appliquer la fréquence** : crée ou met à jour la tâche Windows du profil,
+  qui démarre une minute plus tard puis tourne 24 h/24. Enregistrer applique
+  aussi la fréquence si elle a changé.
+- Chaque profil a sa tâche `GalliJobs Search - <profil>` ; plusieurs profils
+  programmés ensemble sont décalés de 10 minutes.
+- Une collecte manuelle remet le chrono du profil à zéro ; deux collectes ne se
+  chevauchent jamais.
+
+> Le bloc Fréquence affiche la prochaine exécution réelle. Pour un contrôle
+> complet : `python diagnose_schedule.py`.
+
+## Discord
+
+### Créer un webhook
+
+1. Ouvrez Discord et allez dans le serveur où envoyer les offres (un webhook ne
+   peut pas être créé dans une conversation privée).
+2. Survolez le salon de texte voulu, puis cliquez sur l'icône ⚙️ (ou clic droit
+   sur le salon → **Modifier le salon**).
+3. Ouvrez l'onglet **Intégrations** → **Webhooks**, puis cliquez sur
+   **Nouveau webhook**.
+4. Donnez-lui un nom (par exemple **GalliJobs**), vérifiez le salon, puis
+   cliquez sur **Copier l'URL du webhook**.
+5. Dans GalliJobs, collez cette URL dans **URL du webhook Discord (ce profil)**.
+6. Cliquez sur **Enregistrer les modifications**, puis sur **Tester le
+   webhook** : un message de test doit apparaître dans le salon.
+
+> Il faut la permission « Gérer les webhooks » sur le serveur. Si l'onglet
+> **Webhooks** n'apparaît pas, demandez cette permission à l'administrateur.
+> L'URL du webhook est un secret : ne la partagez pas. En cas de fuite,
+> supprimez le webhook dans Discord et créez-en un nouveau.
+
+Ensuite, un message par offre nouvelle (ou repostée) au-dessus du **score
+minimum**, de la mieux notée à la moins bonne. Une offre déjà envoyée n'est
+**pas renvoyée** à la collecte suivante : seules les annonces nouvelles — ou
+republiées avec une date plus récente — arrivent dans le salon. La **pause
+entre messages** évite la limitation Discord. Le webhook est propre au profil ;
+sans webhook, la collecte continue sans envoi.
+
+> Guide officiel :
+> [Créer un webhook Discord](https://support.discord.com/hc/fr/articles/228383668).
+
+## Collecte
+
+- **Enregistrer les modifications** : bandeau vert en bas, dès qu'un réglage
+  change.
+- **Lancer une recherche maintenant** : ce profil, ou tous les profils l'un
+  après l'autre.
+- **Activité serveur** : étapes en cours, durée et journal ; le panneau s'ouvre
+  automatiquement au démarrage.
+- **Résumé** : offres trouvées, doublons, rejets, nouvelles offres et envois
+  Discord, par profil.
+- **Arrêter** : stoppe la collecte en cours ; **Relancer** redémarre l'interface
+  locale.
+
+> Une collecte complète prend plusieurs minutes. Si un site limite son débit
+> (erreurs 429), la collecte passe aux sites et aux termes suivants sans
+> s'arrêter ; les offres déjà reçues sont conservées.
+
+## Journaux
+
+- **Journal d'activité** (en bas des réglages) : propre au profil, 500 dernières
+  entrées (annonces, envois Discord, erreurs). Cliquez sur une ligne pour le
+  détail ; **Effacer** vide le profil courant.
+- **Journal de débogage** (pastille en haut) : messages détaillés dans
+  `logs/debug.log`, à désactiver après le diagnostic.
+
+## Backoffice
+
+La pastille **Backoffice** ouvre `/admin` : l'aperçu de l'interface à gauche,
+l'édition à droite.
+
+- **✏️ Texte** : cliquez sur un titre, un libellé ou un bouton, modifiez son
+  texte, puis **Appliquer**.
+- **🎨 Couleur** : cliquez sur une zone pour voir les couleurs et les variables
+  appliquées, puis changez-les en direct.
+- **Enregistrer** écrit `data/ui_theme.json` ; **Réinitialiser tout** retrouve
+  l'interface d'origine.
+- **Accès réservé** : le backoffice et l'enregistrement du thème ne répondent
+  qu'à l'appareil dont une carte réseau porte l'adresse MAC autorisée (réponse
+  403 depuis toute autre machine).
+
+## Fichiers
+
+La carte **Historique** affiche les compteurs du profil : offres déjà vues,
+nouvelles offres, envois Discord, collectes et dernière collecte. Elle peut être
+vidée (profil courant ou tous les profils).
+
+| Fichier | Contenu |
+|---|---|
+| `data/profiles/<profil>/settings.json` | Réglages du profil. |
+| `jobs_seen.json` | Offres déjà vues et envoyées. |
+| `activity.jsonl` | Journal d'activité du profil. |
+| `jobs_raw.csv` / `jobs_deduped.csv` / `jobs_filtered.csv` | Offres collectées, dédupliquées puis retenues (UTF-8, lisibles dans Excel). |
+| `data/run_history.jsonl` | Historique cumulé des collectes. |
+| `logs/aggregator.log` / `logs/debug.log` | Journaux du pipeline. |
+
+---
+
+GalliJobs Search — manuel utilisateur également disponible dans l'interface
+(pastille **Aide**, page `web/manual.html`). Documentation technique et
+architecture : [`JobAggregator/README.md`](JobAggregator/README.md).
+
+Propulsé par [JobSpy](https://github.com/speedyapply/JobSpy) (licence MIT).

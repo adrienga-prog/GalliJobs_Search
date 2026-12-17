@@ -201,5 +201,65 @@ class SuggestionTests(unittest.TestCase):
             lexicon.LEXICON_PATH = original
 
 
+class FamilyIsolationTests(unittest.TestCase):
+    """Un univers ne doit pas déclencher les mots-clés d'un autre."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.profile = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_video_game_terms_do_not_trigger_archviz(self) -> None:
+        terms = [
+            "Level Designer",
+            "Level Design",
+            "Environment Artist",
+            "Environment Designer",
+            "Game Artist",
+            "World Builder",
+            "3D Artist jeu vidéo",
+            "Game Environment",
+        ]
+        familles = lexicon.matched_families(terms, self.profile)
+        self.assertIn("jeu_video", familles)
+        # « 3d » et « videos » déclenchaient archviz et audiovisuel.
+        self.assertNotIn("archviz_3d", familles)
+        self.assertNotIn("audiovisuel_video", familles)
+        suggestions = lexicon.suggestions(terms, self.profile)
+        keywords = suggestions["titre"] + suggestions["description"]
+        for forbidden in (
+            "archviz",
+            "architecte 3d",
+            "modeleur 3d",
+            "3ds max",
+            "vray",
+            "twinmotion",
+            "lumion",
+        ):
+            self.assertNotIn(forbidden, keywords)
+        self.assertIn("character artist", suggestions["titre"])
+        self.assertIn("zbrush", suggestions["description"])
+
+    def test_archviz_terms_still_trigger_archviz(self) -> None:
+        familles = lexicon.matched_families(
+            ["Archviz", "Architecte 3D", "3ds Max Archviz"], self.profile
+        )
+        self.assertIn("archviz_3d", familles)
+        suggestions = lexicon.suggestions(["Archviz"], self.profile)
+        self.assertIn("architecte 3d", suggestions["titre"])
+        self.assertIn("vray", suggestions["description"])
+
+    def test_ui_artist_does_not_trigger_web_design(self) -> None:
+        # « UI Artist » (jeu vidéo) ne doit plus déclencher la famille web/UX.
+        familles = lexicon.matched_families(["UI Artist"], self.profile)
+        self.assertNotIn("web_design_ui", familles)
+
+    def test_video_game_term_does_not_trigger_audiovisual(self) -> None:
+        familles = lexicon.matched_families(["3D Artist jeu vidéo"], self.profile)
+        self.assertNotIn("audiovisuel_video", familles)
+
+
 if __name__ == "__main__":
     unittest.main()

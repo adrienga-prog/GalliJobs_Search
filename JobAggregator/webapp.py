@@ -26,6 +26,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -84,6 +85,21 @@ CONTROL_PORT = 8765
 CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
+
+# Le backoffice est réservé à l'appareil dont une carte réseau porte cette
+# adresse MAC. Le client est identifié par sa MAC : cartes réseau locales pour
+# une requête en boucle locale, table ARP pour une requête distante. C'est un
+# verrou d'usage local, pas une authentification : un mandataire ou un
+# empoisonnement ARP peut le contourner.
+BACKOFFICE_MAC = "F0-2F-74-16-5F-CC"
+# Durée de validité d'une résolution MAC déjà réussie (secondes) : le backoffice
+# charge plusieurs ressources, une seule lecture de la table ARP suffit.
+MAC_CACHE_TTL = 30.0
+_MAC_CACHE: dict[str, tuple[float, frozenset[str]]] = {}
+# Pages et ressources du backoffice, puis les écritures qu'il utilise ; la
+# lecture de /api/ui reste ouverte car la page des réglages applique le thème.
+BACKOFFICE_PATHS = ("/admin", "/admin.html", "/admin.css", "/admin.js")
+BACKOFFICE_POST_PATHS = ("/api/ui", "/api/ui/reset")
 
 RUN_LOG = config.LOG_DIR / "webapp_run.log"
 # Étape en cours de la collecte lancée par l'interface (écrite par main.py).
@@ -947,9 +963,28 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     if not search_terms:
         errors.append("Ajoutez au moins un terme de recherche.")
 
+    # Le menu des pays est le seul champ géographique de l'interface : son
+    # libellé sert aussi de localisation (« France » par défaut). Un client
+    # API peut n'envoyer que l'un des deux : le pays est déduit de la
+    # localisation (« Berlin, Allemagne » -> germany) et, sans localisation,
+    # le libellé du pays est repris (« germany » -> « Allemagne »).
+    raw_country = str(search.get("country_indeed", "")).strip()
+    country_indeed = ""
+    if raw_country:
+        country_indeed = config.normalize_indeed_country(raw_country)
+        if not country_indeed:
+            errors.append(
+                "Pays pour Indeed non reconnu : indiquez un pays supporté par "
+                "JobSpy (france, belgium, switzerland, uk, usa…)."
+            )
+
     location = str(search.get("location", "")).strip()
+    if not location and country_indeed:
+        location = config.indeed_country_label(country_indeed)
     if not location:
         errors.append("La localisation est obligatoire.")
+    if not country_indeed:
+        country_indeed = config.indeed_country_for_location(location)
 
     geo_exclusions = [
         value
@@ -965,20 +1000,6 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             "« Ignorer les DOM TOM », « Ignorer France métropolitaine » "
             "et « Ignorer la Corse »."
         )
-
-    # Le pays n'est plus demandé dans l'interface : il découle de la
-    # localisation (« Allemagne » -> germany, « Paris » -> france). Une valeur
-    # envoyée explicitement (API, profil importé) reste prioritaire.
-    country_indeed = str(search.get("country_indeed", "")).strip()
-    if country_indeed:
-        country_indeed = config.normalize_indeed_country(country_indeed)
-        if not country_indeed:
-            errors.append(
-                "Pays pour Indeed non reconnu : indiquez un pays supporté par "
-                "JobSpy (france, belgium, switzerland, uk, usa…)."
-            )
-    else:
-        country_indeed = config.indeed_country_for_location(location)
 
     title_keywords = _clean_keywords(filter_values.get("title_keywords"))
 
@@ -1040,9 +1061,9 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             ),
             "reference_city": str(search.get("reference_city", "")).strip()
             or config.REFERENCE_CITY,
-            "results_wanted": _clamp_int(search.get("results_wanted"), 100, 1, 100),
+            "results_wanted": _clamp_int(search.get("results_wanted"), 30, 1, 100),
             "search_delay_seconds": _clamp_float(
-                search.get("search_delay_seconds"), 0.5, 0.0, 60.0
+                search.get("search_delay_seconds"), 3.0, 0.0, 60.0
             ),
             "hours_old": _clamp_int(search.get("hours_old"), 168, 1, 720),
             "distance_ignore_hybrid": bool(
@@ -1161,6 +1182,109 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     return settings, []
 
 
+# Adresses acceptées : 12 chiffres hexadécimaux, séparés par « - » ou « : ».
+_MAC_PATTERN = re.compile(
+    r"^(?:[0-9A-F]{12}|[0-9A-F]{2}(?:[-:][0-9A-F]{2}){5})$"
+)
+_IPV4_PATTERN = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
+
+def _normalize_mac(value: str) -> str:
+    """Adresse MAC réduite à ses 12 chiffres hexadécimaux (chaîne vide sinon).
+
+    Accepte les écritures « F0-2F-74-16-5F-CC », « f0:2f:74:16:5f:cc » et
+    « F02F74165FCC », afin de comparer directement la constante du backoffice
+    avec les sorties de getmac et d'arp.
+    """
+    text = value.strip().upper()
+    if not _MAC_PATTERN.match(text):
+        return ""
+    return text.replace("-", "").replace(":", "")
+
+
+def _parse_arp_table(output: str) -> dict[str, str]:
+    """Associations IP -> MAC extraites d'une sortie de « arp -a ».
+
+    Les en-têtes, les lignes d'interface et les adresses non IPv4 (multicast,
+    diffusion) sont ignorés : seules comptent les entrées unicast.
+    """
+    table: dict[str, str] = {}
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not _IPV4_PATTERN.match(parts[0]):
+            continue
+        mac = _normalize_mac(parts[1])
+        if mac:
+            table[parts[0]] = mac
+    return table
+
+
+def _run_console(command: list[str]) -> str:
+    """Sortie texte d'une commande système (chaîne vide si elle échoue)."""
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout
+
+
+def _local_macs() -> set[str]:
+    """Adresses MAC des cartes réseau de la machine qui héberge l'interface."""
+    macs: set[str] = set()
+    # getmac /fo csv produit « "F0-2F-74-16-5F-CC","nom de la carte" ».
+    for line in _run_console(["getmac", "/fo", "csv", "/nh"]).splitlines():
+        mac = _normalize_mac(line.split(",")[0].strip('" '))
+        if mac:
+            macs.add(mac)
+    return macs
+
+
+def _remote_mac(address: str) -> str:
+    """Adresse MAC d'un client distant, lue dans la table ARP (vide si absente).
+
+    La table ARP ne connaît que le dernier saut : derrière un routeur ou un
+    mandataire, la MAC lue est celle de la passerelle.
+    """
+    return _parse_arp_table(_run_console(["arp", "-a"])).get(address, "")
+
+
+def _client_macs(address: str) -> set[str]:
+    """Adresses MAC associées au client de l'interface (résultat mis en cache).
+
+    Une requête en boucle locale vient de la machine qui héberge l'interface :
+    ses propres cartes font foi, car 127.0.0.1 n'apparaît pas dans la table
+    ARP. Une requête distante est résolue par cette table. Seules les
+    résolutions réussies sont mises en cache.
+    """
+    cached = _MAC_CACHE.get(address)
+    now = time.monotonic()
+    if cached is not None and now - cached[0] < MAC_CACHE_TTL:
+        return set(cached[1])
+
+    if address in {"127.0.0.1", "::1"}:
+        macs = _local_macs()
+    else:
+        mac = _remote_mac(address)
+        macs = {mac} if mac else set()
+
+    if macs:
+        _MAC_CACHE[address] = (now, frozenset(macs))
+    return macs
+
+
+def backoffice_allowed(address: str) -> bool:
+    """Vrai si le client porte l'adresse MAC autorisée pour le backoffice."""
+    return _normalize_mac(BACKOFFICE_MAC) in _client_macs(address)
+
+
 class SettingsHandler(BaseHTTPRequestHandler):
     """Serveur HTTP minimal : page de réglages + API JSON."""
 
@@ -1168,6 +1292,27 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         logger.info("%s - %s", self.address_string(), format % args)
+
+    def _backoffice_access(self) -> bool:
+        """Autorise l'accès si le client porte l'adresse MAC du backoffice.
+
+        En cas de refus, la réponse 403 est envoyée et la méthode renvoie
+        False : le backoffice a été demandé depuis une autre machine que celle
+        déclarée, ou son adresse MAC n'a pas pu être résolue.
+        """
+        address = self.client_address[0]
+        if backoffice_allowed(address):
+            return True
+        logger.warning(
+            "Backoffice refusé depuis %s : adresse MAC différente de %s.",
+            address,
+            BACKOFFICE_MAC,
+        )
+        self.send_error(
+            HTTPStatus.FORBIDDEN,
+            "Backoffice réservé à la machine autorisée",
+        )
+        return False
 
     def _send_json(self, payload: dict, status: HTTPStatus = HTTPStatus.OK) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -1222,6 +1367,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
+        if path in BACKOFFICE_PATHS and not self._backoffice_access():
+            return
         if path == "/api/settings":
             self._send_json(current_settings())
         elif path == "/api/status":
@@ -1261,6 +1408,9 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.NOT_FOUND, "Page inconnue")
 
     def do_POST(self) -> None:  # noqa: N802
+        path = urlsplit(self.path).path
+        if path in BACKOFFICE_POST_PATHS and not self._backoffice_access():
+            return
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > 1_000_000:
             self._send_json({"errors": ["Requête invalide."]}, HTTPStatus.BAD_REQUEST)

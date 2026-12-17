@@ -421,57 +421,20 @@ function normalizeSearchText(value) {
     .trim();
 }
 
-function isForeignSearchLocation(value) {
-  const text = normalizeSearchText(value);
-  if (!text || /\bfrance\b/.test(text)) {
-    return false;
-  }
-  const foreignTerms = new Set([
-    "allemagne",
-    "germany",
-    "belgique",
-    "belgium",
-    "suisse",
-    "switzerland",
-    "espagne",
-    "spain",
-    "italie",
-    "italy",
-    "luxembourg",
-    "royaume uni",
-    "uk",
-    "etats unis",
-    "usa",
-    "canada",
-    "portugal",
-    "pays bas",
-    "netherlands",
-    "autriche",
-    "austria",
-    "irlande",
-    "ireland",
-    "pologne",
-    "poland",
-  ]);
-  (countriesState || []).forEach((country) => {
-    if (!country || String(country.value).toLowerCase() === "france") return;
-    [country.value, country.label].forEach((term) => {
-      const normalized = normalizeSearchText(term);
-      if (normalized) foreignTerms.add(normalized);
-    });
-  });
-  return [...foreignTerms].some((term) => {
-    const normalized = normalizeSearchText(term);
-    if (!normalized) return false;
-    return ` ${text} `.includes(` ${normalized} `);
-  });
+function countryLabel(value) {
+  const key = String(value || "").trim().toLowerCase();
+  if (!key) return "";
+  const country = (countriesState || []).find(
+    (item) => String(item.value || "").toLowerCase() === key
+  );
+  return country ? String(country.label || "") : "";
 }
 
 function updateGeoExclusionAvailability() {
   const fieldset = $("geo-exclusions");
   const hint = $("geo-exclusion-hint");
   if (!fieldset) return;
-  const foreign = isForeignSearchLocation($("location").value);
+  const foreign = String($("country").value || "").toLowerCase() !== "france";
   fieldset.classList.toggle("geo-disabled", foreign);
   document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
     checkbox.disabled = foreign;
@@ -602,13 +565,10 @@ function fill(settings) {
   });
 
   setLines($("terms"), search.search_terms);
-  $("location").value = search.location;
   setCountry(search.country_indeed, search.location);
   $("distance").value = search.distance_km;
   $("reference-city").value = search.reference_city || "Marseille";
   $("days").value = Math.max(1, Math.round((search.hours_old || 168) / 24));
-  $("search-delay").value = search.search_delay_seconds ?? 0.5;
-  $("results-wanted").value = search.results_wanted ?? 100;
   $("ignore-hybrid").checked = Boolean(search.distance_ignore_hybrid);
   const geoExclusions = new Set(search.geo_exclusions || []);
   document.querySelectorAll('input[name="geo-exclusion"]').forEach((checkbox) => {
@@ -662,6 +622,9 @@ function fill(settings) {
 function collect() {
   const keywords = lines($("keywords"));
   const rejectKeywords = lines($("reject-keywords"));
+  // Le menu des pays est le seul champ géographique : son libellé sert de
+  // localisation pour toutes les sources (« France » par défaut).
+  const country = $("country").value;
 
   return {
     search: {
@@ -669,19 +632,16 @@ function collect() {
         (checkbox) => checkbox.value
       ),
       search_terms: lines($("terms")),
-      location: $("location").value,
-      // Vide = « Automatique » : le serveur déduit le pays de la localisation.
-      country_indeed: $("country").value,
+      location: countryLabel(country),
+      country_indeed: country,
       distance_km: Number($("distance").value),
       reference_city: $("reference-city").value.trim(),
       hours_old: Math.max(1, Number($("days").value)) * 24,
-      search_delay_seconds: Number($("search-delay").value),
-      results_wanted: Number($("results-wanted").value),
       distance_ignore_hybrid: $("ignore-hybrid").checked,
       geo_exclusions: [
         ...document.querySelectorAll('input[name="geo-exclusion"]:checked'),
       ].map((checkbox) => checkbox.value),
-      international: isForeignSearchLocation($("location").value),
+      international: country !== "france",
     },
     filters: {
       title_keywords: keywords,
@@ -1234,9 +1194,8 @@ function applyProfileData(data) {
 }
 
 // Liste des pays gérés par JobSpy : c'est la seule qu'acceptent Indeed et
-// Glassdoor. Le menu sert à forcer un pays ; par défaut (« Automatique »),
-// le pays est celui que la localisation désigne, calculé par le serveur
-// (config.indeed_country_for_location).
+// Glassdoor. Le menu est le seul champ géographique de la page : le pays
+// choisi sert de localisation (« France » par défaut) et de site national.
 function countryForLocation(location) {
   const text = normalizeSearchText(location);
   if (!text) return "";
@@ -1265,17 +1224,14 @@ function applyCountrySelection() {
   const known = [...select.options].some(
     (option) => option.value === countrySelection
   );
-  select.value = known ? countrySelection : "";
+  const fallback = select.options.length ? select.options[0].value : "";
+  select.value = known ? countrySelection : fallback;
 }
 
 function renderCountries() {
   const select = $("country");
   if (!select) return;
   select.innerHTML = "";
-  const automatic = document.createElement("option");
-  automatic.value = "";
-  automatic.textContent = "Automatique (déduit de la localisation)";
-  select.appendChild(automatic);
   countriesState.forEach((country) => {
     const option = document.createElement("option");
     option.value = country.value;
@@ -1285,16 +1241,18 @@ function renderCountries() {
   applyCountrySelection();
 }
 
-// Un pays enregistré qui correspond à la déduction de la localisation n'est
-// pas un forçage : le menu reste sur « Automatique ».
+// Un profil plus ancien peut n'avoir qu'une localisation (« Berlin,
+// Allemagne ») : elle est convertie en pays. Sans information, la France est
+// sélectionnée (valeur par défaut du programme).
 function setCountry(value, location) {
   const key = String(value || "").trim().toLowerCase();
-  countrySelection = key && key !== countryForLocation(location) ? key : "";
+  countrySelection = key || countryForLocation(location) || "france";
   applyCountrySelection();
 }
 
 $("country").addEventListener("change", () => {
   countrySelection = $("country").value;
+  updateGeoExclusionAvailability();
 });
 
 async function loadCountries() {
@@ -2310,8 +2268,6 @@ if (scheduleCard) {
   scheduleCard.addEventListener("change", refreshSavedState);
 }
 
-$("location").addEventListener("input", updateGeoExclusionAvailability);
-$("location").addEventListener("change", updateGeoExclusionAvailability);
 $("terms").addEventListener("input", renderSearchTermKeywords);
 
 const profileActiveButton = $("profile-active");

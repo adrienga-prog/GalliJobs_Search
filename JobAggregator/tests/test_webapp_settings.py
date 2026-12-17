@@ -91,9 +91,23 @@ class FilterSettingsTests(unittest.TestCase):
         self.assertIsNotNone(saved)
         self.assertNotIn("filter_with_search_terms", written["filters"])
 
+    def test_collect_settings_fall_back_to_the_defaults(self) -> None:
+        # Le formulaire n'envoie plus le délai ni les offres max : le serveur
+        # applique ses valeurs par défaut (3 s / 30 offres).
+        payload = make_payload(title_keywords=[])
+        payload["search"].pop("search_delay_seconds", None)
+        payload["search"].pop("results_wanted", None)
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(written["search"]["search_delay_seconds"], 3.0)
+        self.assertEqual(written["search"]["results_wanted"], 30)
+
     def test_missing_country_is_deduced_from_the_location(self) -> None:
-        # Le pays n'est plus demandé dans l'interface : il découle de la
-        # localisation (France par défaut).
+        # Un client API peut n'envoyer que la localisation : le pays en découle
+        # (France par défaut).
         for location, expected in (
             ("Berlin, Allemagne", "germany"),
             ("Paris, Belgique", "belgium"),
@@ -111,8 +125,7 @@ class FilterSettingsTests(unittest.TestCase):
                 self.assertEqual(written["search"]["country_indeed"], expected)
 
     def test_empty_country_is_deduced_from_the_location(self) -> None:
-        # Le menu de l'interface envoie une chaîne vide tant que le pays n'est
-        # pas forcé : même comportement qu'une clé absente.
+        # Une valeur vide est traitée comme une clé absente.
         payload = make_payload(title_keywords=[])
         payload["search"]["location"] = "Berlin, Allemagne"
         payload["search"]["country_indeed"] = ""
@@ -122,6 +135,30 @@ class FilterSettingsTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertIsNotNone(saved)
         self.assertEqual(written["search"]["country_indeed"], "germany")
+
+    def test_missing_location_takes_the_country_label(self) -> None:
+        # L'interface n'a qu'un menu de pays : sans localisation, le serveur
+        # reprend le libellé du pays choisi (« germany » -> « Allemagne »).
+        payload = make_payload(title_keywords=[])
+        payload["search"]["country_indeed"] = "germany"
+        del payload["search"]["location"]
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(written["search"]["location"], "Allemagne")
+        self.assertEqual(written["search"]["country_indeed"], "germany")
+
+    def test_missing_location_and_country_is_refused(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["search"]["country_indeed"] = ""
+        del payload["search"]["location"]
+
+        _, saved, errors = self._save(payload)
+
+        self.assertIsNone(saved)
+        self.assertTrue(errors)
 
     def test_explicit_country_still_wins(self) -> None:
         payload = make_payload(title_keywords=[])

@@ -36,10 +36,10 @@
   <div class="admin-layout">
     <section class="admin-preview">
       <div class="admin-toolbar">
-        <label class="admin-switch" title="Cliquer sur un élément de l'aperçu pour modifier son texte">
-          <input type="checkbox" id="admin-pick">
-          <span>Sélectionner un texte</span>
-        </label>
+        <div class="admin-modes" role="group" aria-label="Mode de sélection dans l'aperçu">
+          <button type="button" id="admin-pick-text" class="admin-mode" aria-pressed="false" title="Cliquer sur un texte de l'aperçu pour le modifier">✏️ Texte</button>
+          <button type="button" id="admin-pick-color" class="admin-mode" aria-pressed="false" title="Cliquer sur une zone de l'aperçu pour voir et changer sa couleur">🎨 Couleur</button>
+        </div>
         <label class="admin-switch" title="Thème utilisé par l'aperçu">
           <span>Thème</span>
           <select id="admin-theme">
@@ -54,6 +54,28 @@
     </section>
 
     <aside class="admin-side">
+      <section id="admin-selection" class="admin-selection" hidden aria-label="Élément sélectionné dans l'aperçu">
+        <div class="admin-selection-head">
+          <span>Élément sélectionné</span>
+          <code id="admin-selection-selector" title=""></code>
+          <button type="button" id="admin-selection-close" class="admin-selection-close" aria-label="Fermer la sélection" title="Fermer">×</button>
+        </div>
+        <div id="admin-selection-text" class="admin-selection-body" hidden>
+          <label class="field">
+            <span>Texte affiché</span>
+            <textarea id="admin-selection-value" rows="3" maxlength="400"></textarea>
+          </label>
+          <div class="admin-text-actions">
+            <button type="button" id="admin-selection-apply" class="primary">Appliquer</button>
+            <button type="button" id="admin-selection-revert" title="Supprimer la personnalisation et retrouver le texte livré">Texte d'origine</button>
+          </div>
+        </div>
+        <div id="admin-selection-colors" class="admin-selection-body" hidden>
+          <p class="admin-hint">Couleurs appliquées à cet élément. Choisissez la variable du thème à modifier : l'aperçu et la liste « Couleurs » suivent.</p>
+          <div id="admin-selection-color-list"></div>
+        </div>
+      </section>
+
       <div class="admin-tabs" role="tablist" aria-label="Sections du backoffice">
         <button class="admin-tab" type="button" role="tab" id="tab-colors" aria-selected="true" aria-controls="panel-colors">Couleurs</button>
         <button class="admin-tab" type="button" role="tab" id="tab-texts" aria-selected="false" aria-controls="panel-texts">Textes</button>
@@ -66,7 +88,7 @@
         </section>
 
         <section class="admin-panel" id="panel-texts" role="tabpanel" aria-labelledby="tab-texts" hidden>
-          <p class="admin-hint">Cochez « Sélectionner un texte », puis cliquez sur un élément de l'aperçu. Un sélecteur CSS peut aussi être saisi à la main.</p>
+          <p class="admin-hint">Cliquez sur <strong>✏️ Texte</strong> puis sur un élément de l'aperçu : son contenu s'ouvre ici. Un sélecteur CSS peut aussi être saisi à la main.</p>
           <form id="admin-text-form" class="admin-text-form" autocomplete="off">
             <label class="field">
               <span>Sélecteur CSS</span>

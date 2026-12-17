@@ -589,6 +589,7 @@ function Get-ShortcutPaths {
     $programs = [Environment]::GetFolderPath("Programs")
     return @{
         DesktopApp = Join-Path $desktop "GalliJobs Search.lnk"
+        DesktopUninstall = Join-Path $desktop "Desinstaller GalliJobs Search.lnk"
         StartFolder = Join-Path $programs "GalliJobs Search"
     }
 }
@@ -648,30 +649,35 @@ function New-AppShortcuts {
     if (-not (Test-Path -LiteralPath $launcher)) { return }
 
     $icon = Get-AppIcon $app
+    $uninstallIcon = Get-UninstallIcon $app
     $paths = Get-ShortcutPaths
     New-Item -ItemType Directory -Path $paths.StartFolder -Force | Out-Null
+    # Bureau : lancer l'interface + supprimer le programme (icone rouge).
     New-Shortcut $paths.DesktopApp $launcher $app "GalliJobs Search - interface de reglages" $icon
     New-Shortcut (Join-Path $paths.StartFolder "GalliJobs Search.lnk") $launcher $app "GalliJobs Search - interface de reglages" $icon
     if (Test-Path -LiteralPath $manual) {
-        New-Shortcut (Join-Path $paths.StartFolder "Manuel.lnk") $manual $Dir "Manuel utilisateur de GalliJobs Search"
+        New-Shortcut (Join-Path $paths.StartFolder "Manuel.lnk") $manual $Dir "Manuel utilisateur de GalliJobs Search" $icon
     }
     if (Test-Path -LiteralPath $manager) {
-        New-Shortcut (Join-Path $paths.StartFolder "Gerer l'installation.lnk") $manager $Dir "Mettre a jour, reparer ou desinstaller GalliJobs Search"
+        New-Shortcut (Join-Path $paths.StartFolder "Gerer l'installation.lnk") $manager $Dir "Mettre a jour, reparer ou desinstaller GalliJobs Search" $icon
     }
     if (Test-Path -LiteralPath $uninstaller) {
         $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
         if (-not (Test-Path -LiteralPath $powershell)) { $powershell = "powershell.exe" }
-        $uninstallIcon = Get-UninstallIcon $app
         $uninstallArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$uninstaller`""
-        New-Shortcut (Join-Path $paths.StartFolder "Desinstaller GalliJobs Search.lnk") $powershell $Dir "Supprimer GalliJobs Search et toutes ses donnees" $uninstallIcon $uninstallArgs
+        $uninstallName = "Desinstaller GalliJobs Search.lnk"
+        New-Shortcut (Join-Path $paths.StartFolder $uninstallName) $powershell $Dir "Supprimer GalliJobs Search et toutes ses donnees" $uninstallIcon $uninstallArgs
+        New-Shortcut $paths.DesktopUninstall $powershell $Dir "Supprimer GalliJobs Search et toutes ses donnees" $uninstallIcon $uninstallArgs
     }
     Write-Ok "Raccourcis crees (Bureau et menu Demarrer)."
 }
 
 function Remove-AppShortcuts {
     $paths = Get-ShortcutPaths
-    if (Test-Path -LiteralPath $paths.DesktopApp) {
-        Remove-Item -LiteralPath $paths.DesktopApp -Force -ErrorAction SilentlyContinue
+    foreach ($shortcut in @($paths.DesktopApp, $paths.DesktopUninstall)) {
+        if (Test-Path -LiteralPath $shortcut) {
+            Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
+        }
     }
     if (Test-Path -LiteralPath $paths.StartFolder) {
         Remove-Item -LiteralPath $paths.StartFolder -Recurse -Force -ErrorAction SilentlyContinue
