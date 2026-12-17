@@ -117,6 +117,7 @@
   --topbar-bg: #32374c;
   --profilebar-bg: rgba(22, 26, 34, 0.8);
   --input-bg: #0d1016;
+  --field-text: #e7ebf3;
   --button-bg: #222834;
   --button-text: #e7ebf3;
   --button-hover-border: #3a4353;
@@ -182,7 +183,7 @@
   --panel-2: #364359;
   --border: #d8e0ea;
   --text: #e2e6ef;
-  --muted: #5f6b7a;
+  --muted: #ffffff;
   --accent: #2f6fed;
   --accent-2: #1f56c7;
   --danger: #c9343a;
@@ -190,7 +191,8 @@
   --page-glow: #a2a7b0;
   --topbar-bg: rgba(186, 189, 219, 0.9);
   --profilebar-bg: rgba(255, 255, 255, 0.82);
-  --input-bg: #8494ac;
+  --input-bg: #afbdd2;
+  --field-text: #364359;
   --button-bg: #8494ac;
   --button-text: #364359;
   --button-hover-border: #b8c4d4;
@@ -951,7 +953,7 @@ input[type="text"], input[type="number"], input[type="time"], input[type="passwo
   width: 100%;
   background: var(--input-bg);
   border: var(--border-width) solid var(--border);
-  color: var(--text);
+  color: var(--field-text);
   border-radius: var(--radius-field);
   padding: var(--field-padding);
   font: inherit;
