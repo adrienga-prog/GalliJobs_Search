@@ -498,7 +498,10 @@ Elle permet de régler :
 - **Profils** : choisir un profil de recherche (ex. `exemple`), en créer un
   **vierge** (sans reprendre les termes, mots-clés ni le scoring du profil
   courant), le **renommer**, le supprimer (déplacé dans `data/profiles/.trash`)
-  ou le marquer **Favoris**. Un bouton **Actif/Inactif** permet de désactiver un
+  ou le marquer **Favoris**. Les boutons **Exporter** / **Importer**, en haut à
+  droite du bloc, enregistrent le profil courant (réglages et webhook Discord)
+  dans un fichier JSON, ou créent un profil depuis un tel fichier (nom suffixé
+  s'il existe déjà ; historique et CSV exclus). Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
   propres réglages, son historique et son webhook ; les **quatre premiers

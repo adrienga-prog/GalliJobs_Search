@@ -2,6 +2,18 @@
 
 const $ = (id) => document.getElementById(id);
 let profilesState = { profiles: [], current: null, enabled: {} };
+// Contrôles du bloc profil, désactivés pendant une collecte.
+const PROFILE_CONTROL_IDS = [
+  "profile-select",
+  "profile-new",
+  "profile-rename",
+  "profile-favorite",
+  "profile-delete",
+  "profile-export",
+  "profile-import",
+  "generate-keywords",
+  "generate-scoring",
+];
 let countriesState = [];
 let countrySelection = "";
 let runRunning = false;
@@ -1389,6 +1401,84 @@ $("profile-delete").addEventListener("click", async () => {
   }
 });
 
+function downloadProfileFile(filename, content) {
+  const blob = new Blob([content], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function profileFileSlug(name) {
+  const slug = String(name || "profil")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "profil";
+}
+
+async function exportProfile() {
+  const name = profilesState.current;
+  if (!name) return;
+  const button = $("profile-export");
+  button.disabled = true;
+  try {
+    const bundle = await api(
+      `/api/profiles/export?name=${encodeURIComponent(name)}`
+    );
+    downloadProfileFile(
+      `gallijobs-${profileFileSlug(bundle.profile || name)}.json`,
+      JSON.stringify(bundle, null, 2)
+    );
+    toast(`Profil « ${name} » exporté.`);
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function importProfileFile() {
+  const input = $("profile-import-file");
+  const file = input.files && input.files[0];
+  // Le champ est vidé pour pouvoir réimporter le même fichier.
+  input.value = "";
+  if (!file) return;
+  let bundle;
+  try {
+    bundle = JSON.parse(await file.text());
+  } catch (error) {
+    toast("Fichier illisible : JSON invalide.", "error");
+    return;
+  }
+  const button = $("profile-import");
+  button.disabled = true;
+  try {
+    const data = await api("/api/profiles/import", {
+      method: "POST",
+      body: JSON.stringify(bundle),
+    });
+    applyProfileData(data);
+    toast(data.message || "Profil importé.");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("profile-export").addEventListener("click", exportProfile);
+$("profile-import").addEventListener("click", () =>
+  $("profile-import-file").click()
+);
+$("profile-import-file").addEventListener("change", importProfileFile);
+
 function showBanner(message) {
   const banner = $("banner");
   banner.textContent = message;
@@ -1599,15 +1689,7 @@ function renderRun(data) {
     $("run-now").disabled = running || !profileEnabled();
     renderProfileActive();
     updateRunAllAvailability();
-    [
-      "profile-select",
-      "profile-new",
-      "profile-rename",
-      "profile-favorite",
-      "profile-delete",
-      "generate-keywords",
-      "generate-scoring",
-    ].forEach((id) => {
+    PROFILE_CONTROL_IDS.forEach((id) => {
       $(id).disabled = running;
     });
     return;
@@ -1712,15 +1794,7 @@ function renderRun(data) {
   $("run-now").disabled = data.running || !profileEnabled();
   renderProfileActive();
   updateRunAllAvailability();
-  [
-    "profile-select",
-    "profile-new",
-    "profile-rename",
-    "profile-favorite",
-    "profile-delete",
-    "generate-keywords",
-    "generate-scoring",
-  ].forEach((id) => {
+  PROFILE_CONTROL_IDS.forEach((id) => {
     $(id).disabled = data.running;
   });
 }

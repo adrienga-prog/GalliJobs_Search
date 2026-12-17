@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -36,7 +37,7 @@ from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from jobspy.model import Site
 
@@ -246,6 +247,105 @@ def profiles_payload() -> dict:
         "enabled": enabled,
         "enabled_profiles": [name for name in names if enabled[name]],
     }
+
+
+PROFILE_BUNDLE_FORMAT = "gallijobs-profile"
+PROFILE_BUNDLE_VERSION = 1
+# Blocs de réglages repris d'un export ; le reste du fichier est ignoré.
+PROFILE_BUNDLE_BLOCKS = ("search", "filters", "scoring", "discord", "schedule")
+
+
+def export_profile(name: str) -> dict | None:
+    """Export d'un profil : réglages et webhook Discord.
+
+    Renvoie None si le profil n'existe pas. L'historique, les CSV et le
+    cookie APEC (commun à tous les profils) ne sont pas inclus.
+    """
+    slug = profiles.slugify(name)
+    folder = config.PROFILES_DIR / slug
+    if not slug or not folder.is_dir():
+        return None
+    webhook_url = ""
+    try:
+        webhook_url = (folder / "discord_webhook.txt").read_text(
+            encoding="utf-8"
+        ).strip()
+    except OSError:
+        webhook_url = ""
+    return {
+        "format": PROFILE_BUNDLE_FORMAT,
+        "version": PROFILE_BUNDLE_VERSION,
+        "profile": slug,
+        "settings": config.load_settings(folder / "settings.json"),
+        "webhook_url": webhook_url,
+    }
+
+
+def _imported_settings(raw: object) -> dict:
+    """Blocs de réglages retenus d'un export (dictionnaires connus seulement)."""
+    settings: dict = {}
+    if not isinstance(raw, dict):
+        return settings
+    for block in PROFILE_BUNDLE_BLOCKS:
+        value = raw.get(block)
+        if isinstance(value, dict):
+            settings[block] = dict(value)
+    return settings
+
+
+def _unique_profile_slug(base: str) -> str:
+    """Slug libre pour un profil importé (« exemple », « exemple-2 »…)."""
+    base = profiles.slugify(base) or "profil"
+    candidate = base
+    index = 2
+    while (config.PROFILES_DIR / candidate).exists():
+        candidate = f"{base}-{index}"
+        index += 1
+    return candidate
+
+
+def import_profile(bundle: object) -> tuple[str | None, list[str]]:
+    """Crée un profil depuis un export. Renvoie (slug créé, erreurs).
+
+    Les réglages sont repris tels quels (blocs connus), sans passer par la
+    validation de l'interface : un export de profil vierge reste valide.
+    """
+    if not isinstance(bundle, dict):
+        return None, ["Fichier de profil invalide."]
+    if bundle.get("format") != PROFILE_BUNDLE_FORMAT:
+        return None, ["Ce fichier n'est pas un export de profil GalliJobs Search."]
+    if bundle.get("version") != PROFILE_BUNDLE_VERSION:
+        return None, ["Version d'export non prise en charge."]
+    raw_settings = bundle.get("settings")
+    if not isinstance(raw_settings, dict):
+        return None, ["Les réglages sont absents de l'export."]
+    webhook_url = str(bundle.get("webhook_url") or "").strip()
+    if webhook_url and not webhook_url.startswith(WEBHOOK_PREFIXES):
+        return None, ["L'URL du webhook Discord est invalide."]
+
+    name = str(bundle.get("profile") or "").strip()
+    slug = _unique_profile_slug(name or "profil")
+    try:
+        slug = profiles.ensure_profile(slug)
+        folder = config.PROFILES_DIR / slug
+        temporary = (folder / "settings.json").with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(
+                _imported_settings(raw_settings), ensure_ascii=False, indent=2
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(folder / "settings.json")
+        webhook_file = folder / "discord_webhook.txt"
+        if webhook_url:
+            webhook_file.write_text(webhook_url + "\n", encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        # Le profil vient d'être créé : on retire le dossier partiel.
+        shutil.rmtree(config.PROFILES_DIR / slug, ignore_errors=True)
+        profiles.collect_bat(slug).unlink(missing_ok=True)
+        return None, [str(exc)]
+    return slug, []
 
 
 def status_payload() -> dict:
@@ -1395,6 +1495,15 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(status_payload())
         elif path == "/api/profiles":
             self._send_json(profiles_payload())
+        elif path == "/api/profiles/export":
+            query = parse_qs(urlsplit(self.path).query)
+            bundle = export_profile(query.get("name", [""])[0])
+            if bundle is None:
+                self._send_json(
+                    {"errors": ["Profil introuvable."]}, HTTPStatus.NOT_FOUND
+                )
+            else:
+                self._send_json(bundle)
         elif path == "/api/activity":
             self._send_json(activity_payload())
         elif path == "/api/schedule":
@@ -1685,6 +1794,26 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     "profiles": profiles_payload(),
                     "settings": current_settings(),
                     "status": status_payload(),
+                }
+            )
+            return
+
+        if self.path == "/api/profiles/import":
+            slug, errors = import_profile(payload)
+            if errors or slug is None:
+                self._send_json(
+                    {"errors": errors or ["Import impossible."]},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            _apply_profile(slug)
+            logger.info("Profil importé : %s", slug)
+            self._send_json(
+                {
+                    "profiles": profiles_payload(),
+                    "settings": current_settings(),
+                    "status": status_payload(),
+                    "message": f"Profil « {slug} » importé.",
                 }
             )
             return

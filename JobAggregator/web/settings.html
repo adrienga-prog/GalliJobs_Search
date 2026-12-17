@@ -81,7 +81,14 @@
 
     <div class="profile-schedule">
       <section class="card profile-card">
-        <h2>👤 Profil</h2>
+        <div class="card-head">
+          <h2>👤 Profil</h2>
+          <div class="inline-actions">
+            <button id="profile-export" type="button" title="Exporter ce profil (réglages et webhook Discord) dans un fichier JSON">Exporter</button>
+            <button id="profile-import" type="button" title="Créer un profil à partir d'un fichier exporté">Importer</button>
+          </div>
+        </div>
+        <input id="profile-import-file" type="file" accept=".json,application/json" hidden>
         <div class="profilebar">
           <div class="profile-favorites-block">
             <span>Profils favoris</span>

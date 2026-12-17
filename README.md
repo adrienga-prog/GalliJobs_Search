@@ -107,6 +107,10 @@ adapter ou à supprimer.
 
 - **+ Nouveau** : crée un profil vierge.
 - **Favoris** : accès rapide depuis le haut de la page.
+- **Exporter / Importer** : enregistre le profil courant (réglages et webhook
+  Discord) dans un fichier JSON, ou crée un profil à partir d'un fichier
+  exporté (nom suffixé si le profil existe déjà). L'historique, les CSV et le
+  cookie APEC ne sont pas inclus.
 - **Supprimer** : déplace le profil dans `data/profiles/.trash` (il peut être
   récupéré).
 - **Actif / Inactif** : un profil inactif est exclu de « tous les profils » et
