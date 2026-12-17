@@ -87,6 +87,7 @@
       <a href="#lancer">Lancer une collecte</a>
       <a href="#journal">Journal d'activité</a>
       <a href="#debug">Journal de débogage</a>
+      <a href="#backoffice">Backoffice (textes et couleurs)</a>
       <a href="#fichiers">Fichiers et résultats</a>
       <a href="#depannage">Dépannage</a>
     </nav>
@@ -591,6 +592,40 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <p class="manual-warning">
         En cas de problème, joins le fichier <code>logs/debug.log</code> et
         précise le profil concerné ainsi que l’heure approximative du lancement.
+      </p>
+    </section>
+
+    <section class="manual-section" id="backoffice">
+      <h2>Backoffice (textes et couleurs)</h2>
+      <p>
+        La pastille <strong>Backoffice</strong>, à côté de <strong>Journal de
+        débogage</strong>, ouvre la page <code>/admin</code>. Elle affiche
+        l’interface dans un cadre (à gauche) et un panneau d’édition (à droite) :
+        les modifications sont visibles immédiatement, avant enregistrement.
+      </p>
+      <ul>
+        <li><strong>Couleurs</strong> : chaque couleur de l’interface (fond,
+        cartes, textes, accent, bordures, états) se règle avec le sélecteur de
+        couleur ou une valeur CSS. Le bouton <strong>↺</strong> remet la valeur
+        d’origine. Les couleurs choisies s’appliquent aux thèmes sombre et clair.</li>
+        <li><strong>Textes</strong> : cochez <strong>Sélectionner un texte</strong>,
+        puis cliquez sur un titre, un libellé ou un bouton dans l’aperçu. Le
+        sélecteur CSS est rempli automatiquement ; vous pouvez aussi le saisir à
+        la main (<code>#run-now</code>, <code>.card h2</code>…). Le texte est
+        affiché tel quel (le HTML n’est pas interprété).</li>
+        <li><strong>Enregistrer</strong> applique les changements à la page des
+        réglages ; <strong>Annuler</strong> revient à l’état enregistré et
+        <strong>Réinitialiser tout</strong> retrouve le thème d’origine.</li>
+      </ul>
+      <p>
+        Les personnalisations sont enregistrées dans
+        <code>data/ui_theme.json</code> (commun à tous les profils, jamais
+        versionné). Supprimer ce fichier remet l’interface dans son état livré.
+      </p>
+      <p class="manual-warning">
+        Un texte personnalisé remplace le libellé d’origine : si une mise à jour
+        change ce libellé, pensez à supprimer la personnalisation correspondante
+        dans l’onglet <strong>Textes</strong>.
       </p>
     </section>
 

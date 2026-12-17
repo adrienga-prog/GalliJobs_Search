@@ -50,6 +50,7 @@ import run_state
 import run_summary
 import scheduling
 import scoring
+import ui_theme
 from dedup import normalize_text
 
 logger = logging.getLogger("webapp")
@@ -103,6 +104,11 @@ STATIC_FILES = {
     "/manual.html": ("manual.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    # Backoffice de personnalisation (textes et couleurs de la page).
+    "/admin": ("admin.html", "text/html; charset=utf-8"),
+    "/admin.html": ("admin.html", "text/html; charset=utf-8"),
+    "/admin.css": ("admin.css", "text/css; charset=utf-8"),
+    "/admin.js": ("admin.js", "application/javascript; charset=utf-8"),
 }
 IMAGE_FILES = {
     "/Img/Clair.png": ("Clair.png", "image/png"),
@@ -1169,6 +1175,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(debug_log.status())
         elif path == "/api/ai":
             self._send_json(ai_assist.public_state())
+        elif path == "/api/ui":
+            self._send_json(ui_theme.public_state())
         elif path == "/debug.log":
             self._send_download(debug_log.LOG_FILE, "galliJobs-debug.log")
         elif path == "/favicon.ico":
@@ -1218,6 +1226,42 @@ class SettingsHandler(BaseHTTPRequestHandler):
             logger.info(
                 "Journal de débogage : %s", "activé" if enabled else "désactivé"
             )
+            self._send_json(state)
+            return
+
+        if self.path == "/api/ui":
+            try:
+                state = ui_theme.save(
+                    colors=payload.get("colors"),
+                    texts=payload.get("texts"),
+                )
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            except OSError as exc:
+                self._send_json(
+                    {"errors": [f"Personnalisation non enregistrée : {exc}"]},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+                return
+            logger.info(
+                "Personnalisation enregistrée : %s couleur(s), %s texte(s)",
+                len(state["colors"]),
+                len(state["texts"]),
+            )
+            self._send_json(state)
+            return
+
+        if self.path == "/api/ui/reset":
+            try:
+                state = ui_theme.reset()
+            except OSError as exc:
+                self._send_json(
+                    {"errors": [f"Personnalisation non réinitialisée : {exc}"]},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+                return
+            logger.info("Personnalisation réinitialisée")
             self._send_json(state)
             return
 

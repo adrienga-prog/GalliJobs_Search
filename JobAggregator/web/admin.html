@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GalliJobs Search — Backoffice</title>
+  <script>
+    (() => {
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("galliJobsTheme") || "dark";
+      } catch (error) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin">
+  <header class="admin-header">
+    <div class="admin-header-title">
+      <h1>Backoffice</h1>
+      <p class="admin-subtitle" id="admin-file" title="Fichier où sont enregistrées les personnalisations"></p>
+    </div>
+    <div class="admin-header-actions">
+      <a class="topbar-pill" href="/" target="_blank" rel="noopener" title="Ouvrir la page des réglages dans un onglet">Ouvrir la page</a>
+      <a class="topbar-pill" href="/manual.html" target="_blank" rel="noopener" title="Manuel d'utilisation">Aide</a>
+      <button id="admin-revert" type="button" title="Annuler les modifications non enregistrées">Annuler</button>
+      <button id="admin-reset" class="danger" type="button" title="Revenir au thème et aux textes d'origine">Réinitialiser tout</button>
+      <button id="admin-save" class="primary" type="button" title="Enregistrer les couleurs et les textes">Enregistrer</button>
+    </div>
+  </header>
+
+  <div class="admin-layout">
+    <section class="admin-preview">
+      <div class="admin-toolbar">
+        <label class="admin-switch" title="Cliquer sur un élément de l'aperçu pour modifier son texte">
+          <input type="checkbox" id="admin-pick">
+          <span>Sélectionner un texte</span>
+        </label>
+        <label class="admin-switch" title="Thème utilisé par l'aperçu">
+          <span>Thème</span>
+          <select id="admin-theme">
+            <option value="dark">Sombre</option>
+            <option value="light">Clair</option>
+          </select>
+        </label>
+        <button id="admin-reload" type="button" title="Recharger l'aperçu avec ce qui est enregistré">Recharger l'aperçu</button>
+        <span id="admin-status" class="admin-status" role="status" aria-live="polite"></span>
+      </div>
+      <iframe id="admin-preview" src="/" title="Aperçu de la page des réglages"></iframe>
+    </section>
+
+    <aside class="admin-side">
+      <div class="admin-tabs" role="tablist" aria-label="Sections du backoffice">
+        <button class="admin-tab" type="button" role="tab" id="tab-colors" aria-selected="true" aria-controls="panel-colors">Couleurs</button>
+        <button class="admin-tab" type="button" role="tab" id="tab-texts" aria-selected="false" aria-controls="panel-texts">Textes</button>
+      </div>
+
+      <div class="admin-panels">
+        <section class="admin-panel" id="panel-colors" role="tabpanel" aria-labelledby="tab-colors">
+          <p class="admin-hint">Ces couleurs s'appliquent aux deux thèmes (sombre et clair). « ↺ » remet la valeur d'origine.</p>
+          <div id="admin-colors"></div>
+        </section>
+
+        <section class="admin-panel" id="panel-texts" role="tabpanel" aria-labelledby="tab-texts" hidden>
+          <p class="admin-hint">Cochez « Sélectionner un texte », puis cliquez sur un élément de l'aperçu. Un sélecteur CSS peut aussi être saisi à la main.</p>
+          <form id="admin-text-form" class="admin-text-form" autocomplete="off">
+            <label class="field">
+              <span>Sélecteur CSS</span>
+              <input type="text" id="admin-text-selector" placeholder="#run-now, .card h2" spellcheck="false" required>
+            </label>
+            <label class="field">
+              <span>Texte affiché</span>
+              <textarea id="admin-text-value" rows="2" maxlength="400" required></textarea>
+            </label>
+            <div class="admin-text-actions">
+              <button type="submit" class="primary">Appliquer</button>
+              <button type="button" id="admin-text-clear">Vider</button>
+            </div>
+          </form>
+          <h2 class="admin-subtitle admin-texts-title">Textes personnalisés <span id="admin-texts-count" class="badge"></span></h2>
+          <div id="admin-texts"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

@@ -33,6 +33,87 @@ try {
   activityButtonUnlocked = false;
 }
 let scheduleBannerState = { schedule: {}, configured: false };
+// ---------------------------------------------------------------------------
+// Personnalisation enregistrée par le backoffice (/admin) : couleurs des
+// variables CSS et textes de remplacement. Le serveur ne renvoie que les
+// personnalisations ; une copie locale permet d'appliquer les couleurs avant
+// le premier rendu, sans clignotement.
+// ---------------------------------------------------------------------------
+const UI_THEME_CACHE_KEY = "galliJobsUiTheme";
+let uiAppliedColors = new Set();
+
+function readCachedUiTheme() {
+  try {
+    const cached = JSON.parse(
+      window.localStorage.getItem(UI_THEME_CACHE_KEY) || "null"
+    );
+    return cached && typeof cached === "object" ? cached : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function applyUiColors(colors) {
+  if (!colors || typeof colors !== "object") return;
+  Object.keys(colors).forEach((name) => {
+    const value = colors[name];
+    if (!name.startsWith("--") || typeof value !== "string" || !value.trim()) {
+      return;
+    }
+    document.documentElement.style.setProperty(name, value);
+    uiAppliedColors.add(name);
+  });
+}
+
+// Retire les couleurs déjà appliquées (cache local ou enregistrement précédent)
+// pour qu'une réinitialisation du backoffice soit réellement visible.
+function resetUiColors(theme) {
+  const names = new Set(Object.keys((theme && theme.colors) || {}));
+  uiAppliedColors.forEach((name) => names.add(name));
+  names.forEach((name) => document.documentElement.style.removeProperty(name));
+  uiAppliedColors = new Set();
+}
+
+function applyUiTexts(texts) {
+  if (!texts || typeof texts !== "object") return;
+  Object.keys(texts).forEach((selector) => {
+    const text = texts[selector];
+    if (typeof text !== "string" || !text.trim()) return;
+    try {
+      document.querySelectorAll(selector).forEach((element) => {
+        element.textContent = text;
+      });
+    } catch (error) {
+      // Sélecteur inapplicable : la personnalisation est ignorée.
+    }
+  });
+}
+
+async function applyUiTheme() {
+  let theme = null;
+  try {
+    theme = await api("/api/ui");
+  } catch (error) {
+    theme = null;
+  }
+  if (!theme) {
+    theme = readCachedUiTheme();
+  }
+  if (!theme) return;
+  // Le cache local a pu être appliqué avant le premier rendu : on repart de
+  // l'état enregistré côté serveur pour ne rien laisser « coller ».
+  resetUiColors(readCachedUiTheme());
+  applyUiColors(theme.colors);
+  applyUiTexts(theme.texts);
+  try {
+    window.localStorage.setItem(
+      UI_THEME_CACHE_KEY,
+      JSON.stringify({ colors: theme.colors || {}, texts: theme.texts || {} })
+    );
+  } catch (error) {
+    // Stockage local indisponible : la personnalisation reste appliquée.
+  }
+}
 // État de l'assistant IA (réglages globaux, communs à tous les profils).
 let aiState = null;
 
@@ -2226,6 +2307,7 @@ if (profileActiveButton) {
 window.addEventListener("scroll", hideCursorTooltip, true);
 
 initTheme();
+applyUiTheme();
 load();
 window.setInterval(updateScheduleNextRun, 30_000);
 window.setInterval(refreshScheduleState, 60_000);

@@ -14,6 +14,26 @@
       }
     })();
   </script>
+  <script>
+    // Applique les couleurs personnalisées (backoffice /admin) avant le premier
+    // rendu ; la liste complète est rafraîchie depuis /api/ui par app.js.
+    (() => {
+      try {
+        const stored = JSON.parse(
+          localStorage.getItem("galliJobsUiTheme") || "null"
+        );
+        const colors = (stored && stored.colors) || {};
+        Object.keys(colors).forEach((name) => {
+          const value = colors[name];
+          if (name.startsWith("--") && typeof value === "string" && value) {
+            document.documentElement.style.setProperty(name, value);
+          }
+        });
+      } catch (error) {
+        // Personnalisation illisible : thème d'origine.
+      }
+    })();
+  </script>
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=1">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -47,6 +67,7 @@
       <div class="topbar-toggle-side">
         <a id="debug-download" class="topbar-pill" href="/debug.log" download title="Télécharger le journal de débogage" hidden>Télécharger</a>
         <button id="debug-toggle" class="topbar-pill" type="button" aria-pressed="false" title="Écrit un journal détaillé dans logs/debug.log">Journal de débogage</button>
+        <a class="topbar-pill" href="/admin" title="Backoffice : modifier les textes et les couleurs de cette page">Backoffice</a>
       </div>
       <a class="help-link" href="/manual.html">Aide</a>
       <div class="topbar-toggle-side">

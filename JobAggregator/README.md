@@ -39,6 +39,7 @@ Le passage en version finale se fera explicitement en `1.0.0`.
 | `v0.1.1` | processus console silencieux (`CREATE_NO_WINDOW`) et état courant du livrable |
 | `v0.1.2` | générateur de mots-clés optimisé (acronymes `3d`, `cgi`…, pluriels) et assistant IA facultatif (API compatible OpenAI, Ollama / LM Studio) |
 | `v0.1.3` | retrait définitif de la source France Travail (site, identifiants OAuth2, réglages et secrets) |
+| `v0.1.4` | backoffice `/admin` : personnalisation des textes et des couleurs de l'interface, sans toucher au code |
 
 Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
@@ -67,13 +68,15 @@ JobAggregator/
 ├── profiles.py         # profils de recherche (3D, Drone...)
 ├── profile_templates/  # modèles livrés (exemple) — versionnés, sans données
 ├── webapp.py           # interface web locale des réglages (API JSON)
+├── ui_theme.py         # personnalisation de l'interface (backoffice : couleurs et textes)
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
 ├── scheduling.py       # fréquence par profil + tâches Windows
 ├── diagnose_schedule.py # vérifie qu'aucune collecte ne s'accumule (tâches, verrou, processus)
 ├── web/                # page HTML/CSS/JS de l'interface
 │   ├── settings.html
 │   ├── style.css
-│   └── app.js
+│   ├── app.js
+│   └── admin.html / admin.css / admin.js  # backoffice (aperçu + édition)
 ├── tests/              # tests unitaires (unittest)
 ├── GalliJobs Search.bat       # interface en mode console (débogage)
 ├── Demarrer_interface.bat    # interface en mode icône (sans fenêtre)
@@ -594,6 +597,35 @@ ollama serve
 
 puis, dans l'interface : fournisseur **Ollama (local, gratuit)**,
 `http://127.0.0.1:11434/v1` et modèle `mistral` (aucune clé).
+
+## Backoffice (textes et couleurs)
+
+Le backoffice permet de renommer les libellés et de changer les couleurs de la
+page des réglages sans toucher au code : `http://127.0.0.1:8000/admin`
+(pastille **Backoffice** dans le bandeau du haut de l'interface).
+
+Il affiche la page dans un cadre, à gauche, et le panneau d'édition à droite :
+
+- **Couleurs** : chaque variable de `web/style.css` (fond, cartes, textes,
+  accent, bordures, états…) se règle avec le sélecteur de couleur ou une valeur
+  CSS (`#4f8cff`, `rgba(79, 140, 255, 0.35)`). L'aperçu est immédiat ; `↺`
+  remet la valeur d'origine. Les couleurs choisies s'appliquent aux deux
+  thèmes (sombre et clair).
+- **Textes** : cocher **Sélectionner un texte**, puis cliquer sur l'élément à
+  modifier dans l'aperçu (titre, libellé, bouton). Le sélecteur CSS est rempli
+  automatiquement ; il peut aussi être saisi à la main (`#run-now`,
+  `.card h2`…). Le texte est appliqué avec `textContent` : le HTML n'est jamais
+  interprété.
+- **Enregistrer** écrit `data/ui_theme.json` (commun à tous les profils, ignoré
+  par Git) puis recharge l'aperçu ; **Réinitialiser tout** efface le fichier et
+  retrouve le thème d'origine.
+
+Rien n'est envoyé sur le réseau : l'API (`GET/POST /api/ui`,
+`POST /api/ui/reset`) reste locale. La page des réglages applique `/api/ui` au
+chargement, avec une copie dans le navigateur pour éviter le clignotement.
+
+En cas de doute, supprimer `data/ui_theme.json` suffit à revenir à l'état
+livré.
 
 ## Déduplication (étape 2)
 
