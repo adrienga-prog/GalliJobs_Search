@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "familles": {
+    "transport_livraison": {
+      "termes": ["livreur", "chauffeur", "coursier", "conducteur", "chauffeur livreur", "livreur vl", "coursier velo", "livraison", "livraison de colis", "dernier kilometre", "messagerie"],
+      "titre": ["chauffeur livreur", "livreur vl", "coursier", "chauffeur operateur", "preparateur de tournee", "chef de tournee", "agent de quai"],
+      "description": ["permis b", "permis a2", "scooter", "deux roues", "moto", "velo", "vae", "tournee", "livraison", "colis", "express", "messagerie", "hayon", "vehicule utilitaire", "vl", "transpalette", "quai", "manutention"],
+      "voisins": ["magasinier", "preparateur de commandes", "demenageur", "convoyeur de fonds"]
+    },
+    "transport_routier": {
+      "termes": ["poids lourd", "spl", "conducteur routier", "chauffeur routier", "chauffeur poids lourd", "chauffeur spl", "conducteur de semi remorque", "chauffeur de camion", "conducteur de citerne", "semi remorque", "citerne", "camion", "camionneur", "routier", "transport de marchandises", "longue distance"],
+      "titre": ["conducteur routier", "chauffeur spl", "chauffeur poids lourd", "conducteur de semi remorque", "chauffeur de camion", "conducteur de citerne"],
+      "description": ["permis c", "permis ce", "permis ec", "fimo", "fco", "adr", "carte conducteur", "chronotachygraphe", "caces 1", "caces 3", "caces 5", "dechargement", "hayon", "semi remorque", "tracteur routier", "grand routier"],
+      "voisins": ["chauffeur livreur", "agent de quai", "preparateur de tournee", "cariste"]
+    },
+    "transport_voyageurs": {
+      "termes": ["conducteur de bus", "chauffeur de bus", "conducteur d autocar", "chauffeur d autocar", "conducteur de car", "chauffeur de car", "conducteur de navette"],
+      "titre": ["conducteur de bus", "conducteur receveur", "chauffeur d autocar", "conducteur d autocar", "conducteur de tramway", "conducteur de navette"],
+      "description": ["permis d", "fimo voyageurs", "carte chronotachygraphe", "exploitation transport", "reseau urbain", "ligne reguliere", "transport scolaire", "amplitude horaire", "relation voyageurs", "vente de titres", "titres de transport", "securite des voyageurs"],
+      "voisins": ["controleur de bus", "agent d accueil", "agent de mediation transport"]
+    },
+    "demenagement": {
+      "termes": ["demenageur", "demenagement", "aide demenageur"],
+      "titre": ["demenageur", "chef d equipe demenagement", "ouvrier demenageur", "monteur de meubles"],
+      "description": ["demenagement", "manutention", "port de charges", "monte charge", "emballage", "calage", "gardemeuble", "stockage", "permis b", "poids lourd", "caces 3"],
+      "voisins": ["livreur", "magasinier", "manutentionnaire"]
+    },
+    "logistique_entrepot": {
+      "termes": ["magasinier", "preparateur de commandes", "cariste", "logistique", "entrepot", "gestionnaire de stock", "agent logistique", "manutentionnaire"],
+      "titre": ["preparateur de commandes", "magasinier", "cariste", "agent logistique", "gestionnaire de stock", "receptionnaire", "agent de quai", "chef d equipe logistique"],
+      "description": ["caces 1", "caces 3", "caces 5", "chariot elevateur", "transpalette", "gerbeur", "scanner", "inventaire", "reception", "expedition", "picking", "gestion de stock", "wms", "sap", "port de charges", "zone de stockage"],
+      "voisins": ["livreur", "emballeur", "agent de production", "demenageur"]
+    },
+    "btp_chantier": {
+      "termes": ["macon", "coffreur", "bancheur", "batiment", "chantier", "btp", "construction", "genie civil", "vrd", "ferrailleur", "etancheur", "couvreur", "plaquiste", "carreleur"],
+      "titre": ["macon", "coffreur bancheur", "ferrailleur", "couvreur", "plaquiste", "carreleur", "ouvrier du batiment", "chef d equipe chantier", "agent de chantier", "ouvrier vrd"],
+      "description": ["chantier", "gros oeuvre", "second oeuvre", "coffrage", "banche", "ferraillage", "beton arme", "lecture de plans", "echafaudage", "port des epi", "caces", "habilitation electrique", "travail en hauteur", "reseaux", "assainissement", "voirie", "terrassement"],
+      "voisins": ["chef de chantier", "conducteur de travaux", "grutier", "manoeuvre"]
+    },
+    "conducteur_travaux": {
+      "termes": ["conducteur de travaux", "conductrice de travaux", "chef de chantier", "chef d equipe batiment", "responsable de chantier", "charge d affaires batiment"],
+      "titre": ["conducteur de travaux", "conductrice de travaux", "chef de chantier", "responsable de chantier", "charge d affaires", "chef d equipe"],
+      "description": ["planning", "chantier", "budget", "devis", "appel d offres", "suivi de chantier", "encadrement", "coordination", "securite chantier", "sous traitants", "reunion de chantier", "cctp", "autocad", "ms project"],
+      "voisins": ["chef de projet", "macon", "metreur", "economiste de la construction"]
+    },
+    "engins_tp": {
+      "termes": ["conducteur d engins", "conductrice d engins", "pelleteuse", "chargeuse", "grutier", "grue mobile", "niveleuse", "compacteur", "mini pelle", "tractopelle"],
+      "titre": ["conducteur d engins", "conductrice d engins", "grutier", "conducteur de pelle", "conducteur de chargeuse", "conducteur de niveleuse", "conducteur de compacteur"],
+      "description": ["caces 2", "caces 4", "caces 8", "caces 9", "caces 10", "engin de chantier", "pelle hydraulique", "mini pelle", "tractopelle", "compacteur", "grue mobile", "grue a tour", "terrassement", "maintenance de premier niveau"],
+      "voisins": ["macon", "ouvrier vrd", "chauffeur poids lourd", "chef d equipe chantier"]
+    },
+    "electricite_batiment": {
+      "termes": ["electricien", "electricite", "courant faible", "domotique", "photovoltaique"],
+      "titre": ["electricien", "electricien batiment", "electricien industriel", "technicien courant faible", "domoticien", "installateur photovoltaique"],
+      "description": ["habilitation electrique", "tableau electrique", "cablage", "norme nfc 15 100", "domotique", "courant faible", "photovoltaique", "borne de recharge", "depannage electrique", "schema electrique", "multimetre"],
+      "voisins": ["plombier", "technicien de maintenance", "frigoriste", "ascensoriste"]
+    },
+    "plomberie_chauffage": {
+      "termes": ["plombier", "plomberie", "chauffagiste", "chauffage", "climatisation", "frigoriste", "sanitaire"],
+      "titre": ["plombier", "chauffagiste", "frigoriste", "technicien chauffage", "technicien climatisation", "installateur sanitaire", "monteur en installations de genie climatique"],
+      "description": ["plomberie", "chauffage", "climatisation", "pompe a chaleur", "chaudiere", "gaz", "attestation gaz", "soudure", "brasage", "sanitaire", "depannage", "entretien chaudiere", "fluides frigorigenes"],
+      "voisins": ["electricien", "technicien de maintenance", "couvreur", "macon"]
+    },
+    "menuiserie_bois": {
+      "termes": ["menuisier", "menuiserie", "charpentier", "ebeniste", "agenceur"],
+      "titre": ["menuisier", "charpentier", "ebeniste", "agenceur", "monteur de menuiserie", "menuisier aluminium", "poseur de menuiseries"],
+      "description": ["menuiserie", "bois", "aluminium", "pvc", "charpente", "lecture de plans", "machines a bois", "cnc", "pose", "isolation", "vitrage", "chantier"],
+      "voisins": ["plaquiste", "couvreur", "macon", "tapissier"]
+    },
+    "industrie_production": {
+      "termes": ["operateur de production", "agent de fabrication", "usine", "production", "regleur", "usinage", "fraiseur", "tourneur", "soudeur", "assemblage", "conditionnement"],
+      "titre": ["operateur de production", "agent de fabrication", "operateur sur commande numerique", "regleur", "fraiseur", "tourneur", "soudeur", "agent de conditionnement", "operateur de ligne"],
+      "description": ["ligne de production", "commande numerique", "cnc", "lecture de plans", "controle qualite", "port des epi", "cadence", "maintenance de premier niveau", "5s", "lean", "soudure", "metrologie", "pied a coulisse"],
+      "voisins": ["magasinier", "technicien de maintenance", "agent qualite", "cariste"]
+    },
+    "maintenance_industrielle": {
+      "termes": ["technicien de maintenance", "maintenance", "mecanicien", "electromecanicien", "mecanique", "automaticien", "gmao"],
+      "titre": ["technicien de maintenance", "electromecanicien", "mecanicien", "automaticien", "technicien de maintenance industrielle", "agent de maintenance"],
+      "description": ["maintenance preventive", "maintenance curative", "gmao", "electromecanique", "hydraulique", "pneumatique", "automatisme", "automate", "variateur", "habilitation electrique", "lecture de plans", "diagnostic de panne", "depannage"],
+      "voisins": ["electricien", "frigoriste", "operateur de production", "ascensoriste"]
+    },
+    "qualite_hse": {
+      "termes": ["qualiticien", "hse", "qhse", "hygiene securite", "securite au travail", "auditeur qualite", "prevention des risques"],
+      "titre": ["qualiticien", "animateur hse", "technicien qhse", "responsable qualite", "auditeur qualite", "agent qualite", "preventeur des risques"],
+      "description": ["iso 9001", "iso 14001", "iso 45001", "haccp", "audit interne", "plan d actions", "indicateurs qualite", "documentation qualite", "non conformite", "amelioration continue", "traitement des reclamations", "document unique"],
+      "voisins": ["chef de projet", "agent de securite", "technicien de laboratoire"]
+    },
+    "agriculture_espaces_verts": {
+      "termes": ["agricole", "agriculture", "ouvrier agricole", "paysagiste", "espaces verts", "jardinier", "elagueur", "horticulture", "viticulture", "elevage"],
+      "titre": ["ouvrier agricole", "paysagiste", "jardinier", "elagueur", "agent d entretien des espaces verts", "horticulteur", "vigneron", "agent d elevage"],
+      "description": ["entretien des espaces verts", "tonte", "taille", "elagage", "plantation", "arrosage", "permis b", "tracteur", "motoculture", "certiphyto", "recolte", "elevage", "travail en exterieur"],
+      "voisins": ["agent d entretien", "macon", "chauffeur", "technicien espaces verts"]
+    },
+    "nettoyage_proprete": {
+      "termes": ["nettoyage", "menage", "agent d entretien", "technicien de surface", "proprete", "femme de menage", "agent de proprete", "lingerie", "lavage"],
+      "titre": ["agent d entretien", "technicien de surface", "femme de menage", "agent de proprete", "agent de nettoyage", "lingere", "laveur de vitres", "chef d equipe proprete"],
+      "description": ["entretien des locaux", "nettoyage", "proprete", "desinfection", "autolaveuse", "monobrosse", "produits d entretien", "protocole de nettoyage", "dechets", "tri selectif", "horaires decales", "travail en equipe"],
+      "voisins": ["agent de service", "gouvernante", "agent de collecte des dechets", "agent de restauration"]
+    },
+    "securite_gardiennage": {
+      "termes": ["agent de securite", "securite privee", "gardien", "gardiennage", "rondier", "surveillance", "ssiap", "ads"],
+      "titre": ["agent de securite", "agent de prevention et de securite", "rondier", "gardien", "agent de surete", "chef de poste securite", "agent cynophile"],
+      "description": ["carte professionnelle", "cnaps", "ssiap 1", "ssiap 2", "sst", "ronde", "controle d acces", "videoprotection", "registre de securite", "incendie", "alarme", "poste en 3x8", "agent de securite incendie"],
+      "voisins": ["agent d accueil", "controleur", "agent de mediation", "agent de proprete"]
+    },
+    "restauration": {
+      "termes": ["serveur", "serveuse", "restauration", "cuisinier", "cuisine", "commis", "plongeur", "barman", "chef de partie", "restaurant", "brasserie", "fast food"],
+      "titre": ["serveur", "serveuse", "cuisinier", "commis de cuisine", "chef de partie", "second de cuisine", "barman", "plongeur", "employe polyvalent de restauration", "hote de caisse"],
+      "description": ["service en salle", "prise de commande", "mise en place", "hygiene alimentaire", "haccp", "plonge", "cuisson", "fiches techniques", "caisse", "encaissement", "travail le week end", "coupure", "anglais"],
+      "voisins": ["employe polyvalent", "agent de restauration", "gouvernante", "vendeur"]
+    },
+    "hotellerie": {
+      "termes": ["receptionniste", "hotel", "hotellerie", "gouvernante", "valet de chambre", "night audit", "reception d hotel"],
+      "titre": ["receptionniste", "receptionniste d hotel", "gouvernante", "valet de chambre", "femme de chambre", "night audit", "chef de reception"],
+      "description": ["accueil des clients", "check in", "check out", "reservation", "logiciel hotelier", "anglais", "service client", "menage des chambres", "petit dejeuner", "facturation", "conciergerie"],
+      "voisins": ["agent d accueil", "serveur", "agent d entretien", "conseiller de vente"]
+    },
+    "commerce_vente": {
+      "termes": ["vendeur", "vendeuse", "conseiller de vente", "commerce", "vente", "boutique", "retail", "conseiller commercial"],
+      "titre": ["vendeur", "vendeuse", "conseiller de vente", "conseiller commercial", "responsable de boutique", "manager de rayon", "adjoint au responsable de magasin"],
+      "description": ["accueil client", "conseil client", "encaissement", "merchandising", "mise en rayon", "objectifs de vente", "fidelisation", "gestion des stocks", "reassort", "vitrine", "relation client"],
+      "voisins": ["hote de caisse", "employe libre service", "teleconseiller", "commercial"]
+    },
+    "grande_distribution": {
+      "termes": ["hote de caisse", "employe libre service", "mise en rayon", "grande distribution", "drive", "poissonnier", "boucher", "employe commercial"],
+      "titre": ["hote de caisse", "employe libre service", "employe commercial", "preparateur de commandes drive", "responsable de rayon", "poissonnier", "boucher", "employe de libre service"],
+      "description": ["mise en rayon", "encaissement", "reassort", "facing", "gestion des stocks", "inventaire", "accueil client", "drive", "preparation de commandes", "hygiene alimentaire", "haccp", "travail le week end"],
+      "voisins": ["vendeur", "magasinier", "livreur", "agent de securite"]
+    },
+    "accueil": {
+      "termes": ["accueil", "hote d accueil", "standardiste", "receptionniste d entreprise", "agent d accueil"],
+      "titre": ["hote d accueil", "agent d accueil", "standardiste", "receptionniste", "assistant d accueil", "teleconseiller"],
+      "description": ["accueil physique", "accueil telephonique", "standard telephonique", "gestion des rendez vous", "courrier", "anglais", "presentation soignee", "sens du service"],
+      "voisins": ["assistant administratif", "teleconseiller", "secretaire"]
+    },
+    "call_center": {
+      "termes": ["teleconseiller", "centre d appel", "call center", "conseiller clientele", "conseiller service client", "hotline", "service client"],
+      "titre": ["teleconseiller", "conseiller clientele", "conseiller service client", "charge de clientele", "gestionnaire de dossiers", "conseiller relation client"],
+      "description": ["traitement des appels", "relation client", "gestion des reclamations", "crm", "saisie informatique", "qualite de service", "script d appel", "objectifs", "anglais", "temps partiel"],
+      "voisins": ["assistant administratif", "hote d accueil", "conseiller de vente"]
+    },
+    "administratif_assistanat": {
+      "termes": ["assistant administratif", "assistante administrative", "secretaire", "secretariat", "adv", "office manager", "assistant de direction", "gestionnaire administratif"],
+      "titre": ["assistant administratif", "assistante administrative", "secretaire", "assistant de direction", "office manager", "gestionnaire administratif", "agent administratif"],
+      "description": ["gestion administrative", "saisie", "courrier", "classement", "agenda", "accueil telephonique", "excel", "word", "pack office", "redaction", "facturation", "relance"],
+      "voisins": ["comptable", "charge de clientele", "assistant rh"]
+    },
+    "comptabilite_gestion": {
+      "termes": ["comptable", "comptabilite", "aide comptable", "paie", "controle de gestion", "gestionnaire de paie", "facturation", "expert comptable"],
+      "titre": ["comptable", "aide comptable", "gestionnaire de paie", "controleur de gestion", "assistant comptable", "gestionnaire de facturation", "comptable clients"],
+      "description": ["comptabilite generale", "comptabilite fournisseurs", "lettrage", "saisie comptable", "bilan", "declarations fiscales", "tva", "sage", "ciel", "excel", "rapprochement bancaire", "relances clients"],
+      "voisins": ["assistant administratif", "gestionnaire de paie", "auditeur"]
+    },
+    "rh_recrutement": {
+      "termes": ["rh", "ressources humaines", "recrutement", "charge de recrutement", "gestionnaire de paie", "assistant rh", "talent acquisition"],
+      "titre": ["charge de recrutement", "assistant rh", "gestionnaire administratif du personnel", "charge de formation", "responsable rh", "charge de mission rh"],
+      "description": ["recrutement", "sourcing", "entretiens", "contrats de travail", "droit du travail", "paie", "onboarding", "sirh", "formation", "absenteisme", "linkedin"],
+      "voisins": ["assistant administratif", "formateur", "gestionnaire de paie"]
+    },
+    "informatique_dev": {
+      "termes": ["developpeur", "developpeuse", "developpement", "developpeur web", "developpeur full stack", "integrateur web", "ingenieur logiciel", "devops", "php", "python", "javascript"],
+      "titre": ["developpeur", "developpeur web", "developpeur full stack", "developpeur front end", "developpeur back end", "ingenieur logiciel", "integrateur web", "devops", "lead developer"],
+      "description": ["javascript", "typescript", "react", "vue", "angular", "node", "python", "php", "java", "c#", "sql", "git", "api rest", "docker", "tests unitaires", "agile", "scrum", "ci cd"],
+      "voisins": ["data engineer", "chef de projet digital", "webdesigner", "administrateur systeme"]
+    },
+    "data_ia": {
+      "termes": ["data analyst", "data scientist", "data engineer", "business intelligence", "bi", "machine learning", "intelligence artificielle", "analyste de donnees"],
+      "titre": ["data analyst", "data scientist", "data engineer", "analyste de donnees", "ingenieur bi", "machine learning engineer", "consultant data"],
+      "description": ["python", "sql", "pandas", "power bi", "tableau", "etl", "bigquery", "spark", "statistiques", "machine learning", "nlp", "dashboards", "kpi", "rgpd"],
+      "voisins": ["developpeur", "chef de projet", "controleur de gestion"]
+    },
+    "sysadmin_reseaux": {
+      "termes": ["administrateur systeme", "administrateur reseau", "systeme et reseaux", "infrastructure", "ingenieur systeme", "cloud", "azure", "aws"],
+      "titre": ["administrateur systeme", "administrateur reseau", "ingenieur systeme", "technicien systeme et reseaux", "administrateur infrastructure", "ingenieur cloud"],
+      "description": ["windows server", "linux", "active directory", "vmware", "reseaux tcp ip", "firewall", "sauvegarde", "azure", "aws", "office 365", "sccm", "supervision", "glpi"],
+      "voisins": ["technicien support", "devops", "expert cybersecurite"]
+    },
+    "support_helpdesk": {
+      "termes": ["support informatique", "helpdesk", "technicien support", "sav informatique", "hotline informatique", "technicien informatique"],
+      "titre": ["technicien support", "technicien helpdesk", "technicien informatique", "technicien support client", "agent de support", "support niveau 1"],
+      "description": ["assistance utilisateurs", "helpdesk", "ticketing", "glpi", "windows", "office 365", "active directory", "masterisation", "depannage", "support niveau 1", "support niveau 2", "itil"],
+      "voisins": ["administrateur systeme", "teleconseiller", "formateur bureautique"]
+    },
+    "cybersecurite": {
+      "termes": ["cybersecurite", "securite informatique", "pentest", "soc", "rssi", "analyste soc", "hacker ethique"],
+      "titre": ["analyste soc", "expert cybersecurite", "consultant cybersecurite", "pentester", "rssi", "ingenieur securite informatique"],
+      "description": ["soc", "siem", "splunk", "pentest", "vulnerabilites", "iso 27001", "edr", "firewall", "incident", "soc 24 7", "mitre attck", "anssi"],
+      "voisins": ["administrateur systeme", "auditeur", "devops"]
+    },
+    "web_design_ui": {
+      "termes": ["webdesigner", "web design", "ux", "ui", "ux designer", "ui designer", "product designer", "ergonome"],
+      "titre": ["webdesigner", "ux designer", "ui designer", "product designer", "ux ui designer", "directeur artistique digital"],
+      "description": ["figma", "adobe xd", "sketch", "maquettes", "wireframes", "prototypage", "design system", "accessibilite", "rgaa", "tests utilisateurs", "parcours utilisateur", "html css"],
+      "voisins": ["developpeur web", "graphiste", "chef de projet digital"]
+    },
+    "archviz_3d": {
+      "termes": ["archviz", "architecte 3d", "3d", "3ds max", "vray", "corona", "rendu 3d", "visualisation architecturale", "blender", "infographiste 3d", "artiste 3d", "unreal", "twinmotion", "lumion"],
+      "titre": ["archviz", "architecte 3d", "artiste 3d", "infographiste 3d", "modeleur 3d", "rendering artist", "visualiseur 3d", "3d artist", "generaliste 3d"],
+      "description": ["3ds max", "vray", "corona renderer", "blender", "unreal engine", "twinmotion", "lumion", "substance painter", "photoshop", "mapping", "eclairage", "modelisation", "texturing", "rendu", "archviz", "immobilier", "concours", "moodboard"],
+      "voisins": ["graphiste", "motion designer", "directeur artistique", "game artist"]
+    },
+    "jeu_video": {
+      "termes": ["jeu video", "game artist", "game designer", "level designer", "unity", "unreal engine", "gameplay", "character artist", "environment artist"],
+      "titre": ["game artist", "game designer", "level designer", "character artist", "environment artist", "technical artist", "gameplay programmer", "ui artist"],
+      "description": ["unity", "unreal engine", "blender", "zbrush", "substance painter", "maya", "gameplay", "prototypage", "level design", "shader", "rigging", "animation", "c#", "blueprints"],
+      "voisins": ["artiste 3d", "motion designer", "developpeur", "sound designer"]
+    },
+    "graphisme_print": {
+      "termes": ["graphiste", "graphisme", "directeur artistique", "infographiste", "illustrateur", "packaging", "print", "maquettiste"],
+      "titre": ["graphiste", "directeur artistique", "infographiste", "illustrateur", "maquettiste", "graphiste print", "graphiste digital"],
+      "description": ["photoshop", "illustrator", "indesign", "packaging", "charte graphique", "print", "bat", "couleurs cmjn", "retouche", "mise en page", "typographie", "portfolio"],
+      "voisins": ["webdesigner", "motion designer", "artiste 3d", "charge de communication"]
+    },
+    "audiovisuel_video": {
+      "termes": ["monteur", "montage video", "motion design", "motion designer", "videos", "cadreur", "videaste", "audiovisuel", "etalonneur", "after effects"],
+      "titre": ["monteur video", "motion designer", "cadreur", "videaste", "etalonneur", "chef operateur", "monteur audiovisuel", "assistant plateau"],
+      "description": ["premiere pro", "after effects", "davinci resolve", "final cut", "montage", "etalonnage", "cadrage", "tournage", "storyboard", "sound design", "sous titrage", "format court"],
+      "voisins": ["photographe", "motion designer", "graphiste", "sound designer"]
+    },
+    "photo": {
+      "termes": ["photographe", "photo", "retouche photo", "studio photo", "lightroom"],
+      "titre": ["photographe", "photographe produit", "assistant photographe", "retoucheur photo", "operateur de prise de vue"],
+      "description": ["lightroom", "photoshop", "capture one", "studio", "eclairage", "prise de vue", "retouche", "argentique", "reportage", "shooting", "calibrage"],
+      "voisins": ["videaste", "graphiste", "monteur video"]
+    },
+    "marketing_digital": {
+      "termes": ["marketing", "marketing digital", "community manager", "seo", "sea", "growth", "traffic manager", "reseaux sociaux", "cm"],
+      "titre": ["community manager", "charge de marketing digital", "traffic manager", "consultant seo", "growth hacker", "charge de communication digitale", "social media manager"],
+      "description": ["seo", "sea", "google ads", "google analytics", "meta ads", "reseaux sociaux", "content", "newsletter", "crm", "hubspot", "emailing", "kpi", "benchmark", "campagnes"],
+      "voisins": ["charge de communication", "graphiste", "webdesigner", "data analyst"]
+    },
+    "communication_evenementiel": {
+      "termes": ["communication", "charge de communication", "evenementiel", "relations presse", "organisateur d evenement", "chef de projet evenementiel"],
+      "titre": ["charge de communication", "charge d evenementiel", "chef de projet evenementiel", "attache de presse", "charge de relations presse", "organisateur d evenements"],
+      "description": ["plan de communication", "reseaux sociaux", "relations presse", "organisation d evenements", "logistique evenementielle", "budget", "prestataires", "redaction", "affiches", "salon", "stand", "communication interne"],
+      "voisins": ["community manager", "graphiste", "chef de projet"]
+    },
+    "sante_soins": {
+      "termes": ["infirmier", "infirmiere", "aide soignant", "aide soignante", "soins", "ehpad", "ash", "sante", "pharmacie", "kinesitherapeute"],
+      "titre": ["infirmier", "infirmiere", "aide soignant", "aide soignante", "agent de service hospitalier", "auxiliaire de vie", "kinesitherapeute", "preparateur en pharmacie"],
+      "description": ["soins", "ehpad", "toilette", "manutention des patients", "dossier de soins", "protocoles", "hygiene", "garde", "nuit", "diplome d etat", "adeli", "bloc operatoire"],
+      "voisins": ["auxiliaire de vie", "aide a domicile", "secretaire medicale", "agent d entretien"]
+    },
+    "aide_a_la_personne": {
+      "termes": ["auxiliaire de vie", "aide a domicile", "aide a la personne", "advf", "accompagnant educatif", "garde d enfants", "assistante maternelle"],
+      "titre": ["auxiliaire de vie", "aide a domicile", "assistant de vie", "accompagnant educatif et social", "assistante maternelle", "garde d enfants"],
+      "description": ["aide a la personne", "maintien a domicile", "aide aux courses", "aide a la toilette", "accompagnement", "personnes agees", "handicap", "permis b", "vehicule", "diplome advf"],
+      "voisins": ["aide soignant", "agent d entretien", "auxiliaire de puericulture"]
+    },
+    "petite_enfance": {
+      "termes": ["creche", "petite enfance", "auxiliaire de puericulture", "cap aepe", "animateur periscolaire", "assistante maternelle", "nounou"],
+      "titre": ["auxiliaire de puericulture", "assistant d accueil petite enfance", "animateur periscolaire", "agent de creche", "animateur de centre de loisirs"],
+      "description": ["accueil des enfants", "petite enfance", "cap aepe", "change", "repas", "sieste", "activites manuelles", "projet pedagogique", "caf", "bafa", "hygiene"],
+      "voisins": ["animateur", "aide a domicile", "enseignant"]
+    },
+    "social_education": {
+      "termes": ["educateur", "moniteur educateur", "travailleur social", "cesf", "insertion", "assistant social", "es"],
+      "titre": ["moniteur educateur", "educateur specialise", "travailleur social", "conseiller en insertion professionnelle", "assistant de service social", "educateur jeunes enfants"],
+      "description": ["accompagnement social", "insertion professionnelle", "projet individualise", "animation collective", "partenaires", "foyer", "handicap", "protection de l enfance", "prise en charge", "diplome d etat"],
+      "voisins": ["animateur", "formateur", "auxiliaire de vie"]
+    },
+    "enseignement_formation": {
+      "termes": ["formateur", "professeur", "enseignant", "animation", "animateur", "bafa", "formation", "moniteur"],
+      "titre": ["formateur", "formateur professionnel", "professeur", "enseignant", "animateur socioculturel", "animateur bafa", "moniteur sportif"],
+      "description": ["animation de groupe", "pedagogie", "construction de programme", "bafa", "cqp", "titre professionnel", "evaluation", "publics scolaires", "ateliers", "accompagnement"],
+      "voisins": ["moniteur educateur", "charge de formation", "animateur periscolaire"]
+    },
+    "aeroportuaire": {
+      "termes": ["aeroport", "aeroportuaire", "agent de piste", "bagagiste", "handling", "assistance en escale", "loader"],
+      "titre": ["agent de piste", "bagagiste", "agent d escale", "agent de handling", "loader", "agent de trafic", "assistant en escale"],
+      "description": ["assistance en escale", "piste", "bagages", "chargement", "dechargement", "recherche bagage", "permis b", "permis c", "anglais", "badge aeroportuaire", "rotations"],
+      "voisins": ["livreur", "magasinier", "agent d accueil", "agent de securite"]
+    },
+    "ferroviaire": {
+      "termes": ["ferroviaire", "sncf", "agent de conduite", "controleur des trains", "aiguilleur", "cheminot", "conducteur de train"],
+      "titre": ["agent de conduite", "controleur des trains", "aiguilleur", "agent de circulation", "agent de maintenance ferroviaire", "technicien ferroviaire"],
+      "description": ["securite ferroviaire", "circulation", "signalisation", "voie ferree", "maintenance des trains", "horaires decales", "travail de nuit", "habilitation", "anglais"],
+      "voisins": ["conducteur de bus", "technicien de maintenance", "agent de securite"]
+    },
+    "banque_assurance": {
+      "termes": ["banque", "assurance", "conseiller bancaire", "gestionnaire de sinistre", "credit", "mutuelle"],
+      "titre": ["conseiller bancaire", "charge de clientele", "gestionnaire de sinistre", "conseiller en assurance", "charge d indemnisation", "gestionnaire de contrats"],
+      "description": ["relation client", "ouverture de compte", "credit immobilier", "assurance", "sinistre", "kpi", "conformite", "lcb ft", "crm", "prospection"],
+      "voisins": ["conseiller de vente", "comptable", "charge de recrutement"]
+    },
+    "immobilier": {
+      "termes": ["immobilier", "agent immobilier", "negociateur immobilier", "gestion locative", "transaction immobiliere"],
+      "titre": ["negociateur immobilier", "agent immobilier", "gestionnaire locatif", "charge de transaction", "assistant commercial immobilier"],
+      "description": ["transaction", "mandat", "estimation", "visite", "prospection", "gestion locative", "etat des lieux", "compromis", "honoraires", "carte professionnelle"],
+      "voisins": ["conseiller de vente", "charge de clientele"]
+    },
+    "juridique": {
+      "termes": ["juriste", "juridique", "avocat", "assistant juridique", "paralegal", "droit social"],
+      "titre": ["juriste", "assistant juridique", "paralegal", "charge d affaires juridiques", "juriste droit social"],
+      "description": ["droit social", "droit des affaires", "contrats", "veille juridique", "contentieux", "rgpd", "redaction juridique", "jurisprudence", "conformite"],
+      "voisins": ["assistant administratif", "charge de recrutement", "comptable"]
+    },
+    "achats_approvisionnement": {
+      "termes": ["acheteur", "achats", "approvisionnement", "sourcing", "supply chain", "gestionnaire d approvisionnement"],
+      "titre": ["acheteur", "acheteur indirect", "approvisionneur", "gestionnaire des achats", "supply chain planner"],
+      "description": ["sourcing", "appels d offres", "negociation", "fournisseurs", "delais", "erp", "sap", "budget", "cout", "logistique", "stock"],
+      "voisins": ["magasinier", "controleur de gestion", "chef de projet"]
+    },
+    "chef_de_projet": {
+      "termes": ["chef de projet", "chef de projet digital", "pmo", "gestion de projet", "assistant chef de projet", "product owner", "scrum master"],
+      "titre": ["chef de projet", "chef de projet digital", "assistant chef de projet", "product owner", "scrum master", "pmo"],
+      "description": ["gestion de projet", "planning", "budget", "cahier des charges", "agile", "scrum", "jira", "recette", "coordination", "reporting", "pilotage", "backlog"],
+      "voisins": ["chef de chantier", "consultant", "developpeur"]
+    },
+    "telecommunication": {
+      "termes": ["telecom", "telecommunication", "technicien fibre", "fibre optique", "monteur pylone", "reseaux telecom"],
+      "titre": ["technicien telecom", "technicien fibre optique", "monteur pylone", "technicien d intervention client", "installateur fibre"],
+      "description": ["fibre optique", "cuivre", "raccordement", "soudeuse fibre", "tests optiques", "pylone", "groupe electrogene", "habilitations", "travail en hauteur", "depannage client", "astreinte"],
+      "voisins": ["electricien", "technicien systeme et reseaux", "technicien de maintenance"]
+    },
+    "energie_utilities": {
+      "termes": ["energie", "energies renouvelables", "photovoltaique", "eolien", "collecte des dechets", "assainissement", "station d epuration"],
+      "titre": ["technicien gaz", "agent de reseau", "technicien energies renouvelables", "agent de collecte des dechets", "agent de station d epuration", "technicien photovoltaique"],
+      "description": ["reseau", "gaz", "releve compteurs", "station d epuration", "collecte des dechets", "tri", "photovoltaique", "eolien", "habilitation", "securite", "travail en exterieur"],
+      "voisins": ["electricien", "technicien de maintenance", "agent d entretien"]
+    },
+    "laboratoire_pharma": {
+      "termes": ["laboratoire", "technicien de laboratoire", "preparateur en pharmacie", "biologie", "qualite pharmaceutique"],
+      "titre": ["technicien de laboratoire", "preparateur en pharmacie", "assistant de laboratoire", "technicien de biologie", "operateur pharmaceutique"],
+      "description": ["prelevements", "analyses", "biologie medicale", "bonnes pratiques de laboratoire", "hplc", "microbiologie", "gmp", "pharmacie", "delivrance", "ordonnances", "tracabilite"],
+      "voisins": ["qualiticien", "aide soignant", "agent de production"]
+    },
+    "beaute_esthetique": {
+      "termes": ["coiffeur", "coiffeuse", "esthetique", "estheticienne", "prothesiste ongulaire", "barbier", "spa"],
+      "titre": ["coiffeur", "coiffeuse", "estheticienne", "prothesiste ongulaire", "barbier", "praticien spa", "conseillere de beaute"],
+      "description": ["coiffure", "coloration", "coupe", "soins du visage", "manucure", "epilation", "massage", "vente de produits", "accueil client", "caisse", "hygiene"],
+      "voisins": ["conseiller de vente", "vendeur", "agent d accueil"]
+    },
+    "boulangerie_patisserie": {
+      "termes": ["boulanger", "boulangerie", "patissier", "patisserie", "viennoiserie", "tourier", "chocolatier"],
+      "titre": ["boulanger", "boulangere", "patissier", "tourier", "chocolatier", "ouvrier boulanger", "responsable de fournil"],
+      "description": ["fabrication", "petrissage", "cuisson", "fournil", "levain", "viennoiserie", "chocolat", "haccp", "hygiene alimentaire", "travail de nuit", "cadence"],
+      "voisins": ["boucher", "cuisinier", "vendeur", "agent de production"]
+    },
+    "boucherie_charcuterie": {
+      "termes": ["boucher", "bouchere", "boucherie", "charcutier", "charcuterie", "traiteur"],
+      "titre": ["boucher", "bouchere", "charcutier", "traiteur", "ouvrier boucher", "employe de boucherie"],
+      "description": ["decoupe", "desossage", "charcuterie", "traiteur", "haccp", "hygiene alimentaire", "vitrine", "conseil client", "caisse", "chambre froide", "travail le week end"],
+      "voisins": ["boulanger", "cuisinier", "vendeur", "employe libre service"]
+    }
+  }
+}

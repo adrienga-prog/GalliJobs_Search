@@ -129,5 +129,52 @@ class GeneratedBaremeTests(unittest.TestCase):
         self.assertEqual(detail, "aucun mot-clé")
 
 
+class ExtraKeywordsTests(unittest.TestCase):
+    """Mots-clés venus du lexique métier et des offres déjà collectées."""
+
+    def test_extra_title_scores_below_the_user_terms(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_title=["chauffeur livreur"]
+        )
+        title = generated["title_scores"]
+        self.assertEqual(title["livreur"], scoring.TITLE_TERM_SCORE)
+        self.assertEqual(title["chauffeur livreur"], scoring.TITLE_WORD_SCORE)
+
+    def test_extra_never_outscores_the_user_terms(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_title=["livreur", "Livreur"]
+        )
+        self.assertEqual(
+            generated["title_scores"]["livreur"], scoring.TITLE_TERM_SCORE
+        )
+
+    def test_extra_description_keywords_stay_in_description(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_description=["permis b"]
+        )
+        self.assertEqual(
+            generated["description_scores"]["permis b"], scoring.DESCRIPTION_WORD_SCORE
+        )
+        self.assertNotIn("permis b", generated["title_scores"])
+
+    def test_extra_keywords_are_normalized(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_title=["Chauffeur  Poids-Lourd"]
+        )
+        self.assertIn("chauffeur poids lourd", generated["title_scores"])
+
+    def test_extra_accepts_nothing(self) -> None:
+        self.assertEqual(
+            scoring.generate_from_terms(["livreur"], None, None),
+            scoring.generate_from_terms(["livreur"]),
+        )
+
+    def test_extra_never_adds_penalty_scores(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["livreur"], extra_title=["chef d equipe"], extra_description=["adr"]
+        )
+        self.assertEqual(set(generated), {"title_scores", "description_scores"})
+
+
 if __name__ == "__main__":
     unittest.main()

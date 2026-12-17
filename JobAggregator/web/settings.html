@@ -172,8 +172,8 @@
               <input id="location" type="text" placeholder="France">
             </label>
             <label class="field">
-              <span>Pays (À renseigner pour Indeed et Glassdoor)</span>
-              <select id="country" aria-label="Pays renseigné pour Indeed et Glassdoor"></select>
+              <span>Pays (Indeed / Glassdoor)</span>
+              <select id="country" aria-label="Pays interrogé sur Indeed et Glassdoor"></select>
             </label>
             <label class="field">
               <span>Ville de référence</span>
@@ -188,23 +188,22 @@
               <input id="days" type="number" min="1" max="30">
             </label>
           </div>
+          <fieldset class="field sites-fieldset search-sources-field">
+            <legend>Sources</legend>
+            <div class="site-grid">
+              <label class="check"><input type="checkbox" name="site" value="linkedin"> LinkedIn</label>
+              <label class="check"><input type="checkbox" name="site" value="indeed"> Indeed</label>
+              <label class="check"><input type="checkbox" name="site" value="glassdoor"> Glassdoor</label>
+              <label class="check"><input type="checkbox" name="site" value="hellowork"> HelloWork</label>
+              <label class="check"><input type="checkbox" name="site" value="wttj"> Welcome to the Jungle</label>
+              <label class="check"><input type="checkbox" name="site" value="profilculture"> Profil Culture</label>
+              <label class="check"><input type="checkbox" name="site" value="afjv"> AFJV</label>
+              <label class="check"><input type="checkbox" name="site" value="apec"> APEC</label>
+              <label class="check"><input type="checkbox" name="site" value="jooble"> Jooble</label>
+              <label class="check"><input type="checkbox" name="site" value="artstation"> ArtStation Jobs</label>
+            </div>
+          </fieldset>
         </div>
-
-        <fieldset class="field sites-fieldset">
-          <legend>Sources</legend>
-          <div class="site-grid">
-            <label class="check"><input type="checkbox" name="site" value="linkedin"> LinkedIn</label>
-            <label class="check"><input type="checkbox" name="site" value="indeed"> Indeed</label>
-            <label class="check"><input type="checkbox" name="site" value="glassdoor"> Glassdoor</label>
-            <label class="check"><input type="checkbox" name="site" value="hellowork"> HelloWork</label>
-            <label class="check"><input type="checkbox" name="site" value="wttj"> Welcome to the Jungle</label>
-            <label class="check"><input type="checkbox" name="site" value="profilculture"> Profil Culture</label>
-            <label class="check"><input type="checkbox" name="site" value="afjv"> AFJV</label>
-            <label class="check"><input type="checkbox" name="site" value="apec"> APEC</label>
-            <label class="check"><input type="checkbox" name="site" value="jooble"> Jooble</label>
-            <label class="check"><input type="checkbox" name="site" value="artstation"> ArtStation Jobs</label>
-          </div>
-        </fieldset>
 
         <fieldset id="geo-exclusions" class="field sites-fieldset">
           <legend>Exclusions géographiques</legend>
@@ -292,19 +291,14 @@
             dans son titre, son entreprise ou sa description.
           </p>
         </aside>
-        <div class="grid">
-          <label class="field">
-            <span>Source des mots-clés</span>
-            <select id="keywords-provider">
-              <option value="local">Générateur local (rapide, gratuit)</option>
-              <option value="ai">Assistant IA (synonymes et outils)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Contexte pour l’IA (facultatif)</span>
-            <input id="keywords-context" type="text" spellcheck="false" placeholder="Ex. : archviz, studio, France, temps plein">
-          </label>
-        </div>
+        <p class="hint">
+          Le générateur ne demande aucun réglage : il complète vos termes avec un
+          lexique de métiers livré avec le programme (intitulés proches, outils,
+          permis, certifications). Le vocabulaire de vos offres déjà collectées,
+          quand il y en a, est proposé à part. Rien ne sort de ce PC : relisez
+          les propositions, un clic les ajoute ou les retire.
+        </p>
+        <div id="keyword-suggestions" class="keyword-suggestions" aria-live="polite" hidden></div>
         <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <div class="grid">
           <label class="field">
@@ -315,52 +309,6 @@
             <span>Mots-clés interdits</span>
             <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
           </label>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>🤖 Assistant IA (facultatif)</h2>
-          <div class="inline-actions">
-            <span id="ai-badge" class="badge">…</span>
-            <button type="button" class="cartouche-toggle" data-cartouche-toggle="assistant-ia" aria-controls="cartouche-assistant-ia" aria-expanded="false" aria-label="Afficher l'explication de l'assistant IA" title="Afficher l'explication" hidden>ⓘ</button>
-          </div>
-        </div>
-        <aside class="cartouche" id="cartouche-assistant-ia" data-cartouche="assistant-ia" aria-label="Explication de l'assistant IA">
-          <button type="button" class="cartouche-close" aria-label="Fermer l'explication" title="Fermer">×</button>
-          <p>
-            Le générateur local ne réutilise que les mots de vos termes de
-            recherche. L’assistant IA complète la liste avec les synonymes métier,
-            les intitulés proches et les outils, puis propose des mots-clés
-            interdits. Il faut une clé API (OpenAI, Mistral, Groq, OpenRouter…)
-            ou un serveur local gratuit (Ollama, LM Studio). La clé reste sur ce
-            PC, dans <code>data/ai_api_key.txt</code>, et n’est jamais affichée
-            ensuite.
-          </p>
-        </aside>
-        <div class="grid">
-          <label class="field">
-            <span>Fournisseur</span>
-            <select id="ai-preset"><option value="">Personnalisé…</option></select>
-          </label>
-          <label class="field">
-            <span>Adresse de l’API (compatible OpenAI)</span>
-            <input id="ai-base-url" type="url" spellcheck="false" placeholder="https://api.openai.com/v1">
-          </label>
-          <label class="field">
-            <span>Modèle</span>
-            <input id="ai-model" type="text" spellcheck="false" placeholder="gpt-4o-mini">
-          </label>
-          <label class="field">
-            <span>Clé API (facultative pour un serveur local)</span>
-            <input id="ai-api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="sk-…">
-          </label>
-        </div>
-        <p class="hint status-line"><span>Clé :</span> <span id="ai-key-badge" class="badge">…</span></p>
-        <div class="inline-actions">
-          <button type="button" id="ai-save">Enregistrer et activer</button>
-          <button type="button" id="ai-test">Tester la connexion</button>
-          <span class="hint">Un appel court vérifie l’adresse, la clé et le modèle.</span>
         </div>
       </section>
 
@@ -492,11 +440,37 @@
         <aside class="cartouche" id="cartouche-historique" data-cartouche="historique" aria-label="Explication de l'historique">
           <button type="button" class="cartouche-close" aria-label="Fermer l'explication" title="Fermer">×</button>
           <p>
+            Ces compteurs concernent le profil actif et se cumulent depuis la
+            première collecte : offres déjà vues, nouvelles offres trouvées
+            aujourd'hui, offres envoyées vers Discord et nombre de collectes
+            effectuées.
+          </p>
+          <p>
             Supprimer ce registre signifie que toutes les offres seront
             considérées comme nouvelles au prochain passage.
           </p>
         </aside>
-        <p>Offres déjà vues : <strong id="seen-count">…</strong></p>
+        <div class="history-grid">
+          <div class="history-stat">
+            <span>Offres déjà vues</span>
+            <strong id="seen-count">…</strong>
+          </div>
+          <div class="history-stat">
+            <span>Nouvelles offres aujourd'hui</span>
+            <strong id="seen-today">…</strong>
+          </div>
+          <div class="history-stat history-stat-discord">
+            <span>Envoyées vers Discord</span>
+            <strong id="discord-total">…</strong>
+            <small id="discord-today">…</small>
+          </div>
+          <div class="history-stat">
+            <span>Collectes effectuées</span>
+            <strong id="collections-total">…</strong>
+            <small id="collections-today">…</small>
+          </div>
+        </div>
+        <p class="hint history-last"><span>Dernière collecte :</span> <span id="last-collection">…</span></p>
         <div class="inline-actions">
           <button type="button" id="reset-seen" class="danger">Supprimer l'historique (profil actuel)</button>
           <button type="button" id="reset-seen-all" class="danger">Supprimer l'historique (tous les profils)</button>

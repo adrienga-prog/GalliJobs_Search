@@ -313,12 +313,19 @@ python -m pip install -r requirements.txt</code></pre>
         récupère le titre, la description, la société, le lieu, le télétravail,
         le contrat et le salaire lorsqu’ils sont fournis.</li>
         <li><strong>Termes de recherche</strong> : un terme par ligne. Chaque terme est recherché sur chaque site sélectionné ; il sert à trouver des annonces, pas à les filtrer.</li>
-        <li><strong>Localisation / pays</strong> : « Localisation » est la zone
-recherchée (ville, région ou pays, texte libre). « Pays (À renseigner pour Indeed et
-Glassdoor) » est un menu déroulant des 62 pays gérés par JobSpy : Indeed a un site
-par pays (<code>France</code> → fr.indeed.com) et Glassdoor n’en couvre que 20
-(ailleurs, la source Glassdoor est ignorée, les autres continuent). La valeur est
-enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
+        <li><strong>Localisation</strong> : zone recherchée (ville, région ou
+pays, texte libre).</li>
+        <li><strong>Pays (Indeed / Glassdoor)</strong> : les seuls sites qui
+utilisent un pays. Le menu propose les 62 pays gérés par JobSpy ; il reste par
+défaut sur <strong>Automatique (déduit de la localisation)</strong>. Dans ce
+cas, nommez le pays dans la localisation (<code>Allemagne</code>,
+<code>Belgique</code>, <code>Berlin, Allemagne</code>…) pour changer de site
+national ; une ville française comme <code>Paris</code> utilise le site
+français (fr.indeed.com) et, sans pays reconnaissable, le site français est
+utilisé. Choisissez un pays dans le menu uniquement pour forcer un site
+précis (par exemple <code>Suisse</code> avec une localisation
+<code>Genève</code>). Glassdoor ne couvre que 20 pays : ailleurs, la source
+est ignorée et les autres continuent.</li>
         <li><strong>Ville de référence</strong> : ville depuis laquelle la distance des offres est calculée. La valeur standard est <code>Marseille</code>.</li>
         <li><strong>Distance max</strong> : rayon accepté autour de la ville de référence, de 0 à 2 000 km (2 000 km couvre toute la France métropolitaine).</li>
         <li><strong>Ancienneté max</strong> : nombre de jours pendant lesquels une offre est encore recherchée.</li>
@@ -357,8 +364,7 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <ul>
         <li><strong>Mots-clés autorisés supplémentaires</strong> : un mot-clé par ligne, normalisé automatiquement (minuscules, sans accents). La liste peut rester vide.</li>
         <li><strong>Mots-clés interdits</strong> : rejettent une offre dès qu’un mot apparaît dans son titre, son entreprise ou sa description.</li>
-        <li><strong>Générer les mots-clés</strong> : le bouton remplit les deux listes à partir des termes de recherche. La liste <em>Source des mots-clés</em> choisit le générateur local (gratuit, hors ligne) ou l’assistant IA, qui ajoute synonymes, outils et mots-clés interdits. Le générateur complète la liste existante sans l’effacer.</li>
-        <li><strong>Assistant IA</strong> (facultatif) : carte dédiée avec fournisseur, adresse de l’API compatible OpenAI, modèle et clé. Ollama et LM Studio fonctionnent sans clé ; une clé OpenAI, Mistral, Groq ou OpenRouter reste sur ce PC (<code>data/ai_api_key.txt</code>).</li>
+        <li><strong>Générer les mots-clés</strong> : le bouton remplit la liste des mots-clés autorisés à partir des termes de recherche, sans réglage et sans connexion Internet : un lexique de 57 familles de métiers complète vos termes avec les intitulés proches, les outils, permis et certifications (livraison légère et transport routier sont deux familles distinctes : un livreur de pizza ne reçoit ni CACES ni FIMO), puis le vocabulaire des offres déjà collectées par le profil est proposé à part. Les propositions s’affichent en pastilles groupées par origine : celles en pointillés (métiers proches, vocabulaire de vos offres) élargissent le filtre et ne sont retenues que si vous cliquez dessus ; un second clic les retire. Il ne propose ni mots-clés interdits ni malus : ces listes restent à votre main. Le générateur complète la liste existante sans l’effacer.</li>
         <li><strong>Types de contrat acceptés</strong> : CDI, CDD, freelance, stage, intérim, alternance. Le contrat est déduit du titre (« Graphiste CDI »), sinon de la description, sinon du type fourni par la plateforme.</li>
         <li><strong>Durée du travail</strong> : temps plein, temps partiel (« temps partiel », « mi-temps », type de la plateforme).</li>
         <li><strong>Télétravail</strong> : pas de télétravail, partiel (hybride), complet (100 % télétravail). Le mode vient du champ de la plateforme puis, à défaut, du texte de l’annonce.</li>
@@ -633,11 +639,24 @@ enregistrée sous son nom officiel, ce qui évite toute erreur de saisie.</li>
       <h2>Fichiers et résultats</h2>
       <h3>Historique</h3>
       <p>
-        La carte <strong>Historique</strong> propose deux actions :
+        La carte <strong>Historique</strong> affiche les compteurs cumulés du
+        profil actif : <strong>offres déjà vues</strong>,
+        <strong>nouvelles offres trouvées aujourd’hui</strong> (découvertes par
+        la ou les collectes du jour), <strong>offres envoyées vers Discord</strong>
+        (total et détail du jour), <strong>nombre de collectes effectuées</strong>
+        (total et détail du jour) et la date de la
+        <strong>dernière collecte</strong> avec son bilan.
+      </p>
+      <p>
+        Ces totaux proviennent du journal cumulatif
+        <code>data/run_history.jsonl</code>, alimenté à la fin de chaque
+        collecte ; il n’est jamais vidé, contrairement au résumé du panneau
+        « Collecte ». La carte propose aussi deux actions :
         <strong>Supprimer l’historique (profil actuel)</strong> et
         <strong>Supprimer l’historique (tous les profils)</strong>. Les deux
         demandent une confirmation. Après suppression, les offres concernées
-        seront considérées comme nouvelles au prochain passage.
+        seront considérées comme nouvelles au prochain passage ; les compteurs
+        de collectes et d’envois Discord, eux, restent inchangés.
       </p>
       <table class="manual-table">
         <thead>

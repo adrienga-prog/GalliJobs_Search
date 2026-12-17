@@ -40,12 +40,14 @@ from urllib.parse import urlsplit
 from jobspy.model import Site
 
 import activity
-import ai_assist
 import config
+import corpus_keywords
 import debug_log
 import discord_sender
 import filters
+import lexicon
 import profiles
+import run_history
 import run_state
 import run_summary
 import scheduling
@@ -119,17 +121,52 @@ IMAGE_FILES = {
 }
 
 
-def _seen_count(path: Path | None = None) -> int:
-    """Nombre d'offres dans un jobs_seen.json (profil actif par défaut)."""
+def _seen_stats(path: Path | None = None) -> dict[str, int]:
+    """Compteurs d'un jobs_seen.json (profil actif par défaut).
+
+    ``total`` : offres du registre. ``today`` : offres dont ``first_seen`` est
+    la date du jour, c'est-à-dire découvertes par la ou les collectes du jour.
+    """
     path = path or config.JOBS_SEEN_JSON
+    stats = {"total": 0, "today": 0}
     if not path.exists():
-        return 0
+        return stats
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return 0
+        return stats
     jobs = data.get("jobs") if isinstance(data, dict) else None
-    return len(jobs) if isinstance(jobs, dict) else 0
+    if not isinstance(jobs, dict):
+        return stats
+    today = datetime.now().strftime("%Y-%m-%d")
+    stats["total"] = len(jobs)
+    stats["today"] = sum(
+        1
+        for entry in jobs.values()
+        if isinstance(entry, dict) and str(entry.get("first_seen") or "") == today
+    )
+    return stats
+
+
+def _seen_count(path: Path | None = None) -> int:
+    """Nombre d'offres dans un jobs_seen.json (profil actif par défaut)."""
+    return _seen_stats(path)["total"]
+
+
+def _history_payload(slug: str) -> dict:
+    """Statistiques du panneau « Historique » pour un profil.
+
+    Le journal cumulatif (run_history.jsonl) fait foi. Tant qu'aucune collecte
+    n'y figure — cas d'une mise à jour récente —, le résumé de la dernière
+    collecte sert de repli pour ne pas afficher des compteurs à zéro.
+    """
+    stats = run_history.summarize(slug)
+    if stats["collections"]:
+        return stats
+    latest = run_summary.read()
+    if latest and profiles.slugify(str(latest.get("profile") or "")) == slug:
+        return run_history.summarize_items([latest])
+    return stats
 
 
 def _read_webhook() -> str:
@@ -225,9 +262,13 @@ def status_payload() -> dict:
                 }
             )
 
+    seen = _seen_stats()
+
     return {
-        "seen_count": _seen_count(),
+        "seen_count": seen["total"],
+        "seen_today": seen["today"],
         "seen_file_exists": config.JOBS_SEEN_JSON.exists(),
+        "history": _history_payload(profiles.slugify(STATE["profile"])),
         "webhook_configured": webhook_configured,
         "apec_cookie_configured": bool(
             _read_apec_cookie()
@@ -776,66 +817,86 @@ def merge_keywords(*groups: object) -> list[str]:
     return merged
 
 
-def generate_keywords(
-    terms: list[str],
-    provider: str = "local",
-    context: str = "",
-    reject: object = None,
-    existing: object = None,
-) -> dict:
-    """Génère les mots-clés du profil : local, IA, ou IA avec repli local.
+def keyword_suggestions(terms: list[str]) -> dict:
+    """Mots-clés complémentaires, sans configuration : lexique + vos offres.
 
-    Renvoie {"keywords", "reject_keywords", "source", "model", "warnings"}.
+    Le lexique métier est livré avec le programme ; les offres sont celles
+    déjà collectées par le profil actif (facultatives). Chaque origine a sa
+    liste — « titre » (intitulés proches), « description » (outils, permis,
+    certifications), « voisins » (métiers proches) et « offres » (vocabulaire
+    appris dans les annonces) — et `sources` donne les effectifs affichés par
+    l'interface.
+    """
+    related = lexicon.suggestions(terms)
+    from_corpus = corpus_keywords.suggestions(terms)
+    return {
+        "titre": related["titre"],
+        "description": related["description"],
+        "voisins": related["voisins"],
+        "offres": from_corpus,
+        "sources": {
+            "lexique": len(related["titre"]) + len(related["description"]),
+            "voisins": len(related["voisins"]),
+            "offres": len(from_corpus),
+        },
+    }
+
+
+# Origines proposées par le générateur, dans l'ordre d'affichage. Seules les
+# deux premières sont retenues d'office : les métiers proches et le vocabulaire
+# des annonces élargissent le filtre, donc l'utilisateur les coche lui-même.
+KEYWORD_GROUPS = (
+    ("titre", "Intitulés proches"),
+    ("description", "Outils, permis, certifications"),
+    ("voisins", "Métiers proches (élargissent la recherche)"),
+    ("offres", "Repérés dans vos offres (à vérifier)"),
+)
+SELECTED_KEYWORD_GROUPS = frozenset({"titre", "description"})
+
+
+def generate_keywords(terms: list[str], existing: object = None) -> dict:
+    """Mots-clés autorisés du profil : lexique métier + offres déjà vues.
+
+    Aucun réglage, aucun appel réseau : le générateur s'appuie uniquement sur
+    le lexique métier embarqué et sur les offres déjà collectées du profil.
+    Renvoie {"keywords", "groups", "reject_keywords", "source", "warnings",
+    "sources"} ; `groups` liste les propositions par origine, avec la
+    sélection par défaut de chacune (`selected`).
     Les mots-clés déjà saisis (`existing`) sont toujours conservés : le
     générateur complète la liste, il ne l'écrase pas.
+    Seuls les mots-clés autorisés sont produits : « reject_keywords » reste
+    toujours vide et les malus ne sont jamais touchés (listes manuelles).
     Lève ValueError quand aucune liste exploitable n'est produite.
     """
-    provider = (provider or "local").strip().lower()
-    reject_keywords = _clean_keywords(reject)
+    related = keyword_suggestions(terms)
     local = scoring.generate_keywords_from_terms(terms)
-    keep = merge_keywords(local, existing)
-
-    if provider != "ai":
-        if not keep:
-            raise ValueError(
-                "Les termes de recherche ne contiennent aucun mot exploitable "
-                "pour les mots-clés."
-            )
-        return {
-            "keywords": keep,
-            "reject_keywords": [],
-            "source": "local",
-            "model": None,
-            "warnings": [],
+    groups = [
+        {
+            "key": key,
+            "label": label,
+            "selected": key in SELECTED_KEYWORD_GROUPS,
+            "keywords": related[key],
         }
-
-    warnings: list[str] = []
-    ai_keywords: list[str] = []
-    ai_reject: list[str] = []
-    model: str | None = None
-    try:
-        generated = ai_assist.generate_keywords(
-            terms, context=context, reject=reject_keywords, existing=keep
-        )
-        ai_keywords = generated["keywords"]
-        ai_reject = generated["reject_keywords"]
-        model = ai_assist.load_settings()["model"]
-    except (ai_assist.AIAssistError, OSError) as exc:
-        warnings.append(f"Assistant IA indisponible : {exc}")
-
-    keywords = merge_keywords(keep, ai_keywords)
-    if not keywords:
-        if warnings:
-            raise ValueError(warnings[0])
+        for key, label in KEYWORD_GROUPS
+        if related[key]
+    ]
+    keep = merge_keywords(
+        local,
+        *[group["keywords"] for group in groups if group["selected"]],
+        existing,
+    )
+    if not keep:
         raise ValueError(
-            "L'IA n'a proposé aucun mot-clé exploitable pour ces termes."
+            "Les termes de recherche ne contiennent aucun mot exploitable "
+            "pour les mots-clés."
         )
     return {
-        "keywords": keywords,
-        "reject_keywords": ai_reject,
-        "source": "ai" if ai_keywords else "local",
-        "model": model if ai_keywords else None,
-        "warnings": warnings,
+        "keywords": keep,
+        "groups": groups,
+        "reject_keywords": [],
+        "source": "local",
+        "warnings": [],
+        "sources": related["sources"],
     }
 
 
@@ -905,12 +966,19 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             "et « Ignorer la Corse »."
         )
 
+    # Le pays n'est plus demandé dans l'interface : il découle de la
+    # localisation (« Allemagne » -> germany, « Paris » -> france). Une valeur
+    # envoyée explicitement (API, profil importé) reste prioritaire.
     country_indeed = str(search.get("country_indeed", "")).strip()
-    if not config.normalize_indeed_country(country_indeed):
-        errors.append(
-            "Pays pour Indeed non reconnu : indiquez un pays supporté par "
-            "JobSpy (france, belgium, switzerland, uk, usa…)."
-        )
+    if country_indeed:
+        country_indeed = config.normalize_indeed_country(country_indeed)
+        if not country_indeed:
+            errors.append(
+                "Pays pour Indeed non reconnu : indiquez un pays supporté par "
+                "JobSpy (france, belgium, switzerland, uk, usa…)."
+            )
+    else:
+        country_indeed = config.indeed_country_for_location(location)
 
     title_keywords = _clean_keywords(filter_values.get("title_keywords"))
 
@@ -963,8 +1031,7 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             "sites": sites,
             "search_terms": search_terms,
             "location": location,
-            "country_indeed": config.normalize_indeed_country(country_indeed)
-            or country_indeed,
+            "country_indeed": country_indeed,
             "distance_km": _clamp_int(
                 search.get("distance_km"),
                 50,
@@ -1173,8 +1240,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(run_status())
         elif path == "/api/debug":
             self._send_json(debug_log.status())
-        elif path == "/api/ai":
-            self._send_json(ai_assist.public_state())
         elif path == "/api/ui":
             self._send_json(ui_theme.public_state())
         elif path == "/debug.log":
@@ -1263,50 +1328,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 return
             logger.info("Personnalisation réinitialisée")
             self._send_json(state)
-            return
-
-        if self.path == "/api/ai":
-            try:
-                state = ai_assist.save_settings(
-                    base_url=payload.get("base_url"),
-                    model=payload.get("model"),
-                    timeout_seconds=payload.get("timeout_seconds"),
-                )
-            except ValueError as exc:
-                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
-                return
-            except OSError as exc:
-                self._send_json(
-                    {"errors": [f"Réglages IA non enregistrés : {exc}"]},
-                    HTTPStatus.INTERNAL_SERVER_ERROR,
-                )
-                return
-            if "api_key" in payload:
-                try:
-                    state = ai_assist.save_api_key(payload.get("api_key"))
-                except OSError as exc:
-                    self._send_json(
-                        {"errors": [f"Clé API non enregistrée : {exc}"]},
-                        HTTPStatus.INTERNAL_SERVER_ERROR,
-                    )
-                    return
-            logger.info(
-                "Assistant IA : %s (modèle %s).",
-                "prêt" if state["ready"] else "à configurer",
-                state["model"],
-            )
-            self._send_json(state)
-            return
-
-        if self.path == "/api/ai/test":
-            try:
-                answer = ai_assist.test_connection()
-            except ai_assist.AIAssistError as exc:
-                logger.warning("Test de l'assistant IA : %s", exc)
-                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_GATEWAY)
-                return
-            logger.info("Test de l'assistant IA : OK.")
-            self._send_json({"ok": True, "message": answer})
             return
 
         if self.path == "/api/run/all":
@@ -1641,26 +1662,22 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                 )
                 return
-            provider = str(payload.get("provider") or "local").strip().lower()
-            context = str(payload.get("context") or "").strip()[:600]
             try:
                 result = generate_keywords(
                     terms,
-                    provider=provider,
-                    context=context,
-                    reject=payload.get("reject_keywords"),
                     existing=payload.get("current_keywords"),
                 )
             except ValueError as exc:
                 self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
                 return
             logger.info(
-                "Mots-clés générés (%s) depuis %s terme(s) : %s autorisé(s), "
-                "%s interdit(s).",
+                "Mots-clés générés (%s) depuis %s terme(s) : %s autorisé(s) "
+                "(lexique : %s, offres : %s).",
                 result["source"],
                 len(terms),
                 len(result["keywords"]),
-                len(result["reject_keywords"]),
+                result["sources"]["lexique"],
+                result["sources"]["offres"],
             )
             self._send_json(result)
             return
@@ -1680,7 +1697,14 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                 )
                 return
-            generated = scoring.generate_from_terms(terms)
+            related = keyword_suggestions(terms)
+            generated = scoring.generate_from_terms(
+                terms,
+                # Le vocabulaire des annonces reste un appoint au barème :
+                # il ne prend jamais la place des termes saisis.
+                extra_title=merge_keywords(related["titre"], related["offres"]),
+                extra_description=related["description"],
+            )
             if not generated["title_scores"]:
                 self._send_json(
                     {
@@ -1696,12 +1720,14 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 return
             logger.info(
                 "Scoring généré depuis %s terme(s) : %s mot(s)-clé(s) titre, "
-                "%s en description.",
+                "%s en description (lexique : %s, offres : %s).",
                 len(terms),
                 len(generated["title_scores"]),
                 len(generated["description_scores"]),
+                related["sources"]["lexique"],
+                related["sources"]["offres"],
             )
-            self._send_json({"scoring": generated})
+            self._send_json({"scoring": generated, "sources": related["sources"]})
             return
 
         if self.path == "/api/discord-test":

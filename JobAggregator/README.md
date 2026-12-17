@@ -40,6 +40,7 @@ Le passage en version finale se fera explicitement en `1.0.0`.
 | `v0.1.2` | générateur de mots-clés optimisé (acronymes `3d`, `cgi`…, pluriels) et assistant IA facultatif (API compatible OpenAI, Ollama / LM Studio) |
 | `v0.1.3` | retrait définitif de la source France Travail (site, identifiants OAuth2, réglages et secrets) |
 | `v0.1.4` | backoffice `/admin` : personnalisation des textes et des couleurs de l'interface, sans toucher au code |
+| `v0.1.5` | statistiques cumulées dans le panneau « Historique » (offres envoyées, collectes, nouvelles offres, offres déjà vues), retrait de l'assistant IA (générateur de mots-clés 100 % local) et mots-clés proposés en pastilles groupées par origine, famille routière séparée de la livraison légère |
 
 Le numéro est reporté dans `GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
@@ -57,7 +58,8 @@ JobAggregator/
 ├── filters.py          # étape 3 : filtrage des offres
 ├── geo_filter.py       # étape 3b : exclusions DOM/Corse + filtre de distance
 ├── scoring.py          # étape 4 : score + tri
-├── ai_assist.py        # assistant IA facultatif (génération de mots-clés, API compatible OpenAI)
+├── lexicon.py          # lexique métier embarqué (mots-clés sans configuration)
+├── corpus_keywords.py  # mots-clés appris dans les offres déjà collectées
 ├── seen.py             # étape 5 : offres déjà vues
 ├── discord_sender.py   # étape 6 : envoi Discord via webhook
 ├── activity.py         # journal d'activité des événements et erreurs (par profil)
@@ -65,8 +67,10 @@ JobAggregator/
 ├── analyze_linkedin_429.py # analyse des 429 LinkedIn (rapport + CSV)
 ├── run_state.py        # état des collectes (interface + tâches planifiées, panneau masqué)
 ├── run_summary.py      # compteurs de la dernière collecte (et par profil)
+├── run_history.py      # journal cumulatif des collectes (statistiques de l'historique)
 ├── profiles.py         # profils de recherche (3D, Drone...)
 ├── profile_templates/  # modèles livrés (exemple) — versionnés, sans données
+├── lexique/            # lexique métier livré (métiers_fr.json, 57 familles)
 ├── webapp.py           # interface web locale des réglages (API JSON)
 ├── ui_theme.py         # personnalisation de l'interface (backoffice : couleurs et textes)
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
@@ -93,6 +97,7 @@ JobAggregator/
 │   ├── run_state.json # état de la dernière collecte (en cours, terminée, masquée)
 │   ├── run_summary.json # compteurs de la dernière collecte
 │   ├── run_summaries.json # dernier résumé de chaque profil (collecte « tous les profils »)
+│   ├── run_history.jsonl # une ligne par collecte terminée (statistiques cumulées)
 │   ├── linkedin_probe.jsonl # mesures des recherches LinkedIn (429, tentatives, délais)
 │   └── profiles/       # profils personnels (jamais versionnés)
 │       └── exemple/    # profil d'exemple livré (créé au 1er démarrage)
@@ -178,7 +183,12 @@ python -m unittest discover -s tests -v
 Ils vérifient le matching en limites de mots (`3d` vs `3DEXPERIENCE`), le
 calcul Haversine, les offres dans/hors rayon, le télétravail complet, les
 offres hybrides et les villes inconnues, ainsi que le mapping des quatre
-sources (WTTJ, Profil Culture, AFJV, APEC, Jooble, ArtStation).
+sources (WTTJ, Profil Culture, AFJV, APEC, Jooble, ArtStation). Le générateur
+de mots-clés a ses propres tests : lexique métier (`test_lexicon.py`),
+apprentissage sur les offres (`test_corpus_keywords.py`) et fusion côté
+interface (`test_webapp_keywords.py`), sur des profils temporaires. Les
+compteurs cumulés du panneau « Historique » sont couverts par
+`test_run_history.py` et `test_webapp_history.py`.
 
 ## Lancer la collecte
 
@@ -487,11 +497,13 @@ Elle permet de régler :
   propres réglages, son historique et son webhook ; les **quatre premiers
   profils créés** apparaissent comme **profils favoris** au-dessus du sélecteur
   et permettent de basculer directement sur l’un d’eux ;
-- **Recherche** : **termes de recherche**, localisation,
-  **pays interrogé par Indeed et Glassdoor** (menu déroulant des 62 pays gérés
-  par JobSpy, en français : France, Belgique, Suisse… ; Indeed a un site par
-  pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement ignorée),
-  sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
+- **Recherche** : **termes de recherche**, localisation, **pays interrogé
+  par Indeed et Glassdoor** (menu des 62 pays gérés par JobSpy, par défaut
+  « Automatique (déduit de la localisation) » : « Allemagne » ou « Berlin,
+  Allemagne » interroge le site allemand, une ville française comme « Paris »
+  le site français ; le menu ne sert qu'à forcer un pays précis ; Indeed a un
+  site par pays, Glassdoor n'en couvre que 20 — ailleurs elle est simplement
+  ignorée), sites (LinkedIn, Indeed, Glassdoor, HelloWork, Welcome to the Jungle, Profil
   Culture, AFJV, APEC, Jooble, ArtStation Jobs), **ville de
   référence**, **distance max** (le rayon est
   calculé depuis cette ville pour les offres non télétravaillées), ancienneté
@@ -530,8 +542,11 @@ Elle permet de régler :
 - **Discord** : score minimum, pause entre messages et **URL du webhook
   propre au profil** (un salon par recherche) ; toutes les offres retenues
   sont envoyées, sans limite de nombre ;
-- **Historique** : nombre d'offres déjà vues et boutons **Supprimer
-  l'historique (profil actuel)** / **(tous les profils)**, avec confirmation ;
+- **Historique** : compteurs cumulés du profil actif — offres déjà vues,
+  nouvelles offres trouvées aujourd'hui, offres envoyées vers Discord (avec
+  le détail du jour), nombre de collectes effectuées et date de la dernière
+  collecte — puis boutons **Supprimer l'historique (profil actuel)** /
+  **(tous les profils)**, avec confirmation ;
 - **Journal d'activité** : en bas de page, un tableau propre au profil
   affiche les événements importants : nouvelles annonces trouvées et envois
   Discord (niveau **info**, vert), avertissements et erreurs (site
@@ -563,40 +578,48 @@ L'interface écoute uniquement sur `127.0.0.1` : elle
 n'est pas accessible depuis le réseau et ne doit pas être exposée telle
 quelle (pas d'authentification).
 
-### Générateur de mots-clés (local ou IA)
+### Générateur de mots-clés (automatique, hors ligne)
 
-Dans la carte **Filtre de pertinence**, la liste **Source des mots-clés**
-propose deux générateurs :
+Dans la carte **Filtre de pertinence**, le bouton **Générer les mots-clés**
+ne demande aucun réglage et n'envoie rien sur Internet. Il reprend d'abord
+les termes de recherche (mots vides et mentions de contrat retirés, acronymes
+courts comme `3d`, `cgi`, `vfx`, `ue5` compris, pluriel évident ramené au
+singulier), puis les complète avec deux sources locales :
 
-- **Générateur local** (par défaut, gratuit, hors ligne) : il reprend les
-  termes de recherche, retire les mots vides et les mentions de contrat
-  (`H/F`, `CDI`…) puis ajoute chaque terme complet et ses mots significatifs
-  (acronymes courts comme `3d`, `cgi`, `vfx`, `ue5` compris). Le pluriel
-  évident ajoute son singulier. La liste déjà saisie n'est jamais effacée :
-  le générateur **complète** les mots-clés existants ;
-- **Assistant IA** (facultatif) : il envoie les termes de recherche (et le
-  contexte libre du champ voisin) à un modèle de langage qui propose des
-  synonymes métier, des intitulés proches et des outils, plus une liste de
-  **mots-clés interdits** ajoutée au champ correspondant. La fusion avec le
-  générateur local est automatique ; si l'IA est injoignable, l'interface
-  retombe sur le local et affiche l'avertissement.
+- le **lexique métier embarqué** (`lexique/metiers_fr.json`, 57 familles de
+  métiers : transport, bâtiment, propreté, informatique, santé…) : une
+  famille se déclenche sur les termes saisis et fournit les intitulés
+  proches, les outils, permis et certifications (`chauffeur livreur`,
+  `permis b`, `scooter`, `3ds max`, `vray`…). Le déclencheur le plus précis
+  l'emporte : « conducteur de travaux » n'entraîne pas les mots-clés du
+  transport, « chauffeur routier » ceux de la livraison légère, et
+  inversement ; les variantes de genre sont couvertes
+  (« chauffeur » ↔ « chauffeuse ») ;
+- les **offres déjà collectées** du profil (`jobs_deduped.csv`) : les
+  groupes de 1 à 3 mots qui reviennent dans les intitulés, en écartant les
+  entreprises, les villes, les mentions de contrat, le vocabulaire présent
+  dans plus de 60 % des annonces et les intitulés propres à une seule
+  entreprise. Cette source reste muette tant que le profil n'a pas collecté
+  d'offres ;
+- la liste déjà saisie n'est jamais effacée : le générateur **complète**
+  les mots-clés existants et n'ajoute que ceux qui manquent.
 
-L'assistant se configure dans la carte **Assistant IA** : fournisseur
-(OpenAI, Mistral, Groq, OpenRouter…) ou serveur local gratuit (**Ollama**,
-**LM Studio**), adresse de l'API compatible OpenAI, modèle et clé. La clé
-n'est jamais renvoyée à la page : elle est conservée dans
-`data/ai_api_key.txt` (ignoré par Git), ou lue dans la variable
-d'environnement `GALLIJOBS_AI_API_KEY` (prioritaire). Le bouton **Tester la
-connexion** vérifie l'adresse, la clé et le modèle. Exemple gratuit avec
-Ollama :
+Les propositions s'affichent ensuite en pastilles cliquables, groupées par
+origine : **intitulés proches** et **outils, permis, certifications** sont
+retenus d'office ; **métiers proches** et **repérés dans vos offres** restent
+en pointillés, car ils élargissent le filtre (un mot dans le titre suffit à
+accepter une annonce) : un clic les ajoute, un second les retire. Rien n'est
+imposé, et le bruit d'une famille voisine (CACES, FIMO, permis CE pour un
+livreur de pizza) n'entre jamais dans la liste sans validation.
 
-```powershell
-ollama pull mistral
-ollama serve
-```
+Le même duo (lexique + offres) alimente le bouton **Générer un scoring** : les
+mots-clés trouvés valent 25 points en titre et 10 en description, contre 50 et
+15 pour les termes saisis, qui restent prioritaires.
 
-puis, dans l'interface : fournisseur **Ollama (local, gratuit)**,
-`http://127.0.0.1:11434/v1` et modèle `mistral` (aucune clé).
+Le générateur ne remplit que la liste des **mots-clés autorisés** : il ne
+propose **jamais** de mots-clés interdits ni de malus, et ne modifie pas ces
+listes. Le filtrage reste donc entièrement sous votre contrôle, sans appel
+réseau, sans compte ni clé d'API.
 
 ## Backoffice (textes et couleurs)
 
@@ -771,10 +794,13 @@ n'importe quel métier). Le barème vit dans le bloc `scoring` de
   et produit le barème titre + description — un terme vaut 50 pts dans le
   titre et 15 pts en description, ses mots significatifs 25 et 10 pts, la
   mention de contrat finale (« H/F », « CDI ») est retirée, les mots vides
-  (« de », « pour »...) sont ignorés et un pluriel ajoute son singulier. Les
-  malus ne sont pas générés (ils restent à la main) et **les termes de
-  recherche doivent être renseignés** pour que le générateur travaille :
-  sinon l'interface affiche un avertissement et rien n'est modifié.
+  (« de », « pour »...) sont ignorés et un pluriel ajoute son singulier. Il y
+  ajoute les mots-clés du **lexique métier embarqué** et des **offres déjà
+  collectées** (25 pts en titre, 10 en description) : le métier est reconnu
+  même quand les termes saisis sont rares dans les intitulés. Les malus ne
+  sont pas générés (ils restent à la main) et **les termes de recherche
+  doivent être renseignés** pour que le générateur travaille : sinon
+  l'interface affiche un avertissement et rien n'est modifié.
 
 Exemple : pour les termes `ménage`, `femme de ménage`, `technicien de
 surface`, le générateur produit `femme de menage: 50`, `menage: 50`,
@@ -810,6 +836,26 @@ vide.
 Limites connues : si le titre change trop entre deux collectes (ex.
 « Concept Artist (m|f|d) » puis « (h|f) »), l'offre est considérée comme
 nouvelle ; une republication avec une date identique n'est pas détectée.
+
+### Compteurs du panneau « Historique »
+
+La carte **Historique** de l'interface affiche, pour le profil actif :
+
+| Compteur | Source |
+|---|---|
+| Offres déjà vues | `jobs_seen.json` (taille du registre) |
+| Nouvelles offres aujourd'hui | `jobs_seen.json` (`first_seen` = date du jour) |
+| Envoyées vers Discord (+ aujourd'hui) | `data/run_history.jsonl` |
+| Collectes effectuées (+ aujourd'hui) | `data/run_history.jsonl` |
+
+`run_history.jsonl` est un **journal cumulatif** : `main.py` y ajoute une
+ligne JSON à la fin de chaque collecte (profil, horodatage, offres trouvées,
+nouvelles, repostées, envoyées à Discord, échecs). Contrairement à
+`run_summary.json`, il n'est jamais vidé au lancement d'un nouveau lot : les
+totaux restent donc justes. Une ligne illisible est ignorée sans casser les
+suivantes. Avant la première collecte enregistrée dans ce journal, le panneau
+affiche à titre indicatif le dernier `run_summary.json` du profil. Supprimer
+l'historique des offres (`jobs_seen.json`) ne remet pas ces compteurs à zéro.
 
 ## Discord (étape 6)
 

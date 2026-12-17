@@ -40,6 +40,7 @@ import discord_sender
 import filters
 import geo_filter
 import profiles
+import run_history
 import run_state
 import run_summary
 import scoring
@@ -566,6 +567,20 @@ def main() -> None:
             "discord_failed": failed_count,
             "discord_min_score": config.DISCORD_MIN_SCORE,
             "sites": sites_count,
+        },
+    )
+
+    # Journal cumulatif des collectes (panneau « Historique » de l'interface) :
+    # run_summary.json est écrasé à chaque passage, ce fichier s'ajoute.
+    run_history.record(
+        config.PROFILE_NAME,
+        {
+            "offers_found": len(raw_jobs),
+            "offers_retained": len(tracked_jobs),
+            "new_offers": new_count,
+            "reposted_offers": reposted_count,
+            "discord_sent": sent_count,
+            "discord_failed": failed_count,
         },
     )
 

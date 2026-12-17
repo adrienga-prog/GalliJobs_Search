@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 let profilesState = { profiles: [], current: null, enabled: {} };
 let countriesState = [];
+let countrySelection = "";
 let runRunning = false;
 let runPollTimer = null;
 let runLastSignature = "";
@@ -114,8 +115,6 @@ async function applyUiTheme() {
     // Stockage local indisponible : la personnalisation reste appliquée.
   }
 }
-// État de l'assistant IA (réglages globaux, communs à tous les profils).
-let aiState = null;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -527,6 +526,75 @@ function setKeywordLines(values) {
   );
 }
 
+// Dernières propositions du générateur : affichées en pastilles cliquables.
+// Le textarea reste la seule source de vérité, une pastille ne fait que
+// l'ajouter ou la retirer.
+let keywordGroupsState = [];
+
+function keywordLineSet() {
+  return new Set(lines($("keywords")).map(normalizeSearchText).filter(Boolean));
+}
+
+function toggleKeywordLine(keyword) {
+  const textarea = $("keywords");
+  const wanted = normalizeSearchText(keyword);
+  const current = lines(textarea);
+  const kept = current.filter((line) => normalizeSearchText(line) !== wanted);
+  if (kept.length === current.length) {
+    kept.push(keyword);
+  }
+  setLines(textarea, kept);
+  refreshSavedState();
+}
+
+function renderKeywordSuggestions() {
+  const container = $("keyword-suggestions");
+  if (!container) return;
+  const groups = (keywordGroupsState || []).filter(
+    (group) => (group.keywords || []).length
+  );
+  container.innerHTML = "";
+  container.hidden = !groups.length;
+  if (!groups.length) return;
+
+  const caption = document.createElement("p");
+  caption.className = "hint keyword-suggestions-hint";
+  caption.textContent =
+    "Propositions du générateur : cliquez sur un mot-clé pour l’ajouter ou le " +
+    "retirer de la liste ci-dessous.";
+  container.appendChild(caption);
+
+  const active = keywordLineSet();
+  groups.forEach((group) => {
+    const block = document.createElement("div");
+    block.className = "keyword-group";
+
+    const label = document.createElement("span");
+    label.className = "keyword-group-label";
+    label.textContent = group.label || group.key;
+    block.appendChild(label);
+
+    const tags = document.createElement("div");
+    tags.className = "keyword-tags";
+    (group.keywords || []).forEach((keyword) => {
+      const on = active.has(normalizeSearchText(keyword));
+      const tag = document.createElement("button");
+      tag.type = "button";
+      tag.className = "keyword-tag keyword-toggle";
+      tag.classList.toggle("is-active", on);
+      tag.setAttribute("aria-pressed", on ? "true" : "false");
+      tag.textContent = keyword;
+      tag.addEventListener("click", () => {
+        toggleKeywordLine(keyword);
+        renderKeywordSuggestions();
+      });
+      tags.appendChild(tag);
+    });
+    block.appendChild(tags);
+    container.appendChild(block);
+  });
+}
+
 function fill(settings) {
   const search = settings.search;
   document.querySelectorAll('input[name="site"]').forEach((checkbox) => {
@@ -535,7 +603,7 @@ function fill(settings) {
 
   setLines($("terms"), search.search_terms);
   $("location").value = search.location;
-  setCountry(search.country_indeed);
+  setCountry(search.country_indeed, search.location);
   $("distance").value = search.distance_km;
   $("reference-city").value = search.reference_city || "Marseille";
   $("days").value = Math.max(1, Math.round((search.hours_old || 168) / 24));
@@ -555,6 +623,8 @@ function fill(settings) {
     ...(filters.title_keywords || []),
     ...(filters.description_keywords || []),
   ]);
+  keywordGroupsState = [];
+  renderKeywordSuggestions();
   setLines(
     $("reject-keywords"),
     unique([
@@ -600,6 +670,7 @@ function collect() {
       ),
       search_terms: lines($("terms")),
       location: $("location").value,
+      // Vide = « Automatique » : le serveur déduit le pays de la localisation.
       country_indeed: $("country").value,
       distance_km: Number($("distance").value),
       reference_city: $("reference-city").value.trim(),
@@ -654,8 +725,43 @@ function toast(message, kind = "success") {
   }, 6000);
 }
 
+function renderHistoryStatus(status) {
+  const history = status.history || {};
+  const last = history.last || {};
+  const setText = (id, value) => {
+    const element = $(id);
+    if (element) element.textContent = value;
+  };
+
+  setText("seen-count", summaryCount(status.seen_count ?? 0));
+  setText("seen-today", summaryCount(status.seen_today ?? 0));
+  setText("discord-total", summaryCount(history.discord_sent ?? 0));
+  setText(
+    "discord-today",
+    `${summaryCount(history.discord_sent_today ?? 0)} aujourd'hui`
+  );
+  setText("collections-total", summaryCount(history.collections ?? 0));
+  setText(
+    "collections-today",
+    `${summaryCount(history.collections_today ?? 0)} aujourd'hui`
+  );
+  setText(
+    "last-collection",
+    last.finished_display
+      ? [
+          last.finished_display,
+          last.profile,
+          `${summaryCount(last.new_offers ?? 0)} nouvelle(s)`,
+          `${summaryCount(last.discord_sent ?? 0)} envoyée(s) sur Discord`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "aucune collecte enregistrée pour ce profil."
+  );
+}
+
 function renderStatus(status) {
-  $("seen-count").textContent = status.seen_count;
+  renderHistoryStatus(status);
   const badge = $("webhook-badge");
   badge.textContent = status.webhook_configured ? "configuré" : "absent";
   badge.className = "badge " + (status.webhook_configured ? "ok" : "warn");
@@ -1127,31 +1233,69 @@ function applyProfileData(data) {
   void loadActivity();
 }
 
+// Liste des pays gérés par JobSpy : c'est la seule qu'acceptent Indeed et
+// Glassdoor. Le menu sert à forcer un pays ; par défaut (« Automatique »),
+// le pays est celui que la localisation désigne, calculé par le serveur
+// (config.indeed_country_for_location).
+function countryForLocation(location) {
+  const text = normalizeSearchText(location);
+  if (!text) return "";
+  const countries = (countriesState || []).filter(Boolean);
+  const direct = countries.find(
+    (country) =>
+      normalizeSearchText(country.value) === text ||
+      normalizeSearchText(country.label) === text
+  );
+  if (direct) return String(direct.value);
+  const byLabelLength = [...countries].sort(
+    (a, b) =>
+      normalizeSearchText(b.label).length -
+      normalizeSearchText(a.label).length
+  );
+  const found = byLabelLength.find((country) => {
+    const label = normalizeSearchText(country.label);
+    return label && ` ${text} `.includes(` ${label} `);
+  });
+  return found ? String(found.value) : "";
+}
+
+function applyCountrySelection() {
+  const select = $("country");
+  if (!select) return;
+  const known = [...select.options].some(
+    (option) => option.value === countrySelection
+  );
+  select.value = known ? countrySelection : "";
+}
+
 function renderCountries() {
   const select = $("country");
   if (!select) return;
   select.innerHTML = "";
+  const automatic = document.createElement("option");
+  automatic.value = "";
+  automatic.textContent = "Automatique (déduit de la localisation)";
+  select.appendChild(automatic);
   countriesState.forEach((country) => {
     const option = document.createElement("option");
     option.value = country.value;
     option.textContent = country.label;
     select.appendChild(option);
   });
+  applyCountrySelection();
 }
 
-function setCountry(value) {
-  const select = $("country");
-  if (!select) return;
+// Un pays enregistré qui correspond à la déduction de la localisation n'est
+// pas un forçage : le menu reste sur « Automatique ».
+function setCountry(value, location) {
   const key = String(value || "").trim().toLowerCase();
-  const known = [...select.options].some((option) => option.value === key);
-  if (!known && key) {
-    const option = document.createElement("option");
-    option.value = key;
-    option.textContent = `${value} (inconnu)`;
-    select.appendChild(option);
-  }
-  select.value = key || (select.options[0]?.value ?? "");
+  countrySelection = key && key !== countryForLocation(location) ? key : "";
+  applyCountrySelection();
 }
+
+$("country").addEventListener("change", () => {
+  countrySelection = $("country").value;
+});
 
 async function loadCountries() {
   const data = await api("/api/countries");
@@ -1323,7 +1467,6 @@ async function load() {
       );
     }
     await loadDebugStatus();
-    await loadAiState();
     await refreshStatus();
     await loadActivity();
     await pollRun();
@@ -1656,134 +1799,6 @@ async function pollRun() {
   }
 }
 
-function aiBadge(element, text, ok) {
-  if (!element) return;
-  element.textContent = text;
-  element.className = "badge " + (ok ? "ok" : "warn");
-}
-
-function renderAiPresets(presets, currentBaseUrl) {
-  const select = $("ai-preset");
-  if (!select) return;
-  select.innerHTML = "";
-  const custom = document.createElement("option");
-  custom.value = "";
-  custom.textContent = "Personnalisé…";
-  select.appendChild(custom);
-  let matched = "";
-  (presets || []).forEach((preset) => {
-    const option = document.createElement("option");
-    option.value = preset.id;
-    option.textContent = preset.label;
-    option.dataset.baseUrl = preset.base_url;
-    option.dataset.model = preset.model;
-    select.appendChild(option);
-    if ((currentBaseUrl || "").replace(/\/$/, "") === preset.base_url) {
-      matched = preset.id;
-    }
-  });
-  select.value = matched;
-}
-
-function updateKeywordProviderAvailability() {
-  const select = $("keywords-provider");
-  if (!select) return;
-  const option = select.querySelector('option[value="ai"]');
-  if (!option) return;
-  const ready = Boolean(aiState && aiState.ready);
-  option.disabled = !ready;
-  option.textContent = ready
-    ? "Assistant IA (synonymes et outils)"
-    : "Assistant IA (à configurer plus bas)";
-  if (!ready && select.value === "ai") {
-    select.value = "local";
-  }
-}
-
-function renderAiState(state) {
-  aiState = state || {};
-  aiBadge($("ai-badge"), aiState.ready ? "prêt" : "à configurer", Boolean(aiState.ready));
-  aiBadge(
-    $("ai-key-badge"),
-    aiState.env_key
-      ? "fournie par la variable d’environnement"
-      : aiState.key_configured
-      ? "enregistrée sur ce PC"
-      : aiState.local
-      ? "inutile pour un serveur local"
-      : "absente",
-    Boolean(aiState.key_configured || aiState.env_key || aiState.local)
-  );
-  [
-    ["ai-base-url", aiState.base_url],
-    ["ai-model", aiState.model],
-  ].forEach(([id, value]) => {
-    const element = $(id);
-    if (element && document.activeElement !== element) {
-      element.value = value || "";
-    }
-  });
-  renderAiPresets(aiState.presets, aiState.base_url);
-  updateKeywordProviderAvailability();
-}
-
-async function loadAiState() {
-  try {
-    renderAiState(await api("/api/ai"));
-  } catch (error) {
-    aiBadge($("ai-badge"), "indisponible", false);
-  }
-}
-
-async function saveAiState() {
-  const button = $("ai-save");
-  button.disabled = true;
-  try {
-    const payload = {
-      base_url: $("ai-base-url").value.trim(),
-      model: $("ai-model").value.trim(),
-    };
-    const key = $("ai-api-key").value.trim();
-    if (key) {
-      payload.api_key = key;
-    }
-    renderAiState(
-      await api("/api/ai", { method: "POST", body: JSON.stringify(payload) })
-    );
-    $("ai-api-key").value = "";
-    toast("Réglages de l’assistant IA enregistrés.");
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    button.disabled = false;
-  }
-}
-
-async function testAiState() {
-  const button = $("ai-test");
-  button.disabled = true;
-  try {
-    const data = await api("/api/ai/test", {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
-    toast(`Assistant IA joignable : « ${data.message || "OK"} ».`);
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    button.disabled = false;
-  }
-}
-
-$("ai-preset").addEventListener("change", () => {
-  const option = $("ai-preset").selectedOptions[0];
-  if (!option || !option.dataset.baseUrl) return;
-  $("ai-base-url").value = option.dataset.baseUrl;
-  $("ai-model").value = option.dataset.model;
-});
-$("ai-save").addEventListener("click", saveAiState);
-$("ai-test").addEventListener("click", testAiState);
-
 $("generate-keywords").addEventListener("click", async () => {
   const terms = lines($("terms"));
   if (!terms.length) {
@@ -1797,45 +1812,42 @@ $("generate-keywords").addEventListener("click", async () => {
   }
 
   const button = $("generate-keywords");
-  const provider = $("keywords-provider").value;
   button.disabled = true;
   try {
+    const before = keywordLineSet();
     const data = await api("/api/keywords/generate", {
       method: "POST",
       body: JSON.stringify({
         terms,
-        provider,
-        context: $("keywords-context").value.trim(),
         current_keywords: lines($("keywords")),
-        reject_keywords: lines($("reject-keywords")),
       }),
     });
     const keywords = data.keywords || [];
     setKeywordLines(keywords);
-    const added = lines($("keywords")).length;
-    const rejected = data.reject_keywords || [];
-    if (rejected.length) {
-      setLines(
-        $("reject-keywords"),
-        unique([...lines($("reject-keywords")), ...rejected])
-      );
-    }
+    keywordGroupsState = data.groups || [];
+    renderKeywordSuggestions();
+    const added = lines($("keywords")).filter(
+      (keyword) => !before.has(normalizeSearchText(keyword))
+    ).length;
     refreshSavedState();
-    const source =
-      data.source === "ai" ? `l’IA (${data.model})` : "le générateur local";
-    const warnings = (data.warnings || []).join(" ");
+    const sources = data.sources || {};
+    const details = [];
+    if (sources.lexique) details.push(`${sources.lexique} du lexique métier`);
+    if (sources.voisins) details.push(`${sources.voisins} métier(s) proche(s) proposé(s)`);
+    if (sources.offres) details.push(`${sources.offres} repéré(s) dans vos offres`);
+    const detail = details.length ? ` (${details.join(", ")})` : "";
     const summary = added
-      ? `${added} mot(s)-clé(s) via ${source}` +
-        (rejected.length ? ` + ${rejected.length} interdit(s) proposé(s)` : "") +
-        "."
-      : "Aucun mot-clé supplémentaire : les termes de recherche suffisent déjà.";
-    toast(warnings ? `${summary} ${warnings}` : summary, warnings ? "error" : "success");
+      ? `${added} nouveau(x) mot(s)-clé(s) ajouté(s)${detail}. Cliquez sur une proposition pour l’ajuster.`
+      : "Vos mots-clés couvraient déjà toutes les propositions du générateur pour ces termes.";
+    toast(summary);
   } catch (error) {
     toast(error.message, "error");
   } finally {
     button.disabled = runRunning;
   }
 });
+
+$("keywords").addEventListener("input", renderKeywordSuggestions);
 
 $("generate-scoring").addEventListener("click", async () => {
   const terms = lines($("terms"));
@@ -1862,9 +1874,15 @@ $("generate-scoring").addEventListener("click", async () => {
     refreshSavedState();
     const titleCount = Object.keys(generated.title_scores || {}).length;
     const descriptionCount = Object.keys(generated.description_scores || {}).length;
+    const sources = data.sources || {};
+    const details = [];
+    if (sources.lexique) details.push(`${sources.lexique} du lexique métier`);
+    if (sources.offres) details.push(`${sources.offres} de vos offres`);
+    const detail = details.length ? ` (${details.join(", ")})` : "";
     toast(
       `Scoring généré : ${titleCount} mot(s)-clé(s) dans le titre, ` +
-        `${descriptionCount} en description. Enregistrez pour l'appliquer.`
+        `${descriptionCount} en description${detail}. ` +
+        `Enregistrez pour l'appliquer.`
     );
   } catch (error) {
     toast(error.message, "error");

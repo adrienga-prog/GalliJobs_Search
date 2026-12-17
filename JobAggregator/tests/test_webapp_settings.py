@@ -91,6 +91,58 @@ class FilterSettingsTests(unittest.TestCase):
         self.assertIsNotNone(saved)
         self.assertNotIn("filter_with_search_terms", written["filters"])
 
+    def test_missing_country_is_deduced_from_the_location(self) -> None:
+        # Le pays n'est plus demandé dans l'interface : il découle de la
+        # localisation (France par défaut).
+        for location, expected in (
+            ("Berlin, Allemagne", "germany"),
+            ("Paris, Belgique", "belgium"),
+            ("Paris", "france"),
+        ):
+            with self.subTest(location=location):
+                payload = make_payload(title_keywords=[])
+                del payload["search"]["country_indeed"]
+                payload["search"]["location"] = location
+
+                written, saved, errors = self._save(payload)
+
+                self.assertEqual(errors, [])
+                self.assertIsNotNone(saved)
+                self.assertEqual(written["search"]["country_indeed"], expected)
+
+    def test_empty_country_is_deduced_from_the_location(self) -> None:
+        # Le menu de l'interface envoie une chaîne vide tant que le pays n'est
+        # pas forcé : même comportement qu'une clé absente.
+        payload = make_payload(title_keywords=[])
+        payload["search"]["location"] = "Berlin, Allemagne"
+        payload["search"]["country_indeed"] = ""
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(written["search"]["country_indeed"], "germany")
+
+    def test_explicit_country_still_wins(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["search"]["location"] = "Paris"
+        payload["search"]["country_indeed"] = "Switzerland"
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(written["search"]["country_indeed"], "switzerland")
+
+    def test_unknown_explicit_country_is_refused(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["search"]["country_indeed"] = "zzz"
+
+        _, saved, errors = self._save(payload)
+
+        self.assertIsNone(saved)
+        self.assertTrue(errors)
+
 
 if __name__ == "__main__":
     unittest.main()

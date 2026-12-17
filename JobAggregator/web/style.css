@@ -77,6 +77,9 @@
   --grid-two: 1fr 1fr;
   --grid-three: repeat(3, 1fr);
   --grid-one: 1fr;
+  /* Recherche : textarea, champs de localisation, sources (un peu plus large
+     pour que les libellés des cases tiennent sur une ligne). */
+  --grid-search: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
 
   /* Rayons */
   --radius-sm: 8px;
@@ -550,6 +553,53 @@ button.activity:disabled:hover {
 .run-summary-stat.run-summary-success strong {
   color: var(--ok-text);
 }
+/* Panneau Historique : compteurs cumulés du profil actif (offres vues et
+   nouvelles du jour, envois Discord, collectes effectuées). */
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.history-stat {
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border-radius: var(--radius-sm);
+}
+.history-stat span {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--font-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-stat strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.history-stat small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+.history-stat.history-stat-discord {
+  background: var(--ok-bg);
+  border: var(--border-width) solid var(--ok-border);
+}
+.history-stat.history-stat-discord span,
+.history-stat.history-stat-discord strong,
+.history-stat.history-stat-discord small {
+  color: var(--ok-text);
+}
+.history-last {
+  margin: 0 0 10px;
+}
+@media (max-width: 900px) {
+  .history-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .run-log-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -712,21 +762,23 @@ form { display: grid; gap: var(--space-card); }
 .planification-grid { align-items: end; }
 .planification-grid .stack { align-content: end; }
 
-/* Recherche : deux colonnes, la textarea à gauche et les cinq champs de
-   localisation empilés à droite. « Localisation » démarre à la hauteur de la
-   zone de texte, et la textarea s'étire verticalement jusqu'au bas du dernier
-   champ de droite (« Ancienneté max »). */
-.search-grid { align-items: stretch; }
-.search-grid .field > span { line-height: var(--label-line-height); }
-.search-grid > .stack {
-  padding-top: calc(var(--font-label) * var(--label-line-height) + var(--space-label));
-  row-gap: var(--space-stack);
-  align-content: start;
+/* Recherche : trois colonnes, la textarea à gauche, les cinq champs de
+   localisation empilés au centre et les sources à droite. Les trois libellés
+   (« Termes de recherche », « Localisation », « Sources ») démarrent sur la
+   même ligne, et la textarea s'étire verticalement jusqu'au bas de la rangée,
+   comme le cadre des sources. */
+.search-grid {
+  grid-template-columns: var(--grid-search);
+  align-items: stretch;
 }
+.search-grid .field > span { line-height: var(--label-line-height); }
 /* Colonne de gauche : libellé auto, puis la textarea occupe le reste de la
    hauteur de la rangée (7 lignes restent la hauteur minimale en petit écran). */
 .search-terms-field { grid-template-rows: auto minmax(0, 1fr); }
 .search-terms-field > textarea { height: 100%; }
+/* Colonne de droite : le cadre des sources suit la hauteur de la rangée, comme
+   la textarea ; min-width laisse la grille des cases se réduire avec elle. */
+.search-sources-field { min-width: 0; }
 
 .card > .grid + .grid,
 .card > .grid + .field,
@@ -959,6 +1011,46 @@ fieldset.field legend { padding: var(--legend-padding); color: var(--muted); fon
   border-radius: var(--radius-pill);
   padding: 3px 9px;
   font-size: var(--font-small);
+}
+/* Propositions du générateur : pastilles cliquables, groupées par origine.
+   Une pastille pleine (bord accent) est dans la liste, une pastille en
+   pointillés n'y est pas encore. */
+.keyword-suggestions {
+  display: grid;
+  gap: var(--space-label);
+  margin-bottom: var(--space-label);
+  padding: var(--fieldset-padding);
+  background: var(--panel-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.keyword-suggestions[hidden] { display: none; }
+.keyword-suggestions-hint { margin: 0; }
+.keyword-group {
+  display: grid;
+  gap: var(--space-label);
+}
+.keyword-group-label {
+  color: var(--muted);
+  font-size: var(--font-small);
+  font-weight: 600;
+}
+.keyword-group .keyword-tags { margin-bottom: 0; }
+.keyword-toggle {
+  border: var(--border-width) dashed var(--border);
+  background: var(--button-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-small);
+  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.keyword-toggle:hover { border-color: var(--accent); }
+.keyword-toggle.is-active {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--text);
 }
 .site-grid {
   display: grid;
@@ -1479,14 +1571,19 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
 }
 .site-credit-arrow { font-size: var(--font-label); }
 
+/* Seuil intermédiaire : sous 1 200 px, trois colonnes seraient trop étroites.
+   La textarea repasse au-dessus ; les champs et les sources restent côte à
+   côte, les sources toujours à droite des champs. */
+@media (max-width: 1200px) {
+  .search-grid { grid-template-columns: var(--grid-two); }
+  .search-grid > .search-terms-field { grid-column: 1 / -1; }
+}
+
 /* Seuil responsive : la valeur 900px reste fixe, les variables CSS ne sont pas admises dans les media queries. */
 @media (max-width: 900px) {
   .grid, .grid.three { grid-template-columns: var(--grid-one); }
   .profile-schedule { grid-template-columns: 1fr; }
   .schedule-frequency-label > span { white-space: normal; }
-  /* En une seule colonne, le bloc de droite est empilé sous la textarea :
-     l'offset d'alignement n'a plus lieu d'être. */
-  .search-grid > .stack { padding-top: 0; }
   .topbar-inner {
     flex-direction: column;
     align-items: stretch;

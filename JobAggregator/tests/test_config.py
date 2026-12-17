@@ -70,6 +70,30 @@ class IndeedCountryTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(config.normalize_indeed_country(value), "")
 
+    def test_country_is_deduced_from_the_location(self) -> None:
+        cases = {
+            "France": "france",
+            "Allemagne": "germany",
+            "Belgique": "belgium",
+            "États-Unis": "usa",
+            "Royaume-Uni": "uk",
+            "Paris": "france",
+            "Île-de-France": "france",
+            "Lyon, France": "france",
+            "Paris, Belgique": "belgium",
+            "Berlin, Allemagne": "germany",
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                self.assertEqual(
+                    config.indeed_country_for_location(value), expected
+                )
+
+    def test_country_defaults_to_france(self) -> None:
+        for value in ("", None, "   ", "zzz"):
+            with self.subTest(value=value):
+                self.assertEqual(config.indeed_country_for_location(value), "france")
+
 
 class DistanceLimitTests(unittest.TestCase):
     """Bornes de la distance acceptées par l'interface."""
@@ -297,13 +321,13 @@ class LayoutInterfaceTests(unittest.TestCase):
             html.index('id="schedule-card"'), html.index('id="schedule-banner"')
         )
 
-    def test_location_fields_are_stacked_under_the_country(self) -> None:
-        # Ville, distance et ancienneté sont empilées sous le pays, dans la
-        # colonne de droite de la recherche ; la textarea occupe la gauche.
+    def test_search_grid_lays_out_terms_fields_and_sources(self) -> None:
+        # La textarea occupe la gauche de la grille de recherche, les cinq
+        # champs de localisation le centre et les sources la droite : les trois
+        # blocs sont côte à côte, sur la même rangée.
         html = (config.BASE_DIR / "web" / "settings.html").read_text(encoding="utf-8")
         start = html.index('class="grid search-grid"')
-        end = html.index("<fieldset", start)
-        column = html[start:end]
+        block = html[start : html.index('id="geo-exclusions"')]
         positions = []
         for field_id in (
             'id="location"',
@@ -312,13 +336,51 @@ class LayoutInterfaceTests(unittest.TestCase):
             'id="distance"',
             'id="days"',
         ):
-            self.assertIn(field_id, column)
-            positions.append(column.index(field_id))
+            self.assertIn(field_id, block)
+            positions.append(block.index(field_id))
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('class="field search-terms-field"', column)
-        self.assertNotIn('class="grid three"', column)
+        self.assertIn('class="field search-terms-field"', block)
+        self.assertIn('class="field sites-fieldset search-sources-field"', block)
+        self.assertNotIn('class="grid three"', block)
+        # Le pays ne concerne qu'Indeed et Glassdoor : le menu reste, alimenté
+        # par la liste JobSpy, avec « Automatique » (déduit de la localisation)
+        # par défaut.
+        self.assertIn(
+            '<select id="country" aria-label="Pays interrogé sur Indeed et '
+            'Glassdoor"></select>',
+            block,
+        )
+        self.assertNotIn("menu déroulant</span>", html)
+        # Les sources ferment la grille (elles suivent « Ancienneté max ») et
+        # les exclusions géographiques arrivent juste après la grille fermée.
+        self.assertLess(block.index('id="days"'), block.index('name="site"'))
+        self.assertRegex(
+            html, r'</fieldset>\s*</div>\s*<fieldset id="geo-exclusions"'
+        )
         css = (config.BASE_DIR / "web" / "style.css").read_text(encoding="utf-8")
         self.assertIn(".search-terms-field > textarea { height: 100%; }", css)
+        self.assertIn(
+            "--grid-search: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);", css
+        )
+        self.assertIn(
+            ".search-grid > .search-terms-field { grid-column: 1 / -1; }", css
+        )
+
+    def test_country_select_lists_jobspy_countries_with_automatic_default(self) -> None:
+        # Le menu « Pays (Indeed / Glassdoor) » propose toute la liste JobSpy
+        # (les seuls pays acceptés par ces deux sites) et reste par défaut sur
+        # « Automatique » : le serveur déduit alors le pays de la localisation.
+        script = (config.BASE_DIR / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function renderCountries()", script)
+        self.assertIn(
+            '"Automatique (déduit de la localisation)"',
+            script,
+        )
+        self.assertIn("countriesState.forEach((country) => {", script)
+        self.assertIn("function countryForLocation(location)", script)
+        self.assertIn("function setCountry(value, location)", script)
+        # Valeur vide = pas de forçage : le serveur décide.
+        self.assertIn('country_indeed: $("country").value,', script)
 
 
 class FranceTravailRemovalTests(unittest.TestCase):

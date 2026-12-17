@@ -86,8 +86,9 @@ LOCATION = "France"
 # Pays interrogé par Indeed (et Glassdoor) : JobSpy choisit le site national
 # (france -> fr.indeed.com) et les en-têtes associés. La zone réellement
 # cherchée reste LOCATION ; cette valeur ne filtre pas les résultats.
-# Valeur canonique (nom officiel JobSpy, en minuscules) : l'interface propose
-# un menu déroulant des 62 pays, avec des libellés français.
+# Valeur canonique (nom officiel JobSpy, en minuscules). Le pays n'est plus
+# demandé dans l'interface : il est déduit de la localisation
+# (voir indeed_country_for_location).
 COUNTRY_INDEED = "france"
 DISTANCE_KM = 50
 
@@ -302,7 +303,8 @@ INDEED_COUNTRY_ALIASES = {
 }
 
 
-# Noms affichés dans l'interface (le champ est un menu déroulant).
+# Noms français des pays : reconnaissance d'un pays dans la localisation
+# (indeed_country_for_location) et liste renvoyée par /api/countries.
 INDEED_COUNTRY_LABELS = {
     "argentina": "Argentine",
     "australia": "Australie",
@@ -413,6 +415,35 @@ def indeed_country_options() -> list[dict[str, str]]:
         for country in Country
     ]
     return sorted(options, key=lambda option: _country_key(option["label"]))
+
+
+def indeed_country_for_location(value: object) -> str:
+    """Pays JobSpy déduit d'une localisation (« france » par défaut).
+
+    L'interface ne demande plus le pays : « Allemagne » donne « germany »,
+    « Paris » ou « Île-de-France » donnent « france ». Quand la localisation
+    noie le pays dans une adresse (« Paris, Belgique », « Berlin, Allemagne »),
+    le nom du pays est cherché mot à mot, du plus long au plus court.
+    """
+    text = _country_key(value)
+    if not text:
+        return _DEFAULTS["COUNTRY_INDEED"]
+    direct = normalize_indeed_country(text)
+    if direct:
+        return direct
+    padded = f" {text} "
+    candidates = sorted(
+        (
+            (_country_key(option["label"]), option["value"])
+            for option in indeed_country_options()
+        ),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+    for needle, country in candidates:
+        if needle and f" {needle} " in padded:
+            return country
+    return _DEFAULTS["COUNTRY_INDEED"]
 
 
 # ---------------------------------------------------------------------------

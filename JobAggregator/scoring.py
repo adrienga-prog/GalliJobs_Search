@@ -224,13 +224,22 @@ def _add_score(scores: dict[str, int], keyword: str, points: int) -> None:
         scores[keyword] = max(scores.get(keyword, 0), points)
 
 
-def generate_from_terms(terms: list[str]) -> dict[str, dict[str, int]]:
+def generate_from_terms(
+    terms: list[str],
+    extra_title: object = (),
+    extra_description: object = (),
+) -> dict[str, dict[str, int]]:
     """Construit un barème titre + description à partir des termes de recherche.
 
     Chaque terme devient un mot-clé de titre (50 pts) et de description
     (15 pts) ; ses mots significatifs sont ajoutés plus bas (25 et 10 pts)
     pour rattraper les intitulés formulés autrement. Le pluriel évident
     ajoute son singulier, puisque le rapprochement se fait par sous-chaîne.
+
+    `extra_title` et `extra_description` reçoivent les mots-clés trouvés
+    ailleurs (lexique métier embarqué, offres déjà collectées) : ils valent
+    les mots significatifs d'un terme (25 et 10 pts), sans jamais dépasser
+    les termes saisis eux-mêmes (50 et 15 pts).
 
     Renvoie {"title_scores": {...}, "description_scores": {...}} triés par
     points décroissants. Les malus ne sont pas générés : le générateur ne
@@ -263,6 +272,17 @@ def generate_from_terms(terms: list[str]) -> dict[str, dict[str, int]]:
             if len(word) > 4 and word[-1] in {"s", "x"}:
                 _add_score(title, word[:-1], TITLE_WORD_SCORE)
                 _add_score(description, word[:-1], DESCRIPTION_WORD_SCORE)
+
+    # Mots-clés venus d'ailleurs (lexique métier, offres déjà collectées) :
+    # ils complètent le barème sans prendre la place des termes saisis.
+    for source, bucket, points in (
+        (extra_title, title, TITLE_WORD_SCORE),
+        (extra_description, description, DESCRIPTION_WORD_SCORE),
+    ):
+        for raw_keyword in source if isinstance(source, (list, tuple, set)) else ():
+            keyword = " ".join(normalize_text(raw_keyword).split())
+            if keyword:
+                _add_score(bucket, keyword, points)
 
     return {
         "title_scores": ordered(title),
