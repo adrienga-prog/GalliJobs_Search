@@ -582,10 +582,8 @@ def collect_all(
     all_jobs = remove_within_run_duplicates(all_jobs)
 
     # Tri lisible : les offres les plus récentes d'abord.
-    all_jobs = all_jobs.sort_values(
+    return all_jobs.sort_values(
         by=["date_posted", "site"],
         ascending=[False, True],
         na_position="last",
     ).reset_index(drop=True)
-
-    return all_jobs

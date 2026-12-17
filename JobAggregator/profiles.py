@@ -122,12 +122,6 @@ def favorite_profiles(limit: int = 6) -> list[str]:
     return [slug for slug in saved if slug in available][:max(0, limit)]
 
 
-def is_favorite_profile(name: str) -> bool:
-    """True si le profil fait partie des favoris."""
-    slug = slugify(name)
-    return bool(slug) and slug in favorite_profiles(limit=1000)
-
-
 def set_profile_favorite(name: str, favorite: bool) -> list[str]:
     """Ajoute ou retire un profil des favoris (six maximum)."""
     slug = slugify(name)

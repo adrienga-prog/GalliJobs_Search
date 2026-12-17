@@ -253,7 +253,9 @@ class ActivityHandler(logging.Handler):
         super().__init__(level=logging.WARNING)
         self.profile = profile
 
-    def emit(self, record_value: logging.LogRecord) -> None:
+    # Le paramètre ne peut pas s'appeler « record » : il masquerait la fonction
+    # record() du module.
+    def emit(self, record_value: logging.LogRecord) -> None:  # type: ignore[override]
         try:
             if record_value.name == __name__ or record_value.name.startswith(
                 "activity."

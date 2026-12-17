@@ -27,6 +27,14 @@ LOCK_MAX_AGE_SECONDS = 6 * 3600
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def _as_int(value: object) -> int:
+    """Entier d'un PID (0 si la valeur est absente ou invalide)."""
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
+
+
 def _display(timestamp: float | None) -> str | None:
     if not timestamp:
         return None
@@ -58,10 +66,7 @@ def _write(data: dict) -> None:
 
 def pid_alive(pid: object) -> bool:
     """True si le PID existe encore (Windows et Unix)."""
-    try:
-        value = int(pid)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return False
+    value = _as_int(pid)
     if value <= 0:
         return False
 
@@ -130,7 +135,7 @@ def finish_current(returncode: int = 0, error: str | None = None) -> None:
 def finish_pid(pid: object, returncode: int = -1, error: str | None = None) -> None:
     """Termine une collecte externe après un arrêt demandé par l'interface."""
     data = _read()
-    if not data or int(data.get("pid") or 0) != int(pid or 0):
+    if not data or _as_int(data.get("pid")) != _as_int(pid):
         return
     finished = time.time()
     data.update(

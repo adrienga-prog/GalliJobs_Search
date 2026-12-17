@@ -2021,7 +2021,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             )
             return
 
-        elif self.path == "/api/reset-seen":
+        if self.path == "/api/reset-seen":
             if payload.get("confirm") is not True:
                 self._send_json(
                     {"errors": ["Confirmation requise."]}, HTTPStatus.BAD_REQUEST
@@ -2249,7 +2249,7 @@ def main() -> None:
     try:
         server = start_server(args.host, args.port)
     except OSError as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
 
     url = f"http://{args.host}:{args.port}/"
     print(f"Interface de réglages : {url}  (Ctrl+C pour arrêter)")

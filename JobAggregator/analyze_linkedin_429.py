@@ -183,7 +183,7 @@ def finalize_log_record(raw: dict[str, Any]) -> dict[str, Any]:
     run_started = raw["run_started_dt"]
     intervals = [
         round((later[0] - earlier[0]).total_seconds(), 2)
-        for earlier, later in zip(http, http[1:])
+        for earlier, later in zip(http, http[1:], strict=False)
         if earlier[0] is not None and later[0] is not None
     ]
     return {

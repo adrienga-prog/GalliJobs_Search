@@ -173,7 +173,7 @@ class GeoFilterTests(unittest.TestCase):
         result = geo_filter.apply_location_exclusions(jobs)
 
         self.assertEqual(sorted(result["title"].tolist()), ["Paris", "Unknown"])
-        zones = dict(zip(result["title"], result["geo_zone"]))
+        zones = dict(zip(result["title"], result["geo_zone"], strict=True))
         self.assertEqual(zones["Paris"], "metropole")
         self.assertTrue(pd.isna(zones["Unknown"]))
 
@@ -259,7 +259,7 @@ class GeoFilterTests(unittest.TestCase):
             sorted(result["title"].tolist()),
             ["Hybrid Paris", "Paris", "Remote Lyon", "Unknown"],
         )
-        statuses = dict(zip(result["title"], result["geo_status"]))
+        statuses = dict(zip(result["title"], result["geo_status"], strict=True))
         self.assertEqual(statuses["Paris"], "dans_rayon")
         self.assertEqual(statuses["Hybrid Paris"], "hybride_dans_rayon")
         self.assertEqual(statuses["Remote Lyon"], "teletravail")

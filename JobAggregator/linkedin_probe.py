@@ -164,7 +164,7 @@ class LinkedinQuery:
         )
         intervals = [
             round(later[0] - earlier[0], 2)
-            for earlier, later in zip(requests, requests[1:])
+            for earlier, later in zip(requests, requests[1:], strict=False)
         ]
         record = {
             "timestamp": _iso(ended),

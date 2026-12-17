@@ -208,11 +208,6 @@ function Get-VenvPython {
     return (Join-Path $Dir "JobAggregator\.venv\Scripts\python.exe")
 }
 
-function Get-VenvPythonw {
-    param([string]$Dir)
-    return (Join-Path $Dir "JobAggregator\.venv\Scripts\pythonw.exe")
-}
-
 function Stop-GalliJobs {
     param([string]$Dir)
     $needle = [IO.Path]::GetFullPath($Dir).TrimEnd('\')

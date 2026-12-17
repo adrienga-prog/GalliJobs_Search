@@ -153,7 +153,10 @@ def contains_phrase(phrase: str, haystack: str) -> bool:
         return False
     for start in range(len(haystack_tokens) - len(tokens) + 1):
         window = haystack_tokens[start : start + len(tokens)]
-        if all(token_match(word, other) for word, other in zip(tokens, window)):
+        if all(
+            token_match(word, other)
+            for word, other in zip(tokens, window, strict=True)
+        ):
             return True
     return False
 

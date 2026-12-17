@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import corpus_keywords
 
-COLUMNS = ("id", "title", "company", "location", "description", "search_term")
+COLUMNS: tuple[str, ...] = ("id", "title", "company", "location", "description", "search_term")
 
 
 def write_corpus(

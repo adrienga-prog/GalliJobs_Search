@@ -169,7 +169,7 @@ toujours autorisés et affichés en gris : inutile de les recopier.
    **Nouveau webhook**.
 4. Donnez-lui un nom (par exemple **GalliJobs**), vérifiez le salon, puis
    cliquez sur **Copier l'URL du webhook**.
-5. Dans GalliJobs, collez cette URL dans **URL du webhook Discord (ce profil)**.
+5. Dans GalliJobs Search, collez cette URL dans **URL du webhook Discord (ce profil)**.
 6. Cliquez sur **Enregistrer les modifications**, puis sur **Tester le
    webhook** : un message de test doit apparaître dans le salon.
 
