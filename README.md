@@ -1,8 +1,7 @@
 # GalliJobs Search
 
-GalliJobs Search rassemble les offres d'emploi de plusieurs sites, quel que soit
-le métier, les filtre selon vos critères, les score, puis envoie les nouvelles
-offres sur Discord.
+GalliJobs Search rassemble les offres d'emploi de plusieurs sites, les filtre selon vos critères, les score, puis envoie les nouvelles
+offres sur votre Discord.
 
 C'est une veille automatique : vous définissez une fois vos recherches, le
 programme interroge les sites à votre place, écarte le bruit et vous prévient
@@ -82,9 +81,6 @@ Désinstallation : raccourci **Désinstaller GalliJobs Search** sur le Bureau,
 menu Démarrer → **GalliJobs Search** → **Désinstaller**, ou
 `GalliJobs_Search_UNINSTALL.bat`.
 
-> ⚠️ L'interface écoute uniquement en local et ne demande pas de mot de passe :
-> ne l'exposez pas sur Internet.
-
 ## Démarrage
 
 1. Double-cliquez sur `Demarrer_interface.bat` : l'interface démarre sans
@@ -105,8 +101,8 @@ Un profil représente un métier ou un univers de recherche (3D, drone,
 transport…), avec ses propres réglages, son historique et son webhook Discord.
 Une installation neuve contient un profil `exemple` vierge.
 
-- **+ Nouveau** : crée un profil vierge ; **Favoris** : accès rapide depuis le
-  haut de la page.
+- **+ Nouveau** : crée un profil vierge.
+-  **Favoris** : accès rapide depuis le haut de la page.
 - **Supprimer** : déplace le profil dans `data/profiles/.trash` (il peut être
   récupéré).
 - **Actif / Inactif** : un profil inactif est exclu de « tous les profils » et
@@ -118,7 +114,7 @@ Une installation neuve contient un profil `exemple` vierge.
   Profil Culture, AFJV, APEC, Jooble et ArtStation Jobs.
 - **Termes de recherche** : un par ligne. Ils sont envoyés aux sites pour
   trouver des annonces.
-- **Pays** : seul champ géographique. Il sert de localisation pour toutes les
+- **Pays** : Champ géographique. Il sert de localisation pour toutes les
   sources et choisit le site national d'Indeed et de Glassdoor.
 - **Ville de référence** et **distance max** : rayon de 0 à 2 000 km autour de
   cette ville ; les offres en télétravail complet ne sont pas concernées.
@@ -126,10 +122,6 @@ Une installation neuve contient un profil `exemple` vierge.
   recherchée.
 - **Exclusions géographiques** : DOM-TOM, France métropolitaine, Corse ou
   international (3 cases maximum).
-
-> Un nombre d'offres trop faible vient souvent de la distance, de la ville de
-> référence ou des exclusions : vérifiez-les avant de conclure qu'une source ne
-> fonctionne pas.
 
 ## Filtres et scoring
 
@@ -146,9 +138,6 @@ toujours autorisés et affichés en gris : inutile de les recopier.
 - **Scoring** : une ligne `mot-clé: points` par critère, dans le titre, la
   description ou en malus (`nucléaire: -50`). **Générer un scoring** remplit le
   barème à partir des termes ; les malus restent à saisir à la main.
-
-> Pensez à **Enregistrer les modifications** après avoir utilisé un
-> générateur : il remplit les champs, il n'enregistre pas.
 
 ## Planification
 
@@ -208,9 +197,7 @@ sans webhook, la collecte continue sans envoi.
 - **Arrêter** : stoppe la collecte en cours ; **Relancer** redémarre l'interface
   locale.
 
-> Une collecte complète prend plusieurs minutes. Si un site limite son débit
-> (erreurs 429), la collecte passe aux sites et aux termes suivants sans
-> s'arrêter ; les offres déjà reçues sont conservées.
+> Une collecte complète prend plusieurs minutes.
 
 ## Journaux
 
