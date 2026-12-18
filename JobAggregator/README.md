@@ -32,7 +32,7 @@ Discord             ← étape 6, implémentée
 ## Versions
 
 Le projet est en version stable `1.x` : chaque livraison poussée sur `main`
-reçoit un tag (`v1.1.0`, `v1.1.1`, …) ; une nouveauté incrémente le numéro
+reçoit un tag (`v1.2.0`, `v1.2.1`, …) ; une nouveauté incrémente le numéro
 mineur, un correctif le numéro de patch.
 
 | Tag | Contenu |
@@ -45,6 +45,7 @@ mineur, un correctif le numéro de patch.
 | `v0.1.5` | statistiques cumulées dans le panneau « Historique » (offres envoyées, collectes, nouvelles offres, offres déjà vues), retrait de l'assistant IA (générateur de mots-clés 100 % local) et mots-clés proposés en pastilles groupées par origine, famille routière séparée de la livraison légère |
 | `v1.0.0` | version stable : champs APEC, AFJV et Profil Culture tolérants (codes texte, `href` multi-valués, offres sans lien ignorées) et contraste corrigé du bouton « Activité » et des pastilles d'erreur en thème clair |
 | `v1.1.0` | profil exemple **boulanger** complet (termes, mots-clés autorisés et interdits, malus, scoring), **export / import d'un profil** (réglages et webhook Discord) depuis l'interface, ouverture automatique de la page au lancement, titre d'onglet « GalliJobs Search » et retouches d'interface (survol et clic des boutons, filet bleu du profil favori courant, boutons désactivés visibles, boutons de suppression en tête des blocs Historique et Journal, compteurs de l'historique alignés sur le résumé de collecte) |
+| `v1.2.0` | titre « Serveur » du header animé pendant une collecte : les lettres s'allument l'une après l'autre (0,24 s par lettre) dans la couleur du libellé éclaircie de 40 %, le titre restant fixe hors collecte |
 
 Le numéro est reporté dans `installer/GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
