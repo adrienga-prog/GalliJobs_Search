@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import updater
+import update_helper
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -181,6 +182,84 @@ class UpdaterStateTests(unittest.TestCase):
         self.assertIn("exemple", reason)
 
 
+class UpdateHelperTests(unittest.TestCase):
+    """L'installateur est piloté par Python, avec un journal par étape."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.log_file = Path(self.temp.name) / "logs" / "update.log"
+        patcher = mock.patch.object(updater, "LOG_FILE", self.log_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _log(self) -> str:
+        return (
+            self.log_file.read_text(encoding="utf-8")
+            if self.log_file.exists()
+            else ""
+        )
+
+    def test_netstat_parsing_keeps_only_the_listening_port(self) -> None:
+        output = (
+            "  TCP    127.0.0.1:8000   0.0.0.0:0   LISTENING   4321\n"
+            "  TCP    127.0.0.1:8001   0.0.0.0:0   LISTENING   9999\n"
+            "  TCP    127.0.0.1:8000   127.0.0.1:51234   ESTABLISHED   4321\n"
+            "  UDP    127.0.0.1:8000   *:*   17\n"
+        )
+        completed = SimpleNamespace(stdout=output)
+        with mock.patch.object(
+            update_helper.subprocess, "run", return_value=completed
+        ):
+            self.assertEqual(update_helper._listening_pids(8000), [4321])
+
+    def test_run_postpones_while_a_collection_runs(self) -> None:
+        marker = Path(self.temp.name) / "marker.json"
+        marker.write_text("{}", encoding="utf-8")
+        with mock.patch.object(
+            update_helper, "collection_holder", return_value={"pid": 7}
+        ):
+            code = update_helper.run(
+                Path("installer.ps1"),
+                Path(self.temp.name),
+                "9.9.9",
+                str(marker),
+                delay=0,
+            )
+        self.assertEqual(code, 4)
+        self.assertFalse(marker.exists())
+        self.assertIn("mise a jour reportee", self._log())
+
+    def test_run_stops_installs_and_relaunches_in_order(self) -> None:
+        calls: list[str] = []
+
+        def fake_install(*_args):
+            calls.append("install")
+            return 0
+
+        def fake_relaunch():
+            calls.append("relaunch")
+            return True
+
+        with mock.patch.object(
+            update_helper, "collection_holder", return_value=None
+        ), mock.patch.object(
+            update_helper, "stop_interface", side_effect=lambda: calls.append("stop")
+        ), mock.patch.object(
+            update_helper, "run_installer", side_effect=fake_install
+        ), mock.patch.object(
+            update_helper, "relaunch", side_effect=fake_relaunch
+        ), mock.patch.object(
+            update_helper, "wait_listening", return_value=True
+        ):
+            code = update_helper.run(
+                Path("installer.ps1"), Path(self.temp.name), "9.9.9", delay=0
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, ["stop", "install", "relaunch"])
+        self.assertIn("a l'ecoute", self._log())
+
+
 class LauncherTests(unittest.TestCase):
     """Le script d'installation est autonome et lisible par PowerShell 5.1."""
 
@@ -284,19 +363,35 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
         ) as popen:
             result = updater.apply()
         command = popen.call_args.args[0]
-        self.assertIn("powershell.exe", command)
-        self.assertIn("-InstallDir", command)
+        self.assertIn(str(updater.BASE_DIR / "update_helper.py"), command)
+        self.assertIn("--install-dir", command)
         self.assertIn(str(self.install), command)
-        self.assertIn("-LogPath", command)
+        self.assertIn("--marker", command)
         self.assertTrue(result["started"])
-        launcher = updater.LAUNCHER_FILE.read_text(encoding="utf-8")
-        self.assertIn("-Action Update", launcher)
         marker = json.loads(updater.APPLY_FILE.read_text(encoding="utf-8"))
         self.assertEqual(marker["pid"], 4242)
         self.assertEqual(marker["version"], "1.3.0")
         state = json.loads(updater.STATE_FILE.read_text(encoding="utf-8"))
         self.assertEqual(state["last_attempt_version"], "1.3.0")
         self.assertTrue(updater.apply_in_progress())
+
+    def test_apply_falls_back_to_the_powershell_launcher(self) -> None:
+        def fake_popen(*args, **kwargs):
+            with updater.LOG_FILE.open("a", encoding="utf-8") as handle:
+                handle.write("2026-01-01T00:00:00  Mise a jour vers 1.3.0\n")
+            return SimpleNamespace(pid=4243)
+
+        updater.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        updater.LOG_FILE.write_text("", encoding="utf-8")
+        # Installation sans update_helper.py (copie ancienne) : lanceur PS.
+        with mock.patch.object(updater, "BASE_DIR", Path(self.temp.name)):
+            with mock.patch.object(
+                updater.subprocess, "Popen", side_effect=fake_popen
+            ) as popen:
+                updater.apply()
+        command = popen.call_args.args[0]
+        self.assertEqual(command[0], "powershell.exe")
+        self.assertIn("-LogPath", command)
 
     def test_apply_reports_a_launcher_that_stopped_immediately(self) -> None:
         updater.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)

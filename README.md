@@ -85,9 +85,10 @@ archive récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
 - **Données conservées** : profils, historiques, webhooks, journaux et
   environnement Python restent en place ; seuls les fichiers du programme sont
   remplacés.
-- **Journaux** : `logs/update.log` (chaque étape de l'installation),
-  `logs/interface.log` et le journal de débogage `logs/debug.log`, qui suit
-  désormais le processus de l'interface (vérifications, erreurs réseau).
+- **Journaux** : `logs/update.log` (chaque étape de l'installation et la
+  sortie de l'installateur), `logs/interface.log` et le journal de débogage
+  `logs/debug.log`, qui suit le processus de l'interface (vérifications,
+  erreurs réseau).
 
 À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
 Search**) : une icône apparaît dans la zone de notification et l'interface

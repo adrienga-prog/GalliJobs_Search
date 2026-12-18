@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -413,7 +414,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.9
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.10
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -729,23 +730,47 @@ def _apply_locked(source: str) -> dict:
         raise UpdaterError(f"Script de mise à jour non écrit : {exc}") from exc
 
     log_size = _log_size()
-    command = [
-        "powershell.exe",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(LAUNCHER_FILE),
-        "-InstallDir",
-        str(INSTALL_DIR),
-        "-Version",
-        version,
-        "-Marker",
-        str(APPLY_FILE),
-        "-LogPath",
-        str(LOG_FILE),
-    ]
-    logger.debug("Mise à jour : commande %s", " ".join(command))
+    installer = _installer_path()
+    helper = BASE_DIR / "update_helper.py"
+    if helper.is_file():
+        # Python pilote l'installation : sa sortie et ses erreurs finissent
+        # dans logs/update.log, au lieu d'un lanceur PowerShell muet.
+        python = Path(sys.executable)
+        if "pythonw" in python.name.lower():
+            console = python.with_name("python.exe")
+            if console.is_file():
+                python = console
+        command = [
+            str(python),
+            str(helper),
+            "--installer",
+            str(installer),
+            "--install-dir",
+            str(INSTALL_DIR),
+            "--version",
+            version,
+            "--marker",
+            str(APPLY_FILE),
+        ]
+        logger.debug("Mise à jour : commande %s", " ".join(command))
+    else:
+        command = [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(LAUNCHER_FILE),
+            "-InstallDir",
+            str(INSTALL_DIR),
+            "-Version",
+            version,
+            "-Marker",
+            str(APPLY_FILE),
+            "-LogPath",
+            str(LOG_FILE),
+        ]
+        logger.debug("Mise à jour : commande %s", " ".join(command))
     try:
         process = subprocess.Popen(
             command,

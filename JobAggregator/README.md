@@ -57,6 +57,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.7` | mise à jour **proposée** par défaut (le mode automatique s'active dans le bandeau) et suivi complet : `logs/update.log` pour chaque étape de l'installation, journal de débogage branché sur l'interface, échec du lanceur signalé dans la page |
 | `v1.3.8` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* et le suivi dans `logs/update.log` sur une installation en 1.3.7 |
 | `v1.3.9` | installation automatique **supprimée** (le bandeau propose, seul *Installer maintenant* installe) et diagnostic du lanceur : verrou de collecte périmé ignoré, échec immédiat remonté dans la page avec la dernière ligne de `logs/update.log` |
+| `v1.3.10` | installation pilotée par Python (`update_helper.py`) : arrêt de l'interface par le port, **sortie de l'installateur capturée** dans `logs/update.log`, relance vérifiée ; lanceur PowerShell conservé en repli |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -78,10 +79,12 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - Chaque étape laisse une ligne dans `logs/update.log` (script d'installation)
   et dans `logs/debug.log` (vérifications, erreurs), en plus de
   `logs/interface.log`.
-- La mise à jour est appliquée par un script PowerShell autonome, écrit dans
-  `%LOCALAPPDATA%\GalliJobs Search\update\` : il télécharge l'installateur de
-  la version publiée, arrête l'interface, lance `-Action Update`, puis relance
-  l'icône. Les données, les journaux et `.venv` sont conservés.
+- La mise à jour est appliquée par `update_helper.py`, lancé dans un processus
+  séparé : il arrête l'interface (PID à l'écoute du port 8000), lance
+  l'installateur en mode `Update` en **capturant sa sortie** dans
+  `logs/update.log`, puis relance l'icône et vérifie que le port répond. Un
+  lanceur PowerShell équivalent sert de repli si `update_helper.py` manque.
+  Les données, les journaux et `.venv` sont conservés.
 - Aucune mise à jour n'est appliquée pendant une collecte, quand une
   installation est déjà en cours, ou si le dossier Git porte des
   modifications locales.
@@ -114,6 +117,7 @@ JobAggregator/
 ├── webapp.py           # interface web locale des réglages (API JSON)
 ├── ui_theme.py         # personnalisation de l'interface (backoffice : couleurs et textes)
 ├── updater.py          # versions publiées et installation des mises à jour
+├── update_helper.py    # applique une mise à jour hors de l'interface (arrêt, installateur, relance)
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
 ├── scheduling.py       # fréquence par profil + tâches Windows
 ├── diagnose_schedule.py # vérifie qu'aucune collecte ne s'accumule (tâches, verrou, processus)
