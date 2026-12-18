@@ -141,8 +141,23 @@ class UpdaterStateTests(unittest.TestCase):
         state = updater.status()
         self.assertFalse(state["available"])
         self.assertEqual(state["current"], "1.2.2")
-        self.assertEqual(state["mode"], "auto")
+        # Une nouvelle version est proposée, elle ne s'installe pas seule.
+        self.assertEqual(state["mode"], "ask")
         self.assertFalse(state["applying"])
+
+    def test_legacy_auto_mode_becomes_ask(self) -> None:
+        updater.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        updater.STATE_FILE.write_text(
+            json.dumps({"mode": "auto"}), encoding="utf-8"
+        )
+        self.assertEqual(updater.mode(), "ask")
+        saved = json.loads(updater.STATE_FILE.read_text(encoding="utf-8"))
+        self.assertTrue(saved["mode_migrated"])
+
+    def test_legacy_off_mode_is_kept(self) -> None:
+        updater.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        updater.STATE_FILE.write_text(json.dumps({"mode": "off"}), encoding="utf-8")
+        self.assertEqual(updater.mode(), "off")
 
     def test_check_reports_a_newer_version(self) -> None:
         state = self._check()
@@ -218,6 +233,15 @@ class LauncherTests(unittest.TestCase):
         # L'interface est relancée par le script, pas par l'installateur.
         self.assertIn("-NoLaunch", script)
 
+    def test_script_logs_next_to_the_program_logs(self) -> None:
+        script = updater.build_launcher_script(Path(r"C:\GalliJobs_Search"))
+        # Le journal est transmis par updater.apply() (-LogPath) et chaque
+        # étape y laisse une ligne.
+        self.assertIn("[string]$LogPath", script)
+        self.assertIn("Port 8000 libre", script)
+        self.assertIn("Installateur telecharge", script)
+        self.assertIn("Interface a l'ecoute", script)
+
 
 class TempInstallMixin:
     """Dossier d'installation et état temporaires, sans réseau ni processus."""
@@ -281,6 +305,7 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
         self.assertIn("powershell.exe", command)
         self.assertIn("-InstallDir", command)
         self.assertIn(str(self.install), command)
+        self.assertIn("-LogPath", command)
         self.assertTrue(result["started"])
         launcher = updater.LAUNCHER_FILE.read_text(encoding="utf-8")
         self.assertIn("-Action Update", launcher)
@@ -310,6 +335,11 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
 
 class AutoApplyTests(TempInstallMixin, unittest.TestCase):
     """Décision d'installation automatique."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # L'installation automatique n'est plus le mode par défaut.
+        updater.set_mode("auto")
 
     def test_auto_applies_only_when_idle_and_free(self) -> None:
         self.assertEqual(updater.should_auto_apply(), "1.3.0")

@@ -30,7 +30,9 @@ BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
 import config  # noqa: E402
+import debug_log  # noqa: E402
 import scheduling  # noqa: E402
+import updater  # noqa: E402
 import webapp  # noqa: E402
 
 HOST = "127.0.0.1"
@@ -44,21 +46,26 @@ logger = logging.getLogger("tray")
 
 
 def setup_logging() -> None:
-    """Journal fichier : lancée avec pythonw, l'application n'a pas de console."""
+    """Journal fichier : lancée avec pythonw, l'application n'a pas de console.
+
+    Le journal de débogage reçoit les mêmes lignes quand il est activé : ce
+    processus tourne en permanence, c'est là que se suivent les mises à jour et
+    les erreurs de l'interface (les collectes ont le leur).
+    """
     config.LOG_DIR.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    if any(isinstance(item, logging.FileHandler) for item in root.handlers):
-        return
-    handler = logging.handlers.RotatingFileHandler(
-        LOG_FILE, maxBytes=500_000, backupCount=2, encoding="utf-8"
-    )
-    handler.setFormatter(
-        logging.Formatter(
-            "%(asctime)s | %(levelname)-8s | %(message)s", "%Y-%m-%d %H:%M:%S"
+    root.setLevel(logging.DEBUG if debug_log.enabled() else logging.INFO)
+    if not any(isinstance(item, logging.FileHandler) for item in root.handlers):
+        handler = logging.handlers.RotatingFileHandler(
+            LOG_FILE, maxBytes=500_000, backupCount=2, encoding="utf-8"
         )
-    )
-    root.addHandler(handler)
+        handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s | %(levelname)-8s | %(message)s", "%Y-%m-%d %H:%M:%S"
+            )
+        )
+        root.addHandler(handler)
+    debug_log.apply_setting(debug_log.enabled())
 
 
 def show_message(text: str) -> None:
@@ -132,7 +139,11 @@ def main() -> int:
 
     setup_logging()
     os.environ["GALLIJOBS_TRAY"] = "1"
-    logger.info("Démarrage de l'interface dans la zone de notification.")
+    logger.info(
+        "Démarrage de l'interface (version %s, dossier %s).",
+        updater.current_version(),
+        BASE_DIR.parent,
+    )
 
     try:
         server = webapp.start_server(HOST, PORT)

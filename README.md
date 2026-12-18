@@ -63,34 +63,34 @@ laissez-vous guider : l'installateur crée l'environnement Python isolé
    `C:\GalliJobs_Search`.
 4. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
 
-Mise à jour : elle est automatique. L'interface lit le fichier `VERSION` du
-dépôt à chaque démarrage puis toutes les heures ; quand une version plus
-récente paraît, elle l'installe seule dès que la page est inactive, puis
-relance l'icône. Un bandeau en haut de la page indique la version disponible,
-permet de la reporter de quelques heures et d'activer ou désactiver
-l'automatique. La pastille **Mise à jour** du header affiche la version
+Mise à jour : elle est **proposée**, pas imposée. L'interface lit le fichier
+`VERSION` du dépôt à chaque démarrage puis toutes les heures ; quand une
+version plus récente paraît, un bandeau l'annonce avec **Installer maintenant**
+(et **Plus tard**). La pastille **Mise à jour** du header affiche la version
 installée : un clic vérifie tout de suite le dépôt et dit si le programme est
-à jour, ou pourquoi la vérification a échoué.
-Mise à jour manuelle équivalente : archive récente + son
-`GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou `git pull` dans une
-installation Git.
+à jour, ou pourquoi la vérification a échoué. L'installation automatique
+s'active d'un clic dans le bandeau. Mise à jour manuelle équivalente : archive
+récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
+`git pull` dans une installation Git.
 
-### Mises à jour automatiques
+### Mises à jour
 
-- **Rien à faire** : la nouvelle version se télécharge et s'installe dès
-  qu'aucune collecte ne tourne et que l'interface n'est plus utilisée.
+- **Proposition par défaut** : bandeau en haut de la page, *Installer
+  maintenant* ou *Plus tard* (report de six heures).
 - **Vérification** : à chaque démarrage (sans attendre) puis toutes les heures.
   La pastille du header permet de vérifier à la demande et de lire la dernière
   vérification ou l'erreur réseau dans son infobulle.
+- **Automatique sur demande** : le bouton du bandeau installe les nouvelles
+  versions dès que l'interface est inactive et qu'aucune collecte ne tourne.
 - **Jamais pendant une collecte** : la mise à jour attend la fin du passage en
   cours. Un dossier Git avec des modifications locales n'est jamais écrasé :
   la mise à jour est seulement proposée.
-- **Bandeau dans la page** : *Installer maintenant*, *Plus tard* (report de six
-  heures) et *Désactiver l'automatique*.
 - **Données conservées** : profils, historiques, webhooks, journaux et
   environnement Python restent en place ; seuls les fichiers du programme sont
   remplacés.
-- **Journal** : `%LOCALAPPDATA%\GalliJobs Search\update\update.log`.
+- **Journaux** : `logs/update.log` (chaque étape de l'installation),
+  `logs/interface.log` et le journal de débogage `logs/debug.log`, qui suit
+  désormais le processus de l'interface (vérifications, erreurs réseau).
 
 À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
 Search**) : une icône apparaît dans la zone de notification et l'interface

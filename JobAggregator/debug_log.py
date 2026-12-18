@@ -9,6 +9,8 @@ de le transmettre en cas de problème.
 from __future__ import annotations
 
 import json
+import logging
+import logging.handlers
 import os
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +19,40 @@ import config
 
 SETTINGS_FILE = config.DATA_DIR / "debug.json"
 LOG_FILE = config.LOG_DIR / "debug.log"
+# Nom du handler : il permet de le retirer quand le réglage est désactivé.
+HANDLER_NAME = "gallijobs-debug"
+
+
+def _formatter() -> logging.Formatter:
+    return logging.Formatter(
+        "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+        "%Y-%m-%d %H:%M:%S",
+    )
+
+
+def apply_setting(enabled: bool) -> None:
+    """Branche ou débranche le journal de débogage sur le logger racine.
+
+    Appelé au démarrage de l'interface et à chaque changement du réglage : le
+    journal suit immédiatement la pastille du header, sans redémarrer.
+    """
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if handler.get_name() == HANDLER_NAME:
+            root.removeHandler(handler)
+            handler.close()
+    if not enabled:
+        return
+    ensure_log()
+    handler = logging.handlers.RotatingFileHandler(
+        LOG_FILE, maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+    )
+    handler.set_name(HANDLER_NAME)
+    handler.setLevel(logging.DEBUG)
+    handler.setFormatter(_formatter())
+    root.addHandler(handler)
+    if root.level > logging.DEBUG:
+        root.setLevel(logging.DEBUG)
 
 
 def _env_value() -> bool | None:

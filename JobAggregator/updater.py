@@ -62,10 +62,14 @@ STATE_DIR = (
 STATE_FILE = STATE_DIR / "update_state.json"
 APPLY_FILE = STATE_DIR / "update_apply.json"
 LAUNCHER_FILE = STATE_DIR / "GalliJobsUpdate.ps1"
-LOG_FILE = STATE_DIR / "update.log"
+# Journal de l'installation : à côté des autres journaux du programme, pour
+# qu'il se trouve avec interface.log et debug.log.
+LOG_FILE = config.LOG_DIR / "update.log"
 
 MODES = ("auto", "ask", "off")
-DEFAULT_MODE = "auto"
+# Par défaut, une nouvelle version est proposée : l'utilisateur clique sur
+# « Installer maintenant ». Le mode `auto` reste disponible dans le bandeau.
+DEFAULT_MODE = "ask"
 # Vérification légère (un petit fichier texte) : toutes les heures, et à chaque
 # démarrage sans attendre le cache.
 CHECK_INTERVAL_SECONDS = 3600
@@ -215,6 +219,13 @@ def _write_json(path: Path, data: dict) -> None:
 
 def _read_state() -> dict:
     state = _read_json(STATE_FILE)
+    if not state.get("mode_migrated"):
+        # Les premières versions installaient l'installation automatique par
+        # défaut : la mise à jour redevient une proposition, une seule fois.
+        if state.get("mode") == "auto":
+            state["mode"] = "ask"
+        state["mode_migrated"] = True
+        _write_state(state)
     if state.get("mode") not in MODES:
         state["mode"] = DEFAULT_MODE
     return state
@@ -271,6 +282,7 @@ def check(force: bool = False) -> dict:
     checked = float(state.get("checked_at") or 0)
     if not force and checked and now - checked < CHECK_INTERVAL_SECONDS:
         return status()
+    logger.info("Mise à jour : vérification du dépôt%s…", " (forcée)" if force else "")
     try:
         remote = fetch_remote_version()
     except UpdaterError as exc:
@@ -291,7 +303,9 @@ def check(force: bool = False) -> dict:
     _write_state(state)
     installed = current_version()
     if is_newer(remote, installed):
-        logger.info("Mise à jour disponible : %s (installée : %s)", remote, installed)
+        logger.info("Mise à jour disponible : %s (installée : %s).", remote, installed)
+    else:
+        logger.info("Mise à jour : installation à jour (%s).", installed)
     return status()
 
 
@@ -451,17 +465,28 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.6
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.7
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
     [string]$Marker = "",
+    [string]$LogPath = "",
     [string]$RepoUrl = "@@REPO_URL@@",
     [string]$InstallerUrl = "@@INSTALLER_URL@@"
 )
 
 $ErrorActionPreference = "Continue"
-$log = Join-Path $PSScriptRoot "update.log"
+# Le journal vit avec ceux du programme (logs/update.log) ; un emplacement de
+# secours evite de perdre la trace si le dossier n'est pas encore la.
+if ($LogPath) {
+    $log = $LogPath
+    $logDir = Split-Path -Parent $LogPath
+    if ($logDir -and -not (Test-Path -LiteralPath $logDir)) {
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    }
+} else {
+    $log = Join-Path $PSScriptRoot "update.log"
+}
 $app = Join-Path $InstallDir "JobAggregator"
 
 function Write-Log {
@@ -487,6 +512,17 @@ function Clear-Marker {
     if ($Marker -and (Test-Path -LiteralPath $Marker)) {
         Remove-Item -LiteralPath $Marker -Force -ErrorAction SilentlyContinue
     }
+}
+
+# Filet de securite : une erreur inattendue laisse une trace et previent
+# l'utilisateur au lieu de laisser l'interface arretee sans explication.
+trap {
+    Write-Log ("ERREUR INATTENDUE : " + $_.Exception.Message)
+    Show-ErrorBox ("La mise a jour vers " + $Version + " a echoue." +
+        [Environment]::NewLine + $_.Exception.Message +
+        [Environment]::NewLine + [Environment]::NewLine + "Journal : " + $log)
+    Clear-Marker
+    exit 1
 }
 
 function Get-CollectionHolder {
@@ -519,34 +555,60 @@ Write-Log "Arret de l'interface."
 $stopper = Join-Path $app "Arreter_serveur.ps1"
 if (Test-Path -LiteralPath $stopper) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $stopper -Port 8000 | Out-Null
+    Write-Log ("Arreter_serveur.ps1 termine (code " + $LASTEXITCODE + ").")
+} else {
+    Write-Log ("Arreter_serveur.ps1 absent : " + $stopper)
 }
 $boundary = $InstallDir.TrimEnd('\') + '\'
+$killed = 0
 try {
     Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" -ErrorAction Stop |
         Where-Object {
             ($_.CommandLine -and $_.CommandLine.IndexOf($boundary, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or
             ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($boundary, [StringComparison]::OrdinalIgnoreCase))
         } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        ForEach-Object {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            $killed++
+        }
 } catch {
     Write-Log ("Arret automatique incomplet : " + $_.Exception.Message)
 }
+Write-Log ("Processus de l'installation arretes : " + $killed + ".")
+# Un serveur peut survivre au filtre (chemin inattendu) : le port tranche.
+$owner = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($owner) {
+    Write-Log ("Port 8000 encore tenu par le PID " + $owner.OwningProcess + " : arret force.")
+    Stop-Process -Id ([int]$owner.OwningProcess) -Force -ErrorAction SilentlyContinue
+}
+$freed = $false
 for ($attempt = 0; $attempt -lt 40; $attempt++) {
     if (-not (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)) {
+        $freed = $true
         break
     }
     Start-Sleep -Milliseconds 250
+}
+if ($freed) {
+    Write-Log "Port 8000 libre."
+} else {
+    Write-Log "Port 8000 toujours occupe : la mise a jour continue."
 }
 
 # L'installateur est telecharge a chaque fois : c'est celui du depot qui
 # applique les regles de la version publiee.
 $tempInstaller = $null
 $installer = $null
+Write-Log ("Telechargement de l'installateur : " + $InstallerUrl)
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $tempInstaller = Join-Path $env:TEMP ("GalliJobs_INSTALL_" + [guid]::NewGuid().ToString("N") + ".ps1")
     Invoke-WebRequest -Uri $InstallerUrl -OutFile $tempInstaller -UseBasicParsing -TimeoutSec 60
-    if (Test-Path -LiteralPath $tempInstaller) { $installer = $tempInstaller }
+    if (Test-Path -LiteralPath $tempInstaller) {
+        $installer = $tempInstaller
+        Write-Log ("Installateur telecharge (" + (Get-Item -LiteralPath $tempInstaller).Length + " octets).")
+    }
 } catch {
     Write-Log ("Telechargement de l'installateur impossible : " + $_.Exception.Message)
 }
@@ -581,19 +643,35 @@ if (Test-Path -LiteralPath $pythonw) {
         $tray = Join-Path $app "tray_app.py"
         Start-Process -FilePath $pythonw -ArgumentList ('"' + $tray + '"') -WorkingDirectory $app | Out-Null
         $relaunched = $true
+        Write-Log ("Icone relancee : " + $pythonw)
     } catch {
         Write-Log ("Relance de l'icone impossible : " + $_.Exception.Message)
     }
+} else {
+    Write-Log ("Environnement introuvable : " + $pythonw)
 }
 if (-not $relaunched) {
     $bat = Join-Path $app "Demarrer_interface.bat"
     if (Test-Path -LiteralPath $bat) {
         Start-Process -FilePath $bat -WorkingDirectory $app | Out-Null
         $relaunched = $true
+        Write-Log ("Lanceur utilise : " + $bat)
     }
 }
+$listening = $false
 if ($relaunched) {
-    Write-Log "Interface relancee."
+    for ($attempt = 0; $attempt -lt 120; $attempt++) {
+        if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
+            $listening = $true
+            break
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+if ($listening) {
+    Write-Log "Interface a l'ecoute sur http://127.0.0.1:8000/."
+} elseif ($relaunched) {
+    Write-Log "Interface relancee, mais le port 8000 ne repond pas encore."
 } else {
     Write-Log "Interface non relancee."
 }
@@ -681,12 +759,15 @@ def _apply_locked(source: str) -> dict:
 
     state = _read_state()
     version = str(state.get("remote_version") or current_version())
+    logger.info("Mise à jour %s : préparation (%s).", version, source)
     script = build_launcher_script(INSTALL_DIR, version=version)
     try:
         LAUNCHER_FILE.parent.mkdir(parents=True, exist_ok=True)
         # `newline=""` : le script contient déjà ses fins de ligne CRLF.
         LAUNCHER_FILE.write_text(script, encoding="utf-8", newline="")
+        logger.debug("Mise à jour : script écrit dans %s", LAUNCHER_FILE)
     except OSError as exc:
+        logger.error("Mise à jour : script non écrit (%s).", exc)
         raise UpdaterError(f"Script de mise à jour non écrit : {exc}") from exc
 
     command = [
@@ -702,7 +783,10 @@ def _apply_locked(source: str) -> dict:
         version,
         "-Marker",
         str(APPLY_FILE),
+        "-LogPath",
+        str(LOG_FILE),
     ]
+    logger.debug("Mise à jour : commande %s", " ".join(command))
     try:
         process = subprocess.Popen(
             command,
@@ -713,6 +797,7 @@ def _apply_locked(source: str) -> dict:
             creationflags=_CREATE_NO_WINDOW,
         )
     except OSError as exc:
+        logger.error("Mise à jour : lancement impossible (%s).", exc)
         raise UpdaterError(f"Impossible de lancer l'installateur : {exc}") from exc
 
     _write_json(

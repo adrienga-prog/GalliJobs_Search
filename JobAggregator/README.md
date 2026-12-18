@@ -54,6 +54,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.4` | jeton anti-cache sur la lecture de `VERSION` (le CDN des fichiers bruts ignore la requête et répond encore le fichier en cache) |
 | `v1.3.5` | `VERSION` est lu via l'API GitHub (contenus), avec repli sur le fichier brut : une version publiée est détectée immédiatement |
 | `v1.3.6` | livraison de contrôle : aucun changement fonctionnel, elle valide la chaîne complète de mise à jour automatique sur une installation en 1.3.5 |
+| `v1.3.7` | mise à jour **proposée** par défaut (le mode automatique s'active dans le bandeau) et suivi complet : `logs/update.log` pour chaque étape de l'installation, journal de débogage branché sur l'interface, échec du lanceur signalé dans la page |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -66,13 +67,16 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - Au démarrage de l'interface (vérification forcée, sans attendre le cache),
   puis toutes les heures, `updater.py` lit `VERSION` sur la branche `main` du
   dépôt officiel (API GitHub, avec repli sur le fichier brut).
-- Mode `auto` (défaut) : la mise à jour s'installe seule dès que l'interface
-  n'a plus reçu de requête depuis trois minutes et qu'aucune collecte ne
-  tourne. Mode `ask` : le bandeau de la page propose l'installation. Mode
+- Mode `ask` (défaut) : le bandeau propose l'installation, l'utilisateur
+  clique. Mode `auto` : installation seule dès que l'interface n'a plus reçu
+  de requête depuis trois minutes et qu'aucune collecte ne tourne. Mode
   `off` : aucune vérification n'est appliquée.
 - La pastille du header affiche la version installée : un clic force une
   vérification, l'infobulle indique la dernière vérification ou l'erreur
   réseau.
+- Chaque étape laisse une ligne dans `logs/update.log` (script d'installation)
+  et dans `logs/debug.log` (vérifications, erreurs), en plus de
+  `logs/interface.log`.
 - La mise à jour est appliquée par un script PowerShell autonome, écrit dans
   `%LOCALAPPDATA%\GalliJobs Search\update\` : il télécharge l'installateur de
   la version publiée, arrête l'interface, lance `-Action Update`, puis relance

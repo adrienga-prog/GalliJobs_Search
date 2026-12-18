@@ -1544,6 +1544,8 @@ function updateBannerMessage(data) {
     suffix = data.blocked
       ? ` Mise à jour automatique en attente : ${data.blocked}`
       : " Installation automatique dès que l'interface est inactive.";
+  } else if (data.mode === "ask") {
+    suffix = " Cliquez sur Installer maintenant pour l'appliquer.";
   }
   return `Nouvelle version ${version} disponible${installed}.${suffix}`;
 }
@@ -1631,17 +1633,25 @@ async function waitForUpdate() {
   // L'installateur arrête l'interface, remplace les fichiers puis relance
   // l'icône : la page se recharge dès que le nouveau serveur répond.
   let stopped = false;
+  let elapsed = 0;
   for (let attempt = 0; attempt < 900; attempt += 1) {
     await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    elapsed += 2;
     try {
-      await api("/api/status");
+      const data = await api("/api/update");
+      if (stopped) {
+        window.location.reload();
+        return;
+      }
+      // L'interface est toujours debout et plus rien ne s'installe : le
+      // lanceur s'est arrêté. Autant le dire et pointer le journal.
+      if (!data.applying && elapsed >= 60) {
+        toast("La mise à jour n'a pas démarré : voir logs/update.log.", "error");
+        await refreshUpdate();
+        return;
+      }
     } catch (error) {
       stopped = true;
-      continue;
-    }
-    if (stopped) {
-      window.location.reload();
-      return;
     }
   }
   toast(

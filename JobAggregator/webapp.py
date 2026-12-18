@@ -1632,6 +1632,11 @@ class SettingsHandler(BaseHTTPRequestHandler):
             logger.info(
                 "Journal de débogage : %s", "activé" if enabled else "désactivé"
             )
+            # Le réglage s'applique tout de suite : inutile de redémarrer
+            # l'interface pour voir arriver les lignes dans logs/debug.log.
+            debug_log.apply_setting(enabled)
+            if enabled:
+                logger.info("Journal de débogage actif : %s", debug_log.LOG_FILE)
             self._send_json(state)
             return
 
