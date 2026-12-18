@@ -32,7 +32,7 @@ Discord             ← étape 6, implémentée
 ## Versions
 
 Le projet est en version stable `1.x` : chaque livraison poussée sur `main`
-reçoit un tag (`v1.2.0`, `v1.2.1`, …) ; une nouveauté incrémente le numéro
+reçoit un tag (`v1.2.1`, `v1.2.2`, …) ; une nouveauté incrémente le numéro
 mineur, un correctif le numéro de patch.
 
 | Tag | Contenu |
@@ -46,6 +46,7 @@ mineur, un correctif le numéro de patch.
 | `v1.0.0` | version stable : champs APEC, AFJV et Profil Culture tolérants (codes texte, `href` multi-valués, offres sans lien ignorées) et contraste corrigé du bouton « Activité » et des pastilles d'erreur en thème clair |
 | `v1.1.0` | profil exemple **boulanger** complet (termes, mots-clés autorisés et interdits, malus, scoring), **export / import d'un profil** (réglages et webhook Discord) depuis l'interface, ouverture automatique de la page au lancement, titre d'onglet « GalliJobs Search » et retouches d'interface (survol et clic des boutons, filet bleu du profil favori courant, boutons désactivés visibles, boutons de suppression en tête des blocs Historique et Journal, compteurs de l'historique alignés sur le résumé de collecte) |
 | `v1.2.0` | titre « Serveur » du header animé pendant une collecte : les lettres s'allument l'une après l'autre (0,24 s par lettre) dans la couleur du libellé éclaircie de 40 %, le titre restant fixe hors collecte |
+| `v1.2.1` | collectes planifiées sans fenêtre (lanceur masqué, processus visible dans le Gestionnaire des tâches), délais dépassés des fiches HelloWork regroupés, reprise des lancements Edge (APEC, Jooble) et réseau (ArtStation), géocodage tolérant aux noms refusés et verrou MAC du backoffice configuré hors dépôt, avec des valeurs d'exemple neutres (profil `exemple`, ville de référence `Paris`) |
 
 Le numéro est reporté dans `installer/GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
 qui alimente la version affichée par Windows dans « Applications et
