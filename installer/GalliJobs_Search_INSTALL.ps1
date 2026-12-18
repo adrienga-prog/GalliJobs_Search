@@ -42,6 +42,8 @@ $script:InterfaceTask = "GalliJobs Interface"
 $script:MarkerName = ".galli_jobs_install.json"
 $script:DefaultDir = "C:\GalliJobs_Search"
 $script:TempSource = $null
+# Une action du menu qui echoue est signalee par le code de sortie.
+$script:MenuFailed = $false
 # Renseigner l'URL du depot Git une fois le depot cree (sinon laisser vide).
 $script:DefaultRepoUrl = ""
 
@@ -173,17 +175,53 @@ function Get-InstalledDir {
     return $null
 }
 
+function Resolve-InstallSource {
+    param([string]$Dir, [string]$Source, $Marker)
+    # Une mise a jour ne peut pas venir du dossier installe lui-meme : on
+    # ignore cette source, puis on reprend le dossier source enregistre dans
+    # le marqueur s'il existe encore (installation faite depuis une archive).
+    $dirFull = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    $candidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($Source)) { $candidates += $Source }
+    $recorded = $null
+    if ($Marker -and $Marker.source_dir) {
+        $recorded = [string]$Marker.source_dir
+        if (-not [string]::IsNullOrWhiteSpace($recorded)) { $candidates += $recorded }
+    }
+    foreach ($candidate in $candidates) {
+        if (-not (Test-Path -LiteralPath $candidate)) { continue }
+        $candidateFull = $null
+        try {
+            $candidateFull = [IO.Path]::GetFullPath($candidate).TrimEnd('\')
+        } catch {
+            continue
+        }
+        if ($candidateFull -eq $dirFull) { continue }
+        return $candidateFull
+    }
+    if (-not [string]::IsNullOrWhiteSpace($recorded) -and -not (Test-Path -LiteralPath $recorded)) {
+        Write-Warn ("Dossier source enregistre introuvable : " + $recorded)
+    }
+    return $null
+}
+
 function Save-InstallMarker {
     param([string]$Dir, [string]$Source)
     $now = (Get-Date).ToString("o")
     $existing = Read-InstallMarker $Dir
     $installedAt = $now
     if ($existing -and $existing.installed_at) { $installedAt = [string]$existing.installed_at }
+    # Une mise a jour sans source explicite (git pull) ne doit pas effacer le
+    # dossier source enregistre : il sert a reparer et a desinstaller.
+    $sourceValue = $Source
+    if ([string]::IsNullOrWhiteSpace($sourceValue) -and $existing -and $existing.source_dir) {
+        $sourceValue = [string]$existing.source_dir
+    }
     $payload = [ordered]@{
         product = $script:Product
         version = $script:Version
         install_dir = $Dir
-        source_dir = $Source
+        source_dir = $sourceValue
         installed_at = $installedAt
         updated_at = $now
         python = (Get-VenvPython $Dir)
@@ -260,13 +298,42 @@ function Stop-GalliJobs {
 
 function Test-SafeTarget {
     param([string]$Target)
-    $full = [IO.Path]::GetFullPath($Target).TrimEnd('\')
-    if ($full.Length -lt 8) { return $false }
+    if ([string]::IsNullOrWhiteSpace($Target)) { return $false }
+    $cleaned = [Environment]::ExpandEnvironmentVariables($Target.Trim().Trim('"'))
+    # Un chemin relatif, ou un lecteur seul ("C:"), depend du dossier courant :
+    # il ne designe jamais un dossier d'installation, donc jamais une cible de
+    # suppression.
+    if ($cleaned -match '^[A-Za-z]:$') { return $false }
+    if (-not [IO.Path]::IsPathRooted($cleaned)) { return $false }
+    $full = $null
+    try {
+        $full = [IO.Path]::GetFullPath($cleaned).TrimEnd('\')
+    } catch {
+        # Chemin invalide : on refuse la suppression plutot que d'echouer.
+        return $false
+    }
+    # Racine d'un disque (C: ou C:\) : jamais un dossier d'installation.
     if ($full -match '^[A-Za-z]:$') { return $false }
-    $forbidden = @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:USERPROFILE, $env:LOCALAPPDATA)
+    # Refuse les dossiers systeme, mais aussi leurs parents : C:\Users est
+    # refuse car il contient le profil, C:\Apps reste un dossier valide.
+    # (Pas de $env:SystemDrive ici : la variable peut etre detournee ; les
+    # racines de disque sont deja refusees par le test ci-dessus.)
+    $forbidden = @(
+        $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)},
+        $env:ProgramData, $env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA, $env:PUBLIC
+    )
     foreach ($item in $forbidden) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
-        if ($full -eq ([IO.Path]::GetFullPath($item).TrimEnd('\'))) { return $false }
+        $protected = $null
+        try {
+            $protected = [IO.Path]::GetFullPath($item).TrimEnd('\')
+        } catch {
+            continue
+        }
+        if ($full -eq $protected) { return $false }
+        if ($protected.StartsWith($full + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            return $false
+        }
     }
     return $true
 }
@@ -345,7 +412,7 @@ function Install-PythonWithWinget {
     return (Get-SystemPython)
 }
 
-function Ensure-Python {
+function Resolve-Python {
     $python = Get-SystemPython
     if (-not $python) { $python = Install-PythonWithWinget }
     if (-not $python) {
@@ -386,6 +453,11 @@ function Copy-Application {
     )
     $srcApp = Join-Path $Source "JobAggregator"
     $dstApp = Join-Path $Destination "JobAggregator"
+    if (-not (Test-Path -LiteralPath $srcApp)) {
+        # Robocopy renvoie 0 quand la source n'existe pas : ce test evite une
+        # copie vide annoncee comme reussie.
+        throw "Dossier source introuvable : $srcApp"
+    }
     $srcFull = [IO.Path]::GetFullPath($srcApp).TrimEnd('\')
     $dstFull = [IO.Path]::GetFullPath($dstApp).TrimEnd('\')
     if ($srcFull -ne $dstFull) {
@@ -488,8 +560,8 @@ function Install-Dependencies {
     Write-Ok "Dependances installees et verifiees."
 }
 
-function Write-CollecteBat {
-    param([string]$Path, [string]$Slug)
+function Get-CollecteBatContent {
+    param([string]$Slug)
     $content = @"
 @echo off
 setlocal
@@ -502,9 +574,27 @@ set "PYTHON=%~dp0.venv\Scripts\python.exe"
 if not exist "%PYTHON%" set "PYTHON=python"
 "%PYTHON%" main.py --profile $Slug %* >> "logs\collecte_$Slug.log" 2>&1
 "@
+    return ($content -replace "`r?`n", "`r`n")
+}
+
+function Test-CollecteBatUpToDate {
+    param([string]$Path, [string]$Slug)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+        $current = [IO.File]::ReadAllText($Path)
+    } catch {
+        return $false
+    }
+    # Ignore le BOM et les fins de ligne finales avant comparaison.
+    $current = $current.TrimStart([char]0xFEFF) -replace "`r?`n", "`r`n"
+    $expected = Get-CollecteBatContent $Slug
+    return ($current.TrimEnd("`r", "`n") -eq $expected.TrimEnd("`r", "`n"))
+}
+
+function Write-CollecteBat {
+    param([string]$Path, [string]$Slug)
     $encoding = New-Object System.Text.UTF8Encoding($false)
-    $normalized = $content -replace "`r?`n", "`r`n"
-    [IO.File]::WriteAllText($Path, $normalized, $encoding)
+    [IO.File]::WriteAllText($Path, (Get-CollecteBatContent $Slug), $encoding)
 }
 
 function Repair-CollecteBats {
@@ -513,16 +603,22 @@ function Repair-CollecteBats {
     $profilesRoot = Join-Path $app "data\profiles"
     if (-not (Test-Path -LiteralPath $profilesRoot)) { return }
     $created = 0
+    $updated = 0
     foreach ($profile in (Get-ChildItem -LiteralPath $profilesRoot -Directory -ErrorAction SilentlyContinue)) {
         if ($profile.Name.StartsWith(".")) { continue }
         $bat = Join-Path $app ("Collecte_" + $profile.Name + ".bat")
-        if (-not (Test-Path -LiteralPath $bat)) {
-            Write-CollecteBat $bat $profile.Name
-            $created++
-        }
+        $exists = Test-Path -LiteralPath $bat
+        # Les scripts de collecte sont generes : chacun est reecrit quand son
+        # contenu differe du modele.
+        if ($exists -and (Test-CollecteBatUpToDate $bat $profile.Name)) { continue }
+        Write-CollecteBat $bat $profile.Name
+        if ($exists) { $updated++ } else { $created++ }
     }
     if ($created -gt 0) {
         Write-Ok ("Scripts de collecte crees pour " + $created + " profil(s).")
+    }
+    if ($updated -gt 0) {
+        Write-Ok ("Scripts de collecte mis a jour pour " + $updated + " profil(s).")
     }
 }
 
@@ -576,6 +672,8 @@ function Get-SourceRoot {
             $zipPath = Join-Path $env:TEMP "GalliJobsSource.zip"
             Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
             Expand-Archive -LiteralPath $zipPath -DestinationPath $destination -Force
+            # L'archive ne sert qu'a l'extraction : elle ne reste pas dans TEMP.
+            Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
         } else {
             $git = Get-Command git -ErrorAction SilentlyContinue
             if (-not $git -or -not $git.Source) {
@@ -750,7 +848,8 @@ function Start-Interface {
     }
     # Le lanceur demarre l'icone et ouvre la page des que le serveur repond.
     Start-Process -FilePath $launcher -WorkingDirectory $app
-    for ($i = 0; $i -lt 40; $i++) {
+    # Le lanceur attend 30 s avant d'abandonner : meme delai ici.
+    for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Milliseconds 500
         if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
             Write-Ok "Interface lancee : http://127.0.0.1:8000/ (page ouverte dans le navigateur)."
@@ -826,7 +925,7 @@ function Install-NewInstallation {
         Write-Host "[simulation] Source       : $sourceFull"
         Write-Host "[simulation] Destination  : $destFull"
         Write-Host "[simulation] Donnees      : $importExistingData"
-        Write-Host "[simulation] Venv          : creation et installation des dependances"
+        Write-Host "[simulation] Venv         : creation et installation des dependances"
         return
     }
 
@@ -838,7 +937,7 @@ function Install-NewInstallation {
         Copy-Application $Source $Destination $importExistingData $true
     }
 
-    $python = Ensure-Python
+    $python = Resolve-Python
     Install-Dependencies $Destination $python
     Initialize-Data $Destination
     Repair-CollecteBats $Destination
@@ -883,9 +982,7 @@ function Update-Installation {
 
     Stop-GalliJobs $Dir
     $marker = Read-InstallMarker $Dir
-    if (-not $Source -and $marker -and $marker.source_dir) {
-        $Source = [string]$marker.source_dir
-    }
+    $sourceToRecord = $null
 
     $pulled = $false
     $gitDir = Join-Path $Dir ".git"
@@ -902,20 +999,21 @@ function Update-Installation {
     }
 
     if (-not $pulled) {
+        # La source fournie peut etre l'installation elle-meme (raccourci de
+        # gestion) : Resolve-InstallSource reprend le dossier enregistre.
+        $Source = Resolve-InstallSource $Dir $Source $marker
         if (-not $Source) {
-            throw "Aucune source locale pour la mise a jour. Lancez l'installateur depuis une copie recente du projet, ou installez Git pour utiliser git pull."
+            throw "Aucune source locale pour la mise a jour. Lancez l'installateur depuis une copie recente du projet (dossier contenant JobAggregator), ou installez Git pour utiliser git pull."
         }
-        if ([IO.Path]::GetFullPath($Source).TrimEnd('\') -eq [IO.Path]::GetFullPath($Dir).TrimEnd('\')) {
-            throw "L'installateur est lance depuis l'installation elle-meme : utilisez une copie source plus recente, ou git pull."
-        }
+        $sourceToRecord = $Source
         Copy-Application $Source $Dir $false $false
     }
 
-    $python = Ensure-Python
+    $python = Resolve-Python
     Install-Dependencies $Dir $python
     Initialize-Data $Dir
     Repair-CollecteBats $Dir
-    Save-InstallMarker $Dir $Source
+    Save-InstallMarker $Dir $sourceToRecord
     Save-Registry $Dir
 
     if (-not $NoShortcuts -and -not $Silent) { New-AppShortcuts $Dir }
@@ -939,22 +1037,25 @@ function Repair-Installation {
     Stop-GalliJobs $Dir
     $app = Join-Path $Dir "JobAggregator"
     $venv = Join-Path $app ".venv"
+    $marker = Read-InstallMarker $Dir
+    $Source = Resolve-InstallSource $Dir $Source $marker
+    # Source et Python sont verifies avant de detruire l'environnement : un
+    # echec ne doit pas laisser une installation sans venv ni fichiers.
+    if (-not (Test-AppDir $Source)) {
+        if (-not (Test-AppDir $Dir)) {
+            throw "Fichiers du programme introuvables : lancez l'installateur depuis une copie source recente."
+        }
+        $Source = $null
+    }
+    $python = Resolve-Python
     if (Test-Path -LiteralPath $venv) {
         Write-Step "Suppression de l'environnement Python..."
         Remove-Item -LiteralPath $venv -Recurse -Force
     }
-
-    $marker = Read-InstallMarker $Dir
-    if (-not $Source -and $marker -and $marker.source_dir) {
-        $Source = [string]$marker.source_dir
-    }
-    if ($Source -and ([IO.Path]::GetFullPath($Source).TrimEnd('\') -ne [IO.Path]::GetFullPath($Dir).TrimEnd('\'))) {
+    if ($Source) {
         Copy-Application $Source $Dir $false $false
-    } elseif (-not (Test-AppDir $Dir)) {
-        throw "Fichiers du programme introuvables : lancez l'installateur depuis une copie source recente."
     }
 
-    $python = Ensure-Python
     Install-Dependencies $Dir $python
     Initialize-Data $Dir
     Repair-CollecteBats $Dir
@@ -989,6 +1090,12 @@ function Uninstall-Installation {
         Write-Host "[simulation] Arret de l'interface, suppression des taches et raccourcis."
         Write-Host "[simulation] Suppression du dossier et des donnees (selon -PurgeData / -RemoveSource)."
         return
+    }
+
+    # Le dossier est verifie avant toute action : taches, raccourcis, registre
+    # et donnees restent en place quand la cible est refusee.
+    if (-not (Test-SafeTarget $Dir)) {
+        throw "Suppression refusee pour ce dossier : $Dir"
     }
 
     Stop-GalliJobs $Dir
@@ -1032,9 +1139,6 @@ function Uninstall-Installation {
     Remove-RegistryInstall
 
     if ($removeFolder) {
-        if (-not (Test-SafeTarget $Dir)) {
-            throw "Suppression refusee pour ce dossier : $Dir"
-        }
         $venv = Join-Path $Dir "JobAggregator\.venv"
         if (Test-Path -LiteralPath $venv) {
             Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction SilentlyContinue
@@ -1123,11 +1227,20 @@ function Invoke-Main {
                     "Desinstaller",
                     "Quitter"
                 ) 4
+                # Un echec laisse le menu disponible ; le code de sortie final
+                # signale qu'une action a echoue.
                 switch ($choice) {
-                    1 { Update-Installation $installed $source }
-                    2 { Repair-Installation $installed $source }
+                    1 {
+                        try { Update-Installation $installed $source }
+                        catch { Write-Err $_.Exception.Message; $script:MenuFailed = $true }
+                    }
+                    2 {
+                        try { Repair-Installation $installed $source }
+                        catch { Write-Err $_.Exception.Message; $script:MenuFailed = $true }
+                    }
                     3 {
-                        Uninstall-Installation $installed
+                        try { Uninstall-Installation $installed }
+                        catch { Write-Err $_.Exception.Message; $script:MenuFailed = $true }
                         return
                     }
                     4 { return }
@@ -1174,6 +1287,7 @@ function Invoke-Main {
 $exitCode = 0
 try {
     Invoke-Main
+    if ($script:MenuFailed) { $exitCode = 1 }
 } catch {
     Write-Err $_.Exception.Message
     Write-Host ""
