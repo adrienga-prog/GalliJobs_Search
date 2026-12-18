@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.2.1"
+$script:Version = "1.2.2"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
