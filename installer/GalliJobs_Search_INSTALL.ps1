@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.3.15"
+$script:Version = "1.3.16"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -294,10 +294,14 @@ function Stop-GalliJobs {
     try {
         Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
             Where-Object {
-                ($_.CommandLine -and
+                # La mise a jour tourne dans un python de l'installation : la
+                # tuer arreterait l'installation elle-meme.
+                -not ($_.CommandLine -and
+                    $_.CommandLine.IndexOf("update_helper.py", [StringComparison]::OrdinalIgnoreCase) -ge 0) -and
+                (($_.CommandLine -and
                     $_.CommandLine.IndexOf($boundary, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or
                 ($_.ExecutablePath -and
-                    $_.ExecutablePath.StartsWith($boundary, [StringComparison]::OrdinalIgnoreCase))
+                    $_.ExecutablePath.StartsWith($boundary, [StringComparison]::OrdinalIgnoreCase)))
             } |
             ForEach-Object {
                 Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue

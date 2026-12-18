@@ -276,6 +276,10 @@ class UpdateHelperTests(unittest.TestCase):
         ), mock.patch.object(
             update_helper, "stop_interface", side_effect=lambda: calls.append("stop")
         ), mock.patch.object(
+            update_helper, "fresh_installer", side_effect=lambda path: path
+        ), mock.patch.object(
+            update_helper, "pause", return_value=None
+        ), mock.patch.object(
             update_helper, "run_installer", side_effect=fake_install
         ), mock.patch.object(
             update_helper, "relaunch", side_effect=fake_relaunch
@@ -295,6 +299,8 @@ class UpdateHelperTests(unittest.TestCase):
         with mock.patch.object(
             update_helper, "collection_holder", return_value=None
         ), mock.patch.object(update_helper, "BASE_DIR", Path(self.temp.name)), mock.patch.object(
+            update_helper, "pause", return_value=None
+        ), mock.patch.object(
             update_helper, "stop_interface", side_effect=lambda: stopped.append("stop")
         ):
             code = update_helper.run(
@@ -306,6 +312,32 @@ class UpdateHelperTests(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertEqual(stopped, [])
         self.assertIn("Mise a jour annulee", self._log())
+
+    def test_stop_interface_kills_only_the_listener(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_run(command, **_kwargs):
+            calls.append(list(command))
+            return SimpleNamespace(returncode=0)
+
+        with mock.patch.object(
+            update_helper, "_listening_pids", return_value=[4242]
+        ), mock.patch.object(update_helper, "_port_free", return_value=True), mock.patch.object(
+            update_helper.subprocess, "run", side_effect=fake_run
+        ):
+            update_helper.stop_interface()
+        self.assertEqual(calls[0][:4], ["taskkill", "/PID", "4242", "/F"])
+        # Sans /T : l'arbre contient le processus de mise à jour lui-même.
+        self.assertNotIn("/T", calls[0])
+
+    def test_fresh_installer_falls_back_when_the_download_fails(self) -> None:
+        fallback = Path(self.temp.name) / "local.ps1"
+        with mock.patch.object(
+            update_helper.requests,
+            "get",
+            side_effect=update_helper.requests.RequestException("hors ligne"),
+        ):
+            self.assertEqual(update_helper.fresh_installer(fallback), fallback)
 
 
 class LauncherTests(unittest.TestCase):

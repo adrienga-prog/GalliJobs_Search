@@ -63,6 +63,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.13` | journal permanent garanti : dossier créé dès l'installation, repli sous `logs/dev/` si la racine refuse l'écriture, chemin affiché dans l'infobulle de la pastille de version ; test AFJV rendu indépendant du fuseau horaire |
 | `v1.3.14` | état des mises à jour déplacé dans `JobAggregator\data\update\` (propre à l'installation) et écriture tolérante aux fichiers verrouillés : l'« Accès refusé » sur `update_state.json` ne bloque plus la détection |
 | `v1.3.15` | désinstallation : une installation issue d'une archive (sans `.git`) est supprimée **entièrement**, `logdev_temp` est nettoyé, la suppression est réessayée puis le reste est détaillé ; rien ne dépend du nom ni de l'emplacement du dossier |
+| `v1.3.16` | mise à jour dans une **fenêtre de console visible** (progression + sortie de l'installateur, ouverte en cas d'échec) ; `taskkill` sans `/T` (le processus de mise à jour ne se tue plus), installateur **publié** téléchargé à chaque fois, et l'installateur ne tue plus `update_helper.py` |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -84,6 +85,9 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - Chaque étape laisse une ligne dans `logs/update.log` (script d'installation)
   et dans `logs/debug.log` (vérifications, erreurs), en plus de
   `logs/interface.log`.
+- **Fenêtre de mise à jour** : l'installation s'exécute dans une console visible
+  (progression, commande de l'installateur, code de sortie) ; elle reste ouverte
+  en cas d'échec pour lire les journaux indiqués.
 - `dev_log.py` alimente en permanence `logdev_temp/gallijobs.log` (racine de
   l'installation, rotation 2 Mo × 3) : tout le programme y écrit en DEBUG sans
   réglage, y compris les exceptions non rattrapées et le processus

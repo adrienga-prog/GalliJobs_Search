@@ -71,6 +71,7 @@ APPLY_MAX_AGE_SECONDS = 30 * 60
 LOCAL_CHANGES_TTL = 120.0
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_CREATE_NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
 _LOCAL_CHANGES_CACHE: dict[str, float | bool] = {"at": 0.0, "value": False}
 _STATE_LOCK = threading.Lock()
 _APPLY_LOCK = threading.Lock()
@@ -440,7 +441,7 @@ def _status_of(state: dict) -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.15
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.16
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -804,7 +805,9 @@ def _apply_locked(source: str) -> dict:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=_CREATE_NO_WINDOW,
+            # Fenêtre de console dédiée : la mise à jour reste visible, et le
+            # processus survit à l'arrêt de l'interface.
+            creationflags=_CREATE_NEW_CONSOLE,
         )
     except OSError as exc:
         logger.error("Mise à jour : lancement impossible (%s).", exc)

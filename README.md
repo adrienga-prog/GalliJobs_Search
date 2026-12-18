@@ -66,7 +66,9 @@ laissez-vous guider : l'installateur crée l'environnement Python isolé
 Mise à jour : elle est **proposée**, pas imposée. L'interface lit le fichier
 `VERSION` du dépôt à chaque démarrage puis toutes les heures ; quand une
 version plus récente paraît, un bandeau l'annonce avec **Installer maintenant**
-(et **Plus tard**). La pastille **Mise à jour** du header affiche la version
+(et **Plus tard**). L'installation s'exécute dans une **fenêtre de console**
+visible (progression et sortie de l'installateur), puis l'icône redémarre. La
+pastille **Mise à jour** du header affiche la version
 installée : un clic vérifie tout de suite le dépôt et dit si le programme est
 à jour, ou pourquoi la vérification a échoué. Aucune installation n'est
 automatique : c'est toujours toi qui cliques. Mise à jour manuelle équivalente :

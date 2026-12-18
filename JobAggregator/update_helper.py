@@ -17,11 +17,14 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
+
+import requests  # noqa: E402
 
 import run_state  # noqa: E402
 import dev_log  # noqa: E402
@@ -41,6 +44,15 @@ def log(message: str) -> None:
             handle.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {message}\n")
     except OSError:
         pass
+
+
+def say(message: str) -> None:
+    """Ligne visible dans la console de mise à jour, et dans les journaux."""
+    try:
+        print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
+    except (OSError, ValueError):
+        pass
+    log(message)
 
 
 def collection_holder() -> dict | None:
@@ -85,24 +97,49 @@ def _port_free(port: int = PORT) -> bool:
 
 
 def stop_interface() -> None:
-    """Arrête le processus qui sert l'interface (l'icône tourne dedans)."""
+    """Arrête le processus qui sert l'interface (l'icône tourne dedans).
+
+    ``taskkill`` sans ``/T`` : l'arbre contient le processus de mise à jour
+    lui-même (lancé par l'interface), le tuer l'arrêterait en pleine action.
+    """
     for pid in _listening_pids():
         if pid == os.getpid():
             continue
-        log(f"Arret de l'interface (PID {pid}).")
+        say(f"Arret de l'interface (PID {pid}).")
         try:
             subprocess.run(
-                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                ["taskkill", "/PID", str(pid), "/F"],
                 capture_output=True,
                 timeout=30,
                 creationflags=CREATE_NO_WINDOW,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            log(f"taskkill impossible : {exc}")
+            say(f"taskkill impossible : {exc}")
     deadline = time.time() + 15
     while time.time() < deadline and not _port_free():
         time.sleep(0.25)
-    log("Port 8000 libre." if _port_free() else "Port 8000 toujours occupe.")
+    say("Port 8000 libre." if _port_free() else "Port 8000 toujours occupe.")
+
+
+def fresh_installer(fallback: Path) -> Path:
+    """Installateur publié (le plus récent), sinon celui de l'installation.
+
+    Télécharger l'installateur du dépôt garantit les règles de la version
+    publiée (arrêt des processus, conservation des données).
+    """
+    url = f"{updater.INSTALLER_URL}?v={time.time_ns()}"
+    target = Path(tempfile.gettempdir()) / f"GalliJobs_INSTALL_{int(time.time())}.ps1"
+    try:
+        response = requests.get(
+            url, timeout=60, headers={"User-Agent": "GalliJobsSearch-Updater"}
+        )
+        response.raise_for_status()
+        target.write_text(response.text, encoding="utf-8")
+    except (requests.RequestException, OSError) as exc:
+        say(f"Installateur publie indisponible ({exc}) : version locale utilisee.")
+        return fallback
+    say(f"Installateur telecharge ({len(response.content)} octets).")
+    return target
 
 
 def run_installer(installer: Path, install_dir: Path, version: str) -> int:
@@ -124,7 +161,7 @@ def run_installer(installer: Path, install_dir: Path, version: str) -> int:
         "-NoPause",
         "-NoLaunch",
     ]
-    log("Installation de la version " + version + " : " + " ".join(command))
+    say("Installation de la version " + version + " : " + " ".join(command))
     try:
         process = subprocess.Popen(
             command,
@@ -136,15 +173,15 @@ def run_installer(installer: Path, install_dir: Path, version: str) -> int:
             creationflags=CREATE_NO_WINDOW,
         )
     except OSError as exc:
-        log(f"Installateur non lance : {exc}")
+        say(f"Installateur non lance : {exc}")
         return 1
     if process.stdout is not None:
         for line in process.stdout:
             line = line.rstrip()
             if line:
-                log("  " + line)
+                say("  " + line)
     code = process.wait()
-    log(f"Installateur termine (code {code}).")
+    say(f"Installateur termine (code {code}).")
     return code
 
 
@@ -152,7 +189,7 @@ def relaunch() -> bool:
     """Relance l'icône (pythonw tray_app.py), sans fenêtre."""
     pythonw = BASE_DIR / ".venv" / "Scripts" / "pythonw.exe"
     if not pythonw.is_file():
-        log("pythonw introuvable : " + str(pythonw))
+        say("pythonw introuvable : " + str(pythonw))
         return False
     try:
         subprocess.Popen(
@@ -164,10 +201,21 @@ def relaunch() -> bool:
             creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
         )
     except OSError as exc:
-        log(f"Relance de l'icone impossible : {exc}")
+        say(f"Relance de l'icone impossible : {exc}")
         return False
-    log("Icone relancee.")
+    say("Icone relancee.")
     return True
+
+
+def pause(keep_open: bool = False) -> None:
+    """Laisse la fenêtre lisible : Entrée si problème, sinon quelques secondes."""
+    try:
+        if keep_open:
+            input("Appuyez sur Entree pour fermer cette fenetre...")
+        else:
+            time.sleep(3)
+    except (EOFError, OSError, KeyboardInterrupt):
+        time.sleep(1)
 
 
 def wait_listening(timeout: float = 60.0) -> bool:
@@ -238,40 +286,52 @@ def run(
     collecte est en cours (mise à jour reportée, rien n'est arrêté). ``delay``
     laisse à la page le temps d'afficher l'information avant l'arrêt.
     """
-    log(f"Mise a jour {version} : lancement.")
+    say(f"Mise a jour {version} : lancement.")
     if delay > 0:
         time.sleep(delay)
     holder = collection_holder()
     if holder:
-        log(f"Collecte en cours (PID {holder.get('pid')}) : mise a jour reportee.")
+        say(f"Collecte en cours (PID {holder.get('pid')}) : mise a jour reportee.")
         clear_marker(marker)
         return 4
     problems = preflight(installer)
     if problems:
         # L'interface reste ouverte : mieux vaut ne rien faire que la tuer.
-        log("Mise a jour annulee : " + " ; ".join(problems))
+        say("Mise a jour annulee : " + " ; ".join(problems))
+        say("L'application reste ouverte : corrigez la cause puis relancez.")
         clear_marker(marker)
+        pause(keep_open=True)
         return 3
-    log("Controles prealables : OK.")
+    say("Controles prealables : OK.")
     stop_interface()
-    code = run_installer(installer, install_dir, version)
+    installer_file = fresh_installer(installer)
+    code = run_installer(installer_file, install_dir, version)
+    if installer_file != installer:
+        try:
+            installer_file.unlink(missing_ok=True)
+        except OSError:
+            pass
     relaunched = relaunch()
     listening = relaunched and wait_listening()
     if listening:
-        log("Interface a l'ecoute sur http://127.0.0.1:8000/.")
+        say("Interface a l'ecoute sur http://127.0.0.1:8000/.")
     elif relaunched:
-        log("Interface relancee, mais le port 8000 ne repond pas encore.")
+        say("Interface relancee, mais le port 8000 ne repond pas encore.")
     else:
-        log("Interface non relancee.")
+        say("Interface non relancee.")
     if code != 0:
-        notify(
-            f"La mise a jour vers {version} a echoue.\n\n" + journals()
-        )
+        notify(f"La mise a jour vers {version} a echoue.\n\n" + journals())
     elif not listening:
         notify(
             f"La mise a jour vers {version} est installee, mais l'interface "
             f"n'a pas redemarre.\n\n" + journals()
         )
+    say(
+        "Mise a jour terminee."
+        if code == 0 and listening
+        else "Mise a jour a verifier : voir les journaux ci-dessus."
+    )
+    pause(keep_open=code != 0 or not listening)
     clear_marker(marker)
     return code
 
