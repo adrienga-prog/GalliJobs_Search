@@ -49,6 +49,7 @@ mineur, un correctif le numéro de patch.
 | `v1.2.1` | collectes planifiées sans fenêtre (lanceur masqué, processus visible dans le Gestionnaire des tâches), délais dépassés des fiches HelloWork regroupés, reprise des lancements Edge (APEC, Jooble) et réseau (ArtStation), géocodage tolérant aux noms refusés et verrou MAC du backoffice configuré hors dépôt, avec des valeurs d'exemple neutres (profil `exemple`, ville de référence `Paris`) |
 | `v1.2.2` | backoffice désactivé par défaut : la pastille et les routes `/admin` ne répondent que sur la machine dont l'adresse MAC est renseignée localement (`GALLIJOBS_BACKOFFICE_MAC` ou `data/backoffice_mac.txt`), sans identifiant versionné |
 | `v1.3.1` | mises à jour automatiques : l'interface compare `VERSION` à celui du dépôt, installe la nouvelle version (script PowerShell détaché qui arrête puis relance l'icône) et affiche un bandeau avec report et activation de l'automatique |
+| `v1.3.2` | livraison de contrôle : aucun changement fonctionnel, elle vérifie la détection et l'installation automatique sur une installation existante |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
