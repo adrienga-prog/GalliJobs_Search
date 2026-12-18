@@ -58,6 +58,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.8` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* et le suivi dans `logs/update.log` sur une installation en 1.3.7 |
 | `v1.3.9` | installation automatique **supprimée** (le bandeau propose, seul *Installer maintenant* installe) et diagnostic du lanceur : verrou de collecte périmé ignoré, échec immédiat remonté dans la page avec la dernière ligne de `logs/update.log` |
 | `v1.3.10` | installation pilotée par Python (`update_helper.py`) : arrêt de l'interface par le port, **sortie de l'installateur capturée** dans `logs/update.log`, relance vérifiée ; lanceur PowerShell conservé en repli |
+| `v1.3.11` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* avec `update_helper.py` sur une installation en 1.3.10 |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
