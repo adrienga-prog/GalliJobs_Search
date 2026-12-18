@@ -5,6 +5,7 @@ Lancer : python tests/test_updater.py
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 import tempfile
@@ -39,19 +40,42 @@ class VersionTests(unittest.TestCase):
 
 
 class FetchTests(unittest.TestCase):
-    """La lecture de VERSION ne doit pas servir une copie mise en cache."""
+    """La version publiée est lue via l'API GitHub, avec repli sur le fichier brut."""
 
-    def test_url_carries_a_fresh_token(self) -> None:
+    @staticmethod
+    def _api_response(version: str) -> mock.Mock:
         response = mock.Mock()
-        response.text = "1.3.4\n"
+        response.json.return_value = {
+            "encoding": "base64",
+            "content": base64.b64encode(
+                (version + "\n").encode("utf-8")
+            ).decode("ascii"),
+        }
+        return response
+
+    def test_reads_the_version_from_the_contents_api(self) -> None:
         with mock.patch.object(
-            updater.requests, "get", return_value=response
+            updater.requests, "get", return_value=self._api_response("1.3.5")
         ) as get:
-            self.assertEqual(updater.fetch_remote_version(), "1.3.4")
-            self.assertEqual(updater.fetch_remote_version(), "1.3.4")
-        urls = [call.args[0] for call in get.call_args_list]
-        self.assertTrue(all("?v=" in url for url in urls))
-        self.assertNotEqual(urls[0], urls[1])
+            self.assertEqual(updater.fetch_remote_version(), "1.3.5")
+        self.assertEqual(get.call_args.args[0], updater.CONTENTS_URL)
+
+    def test_falls_back_to_the_raw_file(self) -> None:
+        raw = mock.Mock()
+        raw.text = "1.3.5\n"
+        error = updater.requests.RequestException("quota")
+        with mock.patch.object(
+            updater.requests, "get", side_effect=[error, raw]
+        ) as get:
+            self.assertEqual(updater.fetch_remote_version(), "1.3.5")
+        self.assertIn("?v=", get.call_args_list[1].args[0])
+
+    def test_invalid_payload_is_ignored(self) -> None:
+        self.assertEqual(updater._decode_contents(None), "")
+        self.assertEqual(
+            updater._decode_contents({"encoding": "utf-8", "content": "1.3.5"}),
+            "",
+        )
 
     def test_network_error_is_reported(self) -> None:
         with mock.patch.object(

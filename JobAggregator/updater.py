@@ -18,6 +18,7 @@ relance l'icône. Les données (``data/``), les journaux et l'environnement
 from __future__ import annotations
 
 import json
+import base64
 import logging
 import os
 import re
@@ -39,6 +40,11 @@ logger = logging.getLogger("updater")
 REPO_URL = "https://github.com/adrienga-prog/GalliJobs_Search"
 RAW_BASE = "https://raw.githubusercontent.com/adrienga-prog/GalliJobs_Search/main"
 VERSION_URL = f"{RAW_BASE}/VERSION"
+# L'API des contenus n'est pas servie par le CDN des fichiers bruts : une
+# version publiée à l'instant y est visible tout de suite.
+CONTENTS_URL = (
+    "https://api.github.com/repos/adrienga-prog/GalliJobs_Search/contents/VERSION?ref=main"
+)
 INSTALLER_URL = f"{RAW_BASE}/installer/GalliJobs_Search_INSTALL.ps1"
 ARCHIVE_URL = f"{REPO_URL}/archive/refs/heads/main.zip"
 USER_AGENT = "GalliJobsSearch-Updater"
@@ -127,19 +133,41 @@ def current_version(path: Path | None = None) -> str:
     return "0.0.0"
 
 
+def _decode_contents(payload: object) -> str:
+    """Version contenue dans une réponse de l'API « contents » (base64)."""
+    if not isinstance(payload, dict):
+        return ""
+    content = payload.get("content")
+    if not isinstance(content, str) or payload.get("encoding") != "base64":
+        return ""
+    try:
+        raw = base64.b64decode(content, validate=False)
+        return raw.decode("utf-8").strip().lstrip("vV")
+    except (ValueError, UnicodeDecodeError, TypeError):
+        return ""
+
+
 def fetch_remote_version() -> str:
     """Version publiée sur le dépôt officiel.
 
-    L'adresse porte un jeton unique : le CDN de GitHub met le fichier en cache
-    quelques minutes, et une version publiée à l'instant doit être vue tout de
-    suite. Lève :class:`UpdaterError` si le dépôt ne répond pas ou renvoie un
-    contenu inexploitable.
+    L'API GitHub est interrogée en premier : le CDN des fichiers bruts garde
+    ``VERSION`` quelques minutes, une version publiée à l'instant ne s'y voit
+    pas encore. En cas d'échec (quota anonyme, réseau), le fichier brut sert de
+    repli. Lève :class:`UpdaterError` si les deux échouent.
     """
+    headers = {"User-Agent": USER_AGENT, "Cache-Control": "no-cache"}
+    try:
+        response = requests.get(CONTENTS_URL, timeout=HTTP_TIMEOUT, headers=headers)
+        response.raise_for_status()
+        value = _decode_contents(response.json())
+        if parse_version(value):
+            return value
+    except (requests.RequestException, ValueError) as exc:
+        logger.debug("API GitHub indisponible (%s) : lecture du fichier brut.", exc)
+
     try:
         response = requests.get(
-            f"{VERSION_URL}?v={time.time_ns()}",
-            timeout=HTTP_TIMEOUT,
-            headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"},
+            f"{VERSION_URL}?v={time.time_ns()}", timeout=HTTP_TIMEOUT, headers=headers
         )
         response.raise_for_status()
     except requests.RequestException as exc:
@@ -423,7 +451,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.4
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.5
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
