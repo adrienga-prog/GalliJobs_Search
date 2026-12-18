@@ -53,6 +53,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.3` | vérification à chaque démarrage (sans attendre le cache), contrôle horaire et pastille de version dans le header : un clic vérifie le dépôt et affiche la version installée, la dernière vérification ou l'erreur réseau |
 | `v1.3.4` | jeton anti-cache sur la lecture de `VERSION` (le CDN des fichiers bruts ignore la requête et répond encore le fichier en cache) |
 | `v1.3.5` | `VERSION` est lu via l'API GitHub (contenus), avec repli sur le fichier brut : une version publiée est détectée immédiatement |
+| `v1.3.6` | livraison de contrôle : aucun changement fonctionnel, elle valide la chaîne complète de mise à jour automatique sur une installation en 1.3.5 |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
