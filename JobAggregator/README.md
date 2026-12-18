@@ -62,6 +62,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.12` | **journal permanent** `logdev_temp/gallijobs.log` (toujours actif, exceptions non rattrapées comprises) pour diagnostiquer un plantage, et contrôles préalables avant d'arrêter l'interface : sans installateur ni `pythonw`, la mise à jour est annulée et l'app reste ouverte |
 | `v1.3.13` | journal permanent garanti : dossier créé dès l'installation, repli sous `logs/dev/` si la racine refuse l'écriture, chemin affiché dans l'infobulle de la pastille de version ; test AFJV rendu indépendant du fuseau horaire |
 | `v1.3.14` | état des mises à jour déplacé dans `JobAggregator\data\update\` (propre à l'installation) et écriture tolérante aux fichiers verrouillés : l'« Accès refusé » sur `update_state.json` ne bloque plus la détection |
+| `v1.3.15` | désinstallation : une installation issue d'une archive (sans `.git`) est supprimée **entièrement**, `logdev_temp` est nettoyé, la suppression est réessayée puis le reste est détaillé ; rien ne dépend du nom ni de l'emplacement du dossier |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -176,6 +177,11 @@ Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
   `installer/GalliJobs_Search_UNINSTALL.ps1` : désinstallation complète
   (icône rouge dans le menu Démarrer). Elle supprime le programme, les
   raccourcis, les tâches planifiées et **toutes les données**, sans sauvegarde.
+  Une installation issue d'une archive (sans `.git`) voit son dossier supprimé
+  entièrement ; un dossier versionné est conservé sauf `-RemoveSource`.
+  Aucun script ne dépend du nom ni de l'emplacement du dossier : les chemins
+  sont dérivés du fichier de script, de `JobAggregator/` et du marqueur
+  d'installation.
 
 ## Installation
 

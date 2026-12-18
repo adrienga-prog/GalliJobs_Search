@@ -78,7 +78,14 @@ $inPlace = (
     [IO.Path]::GetFullPath($sourceDir).TrimEnd('\')
 )
 $removeSourceFlag = [bool]$RemoveSource
-if ($inPlace -and -not $removeSourceFlag -and -not $Force) {
+# Un dossier sans historique Git est une simple installation (archive ZIP) :
+# il sera supprime entierement, sans question inutile.
+$isGitCheckout = Test-Path -LiteralPath (Join-Path $installDir ".git")
+if ($inPlace -and -not $isGitCheckout) {
+    Write-Host ""
+    Write-Host "Installation depuis une archive : le dossier sera supprime entierement." -ForegroundColor Green
+    Write-Host ("  " + $installDir) -ForegroundColor Green
+} elseif ($inPlace -and -not $removeSourceFlag -and -not $Force) {
     Write-Host ""
     Write-Host ("Le programme est installe dans son dossier source : " + $installDir) -ForegroundColor Yellow
     Write-Host "Supprimer aussi le code source et l'historique Git (.git) ?" -ForegroundColor Yellow

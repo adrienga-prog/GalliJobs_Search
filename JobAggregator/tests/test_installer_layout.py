@@ -64,6 +64,32 @@ class InstallerLayoutTests(unittest.TestCase):
         )
         self.assertIn('Join-Path $root "JobAggregator\\main.py"', content)
 
+    def test_zip_install_is_removed_completely(self) -> None:
+        """Sans .git, la desinstallation supprime le dossier entier."""
+        installer = (INSTALLER_DIR / "GalliJobs_Search_INSTALL.ps1").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("$isGitCheckout", installer)
+        self.assertIn('Join-Path $Dir ".git"', installer)
+        self.assertIn(
+            "$removeFolder = (-not $inPlace) -or $RemoveSource -or "
+            "(-not $isGitCheckout)",
+            installer,
+        )
+        # Les dossiers generes partent aussi quand le code est conserve.
+        self.assertIn('"logdev_temp"', installer)
+        self.assertIn("Dossier partiellement supprime", installer)
+
+        wrapper = (INSTALLER_DIR / "GalliJobs_Search_UNINSTALL.ps1").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            '$isGitCheckout = Test-Path -LiteralPath '
+            '(Join-Path $installDir ".git")',
+            wrapper,
+        )
+        self.assertIn("$inPlace -and -not $isGitCheckout", wrapper)
+
 
 if __name__ == "__main__":
     unittest.main()

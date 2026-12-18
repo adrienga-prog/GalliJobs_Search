@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.3.14"
+$script:Version = "1.3.15"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -1128,7 +1128,11 @@ function Uninstall-Installation {
     # Installation "sur place" : le dossier installe est aussi le dossier source
     # enregistre dans le marqueur.
     $inPlace = ($destFull -eq $sourceDir)
-    $removeFolder = (-not $inPlace) -or $RemoveSource
+    # Une archive ZIP extraite n'est pas un depot de developpement : sans .git,
+    # la desinstallation supprime le dossier entier. Un dossier versionne est
+    # conserve, sauf demande explicite (-RemoveSource).
+    $isGitCheckout = Test-Path -LiteralPath (Join-Path $Dir ".git")
+    $removeFolder = (-not $inPlace) -or $RemoveSource -or (-not $isGitCheckout)
 
     $keepData = $true
     if ($PurgeData) {
@@ -1166,14 +1170,19 @@ function Uninstall-Installation {
             Set-Location -LiteralPath $env:SystemDrive
         }
         Write-Step "Suppression du dossier d'installation..."
-        try {
-            Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction Stop
-        } catch {
-            Start-Sleep -Seconds 1
+        # Windows libere les fichiers avec un peu de retard (antivirus, index) :
+        # on reessaie avant de declarer un reste.
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            if (-not (Test-Path -LiteralPath $Dir)) { break }
             Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path -LiteralPath $Dir)) { break }
+            Start-Sleep -Milliseconds 500
         }
         if (Test-Path -LiteralPath $Dir) {
             Write-Warn ("Dossier partiellement supprime : " + $Dir)
+            Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue |
+                Select-Object -First 8 |
+                ForEach-Object { Write-Warn ("  reste : " + $_.Name) }
             Write-Warn "Fermez les programmes qui utilisent ce dossier, puis supprimez-le manuellement."
         } else {
             Write-Ok ("Dossier supprime : " + $Dir)
@@ -1187,7 +1196,7 @@ function Uninstall-Installation {
         if (Test-Path -LiteralPath $markerPath) { Remove-Item -LiteralPath $markerPath -Force }
         if ($PurgeData) {
             Write-Step "Suppression des donnees et des fichiers generes..."
-            foreach ($relative in @("JobAggregator\data", "JobAggregator\logs")) {
+            foreach ($relative in @("JobAggregator\data", "JobAggregator\logs", "logdev_temp")) {
                 $target = Join-Path $Dir $relative
                 if (Test-Path -LiteralPath $target) {
                     Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
@@ -1195,7 +1204,8 @@ function Uninstall-Installation {
             }
             Get-ChildItem -LiteralPath (Join-Path $Dir "JobAggregator") -Filter "Collecte_*.bat" -File -ErrorAction SilentlyContinue |
                 Remove-Item -Force -ErrorAction SilentlyContinue
-            Write-Warn "Installation sur place : code source conserve, donnees et environnement supprimes."
+            Write-Warn "Installation sur place (depot Git) : code source conserve, donnees et environnement supprimes."
+            Write-Warn "Pour tout supprimer : relancez avec -RemoveSource."
         } else {
             Write-Warn "Installation sur place : le code source et les donnees sont conserves."
         }
