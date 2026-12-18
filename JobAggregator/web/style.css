@@ -1021,6 +1021,15 @@ form { display: grid; gap: var(--space-card); }
 /* Bandeau de mise à jour : visible seulement lorsqu'une version est publiée.
    Il reste discret (une ligne) et propose installer, reporter ou basculer en
    automatique. */
+/* Pastille de version / vérification des mises à jour : elle affiche la version
+   installée et une nouvelle version disponible la met en évidence. */
+#update-check[data-available="true"] {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  box-shadow: 0 0 0 var(--border-width) var(--ok-border);
+}
+#update-check:disabled { opacity: 0.6; cursor: progress; }
+
 .update-banner {
   display: flex;
   flex-wrap: wrap;

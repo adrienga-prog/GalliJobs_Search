@@ -1575,8 +1575,55 @@ async function refreshUpdate(force = false) {
       : await api("/api/update");
     updateState = data;
     renderUpdateBanner(data);
+    renderUpdatePill(data);
   } catch (error) {
     // Serveur indisponible (mise à jour en cours) : nouvel essai au cycle suivant.
+  }
+}
+
+// Pastille du header : version installée, mise en évidence si une nouvelle
+// version est disponible, et vérification à la demande au clic.
+function renderUpdatePill(data) {
+  const button = $("update-check");
+  if (!button) return;
+  const version = (data && data.current) || "";
+  button.textContent = version ? `v${version}` : "Mise à jour";
+  button.dataset.available = data && data.available ? "true" : "false";
+  if (data && data.last_error) {
+    button.title = `Vérification impossible : ${data.last_error}`;
+  } else if (data && data.checked_at) {
+    button.title =
+      `Version ${version} — dernière vérification : ${data.checked_at}. ` +
+      "Cliquer pour vérifier maintenant.";
+  } else {
+    button.title = "Vérifier les mises à jour";
+  }
+}
+
+async function checkUpdate() {
+  const button = $("update-check");
+  if (button) button.disabled = true;
+  try {
+    const data = await api("/api/update", {
+      method: "POST",
+      body: JSON.stringify({ action: "check" }),
+    });
+    updateState = data;
+    renderUpdateBanner(data);
+    renderUpdatePill(data);
+    if (data.last_error) {
+      toast(`Vérification impossible : ${data.last_error}`, "error");
+    } else if (data.available) {
+      toast(
+        `Nouvelle version ${data.remote} disponible (installée : ${data.current}).`
+      );
+    } else {
+      toast(`À jour : version ${data.current}.`);
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -1683,6 +1730,7 @@ async function toggleUpdateMode() {
 $("update-install").addEventListener("click", installUpdate);
 $("update-later").addEventListener("click", snoozeUpdate);
 $("update-mode").addEventListener("click", toggleUpdateMode);
+$("update-check").addEventListener("click", checkUpdate);
 
 async function load() {
   try {

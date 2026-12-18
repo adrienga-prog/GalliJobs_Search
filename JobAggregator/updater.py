@@ -60,7 +60,9 @@ LOG_FILE = STATE_DIR / "update.log"
 
 MODES = ("auto", "ask", "off")
 DEFAULT_MODE = "auto"
-CHECK_INTERVAL_SECONDS = 6 * 3600
+# Vérification légère (un petit fichier texte) : toutes les heures, et à chaque
+# démarrage sans attendre le cache.
+CHECK_INTERVAL_SECONDS = 3600
 # Une tentative automatique en échec n'est pas répétée avant ce délai.
 AUTO_RETRY_SECONDS = 30 * 60
 # En mode automatique, l'interface doit être inactive depuis ce délai : un
@@ -419,7 +421,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.2
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.3
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -754,11 +756,19 @@ def auto_update_loop(
 ) -> None:
     """Surveille le dépôt en tâche de fond (bloquant, à lancer dans un thread).
 
-    ``active`` indique si l'interface tourne : arrêtée depuis la page, elle ne
-    doit pas être relancée par une mise à jour. ``stop_event`` arrête la
-    boucle ; ``interval`` règle la période des passes.
+    Un démarrage force une vérification, sans attendre le cache : c'est le
+    moment où l'utilisateur s'attend à voir une nouvelle version. Ensuite
+    chaque passe applique la mise à jour disponible. ``active`` indique si
+    l'interface tourne : arrêtée depuis la page, elle ne doit pas être relancée
+    par une mise à jour. ``stop_event`` arrête la boucle ; ``interval`` règle
+    la période des passes.
     """
     stop = stop_event or threading.Event()
+    try:
+        if active is None or active():
+            check(force=True)
+    except Exception:  # noqa: BLE001 - la surveillance ne doit jamais mourir
+        logger.exception("Vérification de démarrage ignorée.")
     while not stop.is_set():
         try:
             if active is None or active():

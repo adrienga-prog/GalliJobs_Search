@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -287,6 +288,24 @@ class AutoApplyTests(TempInstallMixin, unittest.TestCase):
         self.assertEqual(updater.should_auto_apply(idle=1000), "1.3.0")
 
 
+class LoopTests(unittest.TestCase):
+    """La surveillance vérifie le dépôt dès le démarrage, sans attendre le cache."""
+
+    def test_startup_forces_a_check(self) -> None:
+        stop = threading.Event()
+        stop.set()
+        with mock.patch.object(updater, "check") as check:
+            updater.auto_update_loop(stop, interval=0.01, active=lambda: True)
+        check.assert_called_once_with(force=True)
+
+    def test_startup_check_waits_for_the_interface(self) -> None:
+        stop = threading.Event()
+        stop.set()
+        with mock.patch.object(updater, "check") as check:
+            updater.auto_update_loop(stop, interval=0.01, active=lambda: False)
+        check.assert_not_called()
+
+
 class WebWiringTests(unittest.TestCase):
     """Le bandeau et l'API sont branchés dans l'interface et l'installateur."""
 
@@ -294,9 +313,11 @@ class WebWiringTests(unittest.TestCase):
         html = (WEB_DIR / "settings.html").read_text(encoding="utf-8")
         self.assertIn('id="update-banner"', html)
         self.assertIn('id="update-install"', html)
+        self.assertIn('id="update-check"', html)
         script = (WEB_DIR / "app.js").read_text(encoding="utf-8")
         self.assertIn('"/api/update"', script)
         self.assertIn("waitForUpdate", script)
+        self.assertIn("renderUpdatePill", script)
 
     def test_installer_reads_the_shared_version_file(self) -> None:
         version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
