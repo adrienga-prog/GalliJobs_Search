@@ -534,6 +534,8 @@ def reset_after_manual(profiles_list: list[str]) -> tuple[bool, str]:
 def rename_task(old_slug: str, new_slug: str, bat_name: str) -> tuple[bool, str]:
     """Renomme la tâche Windows d'un profil renommé et repointe son .bat.
 
+    L'action reprend le lanceur masqué (``Lancer_collecte_cachee.vbs``) quand il
+    est présent, pour que la collecte planifiée reste sans fenêtre.
     Ne fait rien si le profil n'a pas de tâche planifiée. Renvoie
     (succès, message) ; le message est vide quand il n'y a rien à changer.
     """
@@ -543,19 +545,34 @@ def rename_task(old_slug: str, new_slug: str, bat_name: str) -> tuple[bool, str]
     old_task = TASK_PREFIX + old_slug
     new_task = TASK_PREFIX + new_slug
     program = BASE_DIR / bat_name
+    launcher = BASE_DIR / "Lancer_collecte_cachee.vbs"
+    if launcher.is_file():
+        execute = "wscript.exe"
+        arguments = f'"{launcher}" "{program}"'
+    else:
+        execute = str(program)
+        arguments = ""
 
     def ps(value: object) -> str:
         return "'" + str(value).replace("'", "''") + "'"
+
+    action = "$task.Actions = @(New-ScheduledTaskAction -Execute $exe)"
+    if arguments:
+        action = (
+            "$task.Actions = @(New-ScheduledTaskAction -Execute $exe "
+            "-Argument $arg)"
+        )
 
     script = "; ".join(
         (
             "$ErrorActionPreference = 'Stop'",
             f"$old = {ps(old_task)}",
             f"$new = {ps(new_task)}",
-            f"$exe = {ps(program)}",
+            f"$exe = {ps(execute)}",
+            f"$arg = {ps(arguments)}",
             "$task = Get-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue",
             "if (-not $task) { Write-Output 'NO_TASK'; exit 0 }",
-            "$task.Actions = @(New-ScheduledTaskAction -Execute $exe)",
+            action,
             "Register-ScheduledTask -TaskName $new -InputObject $task -Force | Out-Null",
             "Unregister-ScheduledTask -TaskName $old -Confirm:$false",
             "Write-Output 'RENAMED'",

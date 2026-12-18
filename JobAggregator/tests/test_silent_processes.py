@@ -91,6 +91,20 @@ class SchedulingHiddenTests(unittest.TestCase):
             )
         )
 
+    def test_rename_keeps_the_hidden_launcher(self) -> None:
+        """Une tâche renommée reprend le lanceur masqué, pas le .bat direct."""
+        completed = self._completed()
+        with mock.patch(
+            "scheduling.subprocess.run", return_value=completed
+        ) as run:
+            scheduling.rename_task(
+                "exemple", "exemple2", "Collecte_exemple2.bat"
+            )
+        command = run.call_args.args[0]
+        script = command[-1]
+        self.assertIn("wscript.exe", script)
+        self.assertIn("Lancer_collecte_cachee.vbs", script)
+
 
 class RunStateHiddenTests(unittest.TestCase):
     """L'arrêt d'une collecte externe ne montre pas de fenêtre taskkill."""

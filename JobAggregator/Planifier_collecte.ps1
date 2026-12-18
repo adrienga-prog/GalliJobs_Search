@@ -8,7 +8,12 @@ param(
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-# PowerShell appelé avec -File reçoit « archviz,jeu-video » comme une seule
+# Les taches planifiees passent par un lanceur VBS : le script .bat garde sa
+# console (sortie redirigee vers le journal) mais aucune fenetre ne s'affiche.
+# Le processus python reste visible dans le Gestionnaire des taches.
+$launcher = Join-Path $root "Lancer_collecte_cachee.vbs"
+
+# PowerShell appelé avec -File reçoit « exemple,autre » comme une seule
 # chaîne : on la découpe pour accepter une liste séparée par des virgules
 # (utilisé par le recalage après une collecte manuelle).
 $Profils = @($Profils | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -101,10 +106,29 @@ foreach ($profile in $profiles) {
     if ($WhatIf) {
         $command = "schtasks /Create /SC MINUTE /MO $minutes /TN `"$taskName`" /TR `"$root\$($profile.Bat)`" /ST $start /F"
         Write-Host $command
+        if (Test-Path -LiteralPath $launcher) {
+            Write-Host ("  action masquee : wscript.exe `"" + $launcher + "`" `"" + $root + "\" + $profile.Bat + "`"")
+        }
     } else {
         Write-Host "Creation de la tache : $taskName ($trigger)"
         & schtasks /Create /SC MINUTE /MO $minutes /TN "$taskName" /TR "`"$root\$($profile.Bat)`"" /ST $start /F
-        if ($LASTEXITCODE -ne 0) {
+        $created = ($LASTEXITCODE -eq 0)
+        if ($created -and (Test-Path -LiteralPath $launcher)) {
+            # schtasks retire les guillemets de /TR : l'action est reposee via
+            # PowerShell pour que les chemins restent proteges (dossier avec
+            # espaces). Le declencheur et les reglages de la tache sont conserves.
+            try {
+                $batPath = Join-Path $root $profile.Bat
+                $task = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+                $hidden = New-ScheduledTaskAction -Execute "wscript.exe" `
+                    -Argument ('"' + $launcher + '" "' + $batPath + '"')
+                $task.Actions = @($hidden)
+                Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
+            } catch {
+                Write-Host "Action masquee non appliquee : la tache lance le .bat directement."
+            }
+        }
+        if (-not $created) {
             $failed = $true
         }
     }
