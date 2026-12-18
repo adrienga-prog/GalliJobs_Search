@@ -50,11 +50,9 @@ BASE_DIR = config.BASE_DIR
 INSTALL_DIR = BASE_DIR.parent
 LOCAL_VERSION_FILE = INSTALL_DIR / "VERSION"
 
-# Le résultat des vérifications vit hors des profils : il concerne le
-# programme, pas une recherche.
-STATE_DIR = (
-    Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "GalliJobs Search" / "update"
-)
+# L'état vit dans l'installation (et non dans %LOCALAPPDATA%) : deux copies du
+# programme (C:\galli, C:\gallichou…) ne se disputent plus les mêmes fichiers.
+STATE_DIR = config.DATA_DIR / "update"
 STATE_FILE = STATE_DIR / "update_state.json"
 APPLY_FILE = STATE_DIR / "update_apply.json"
 LAUNCHER_FILE = STATE_DIR / "GalliJobsUpdate.ps1"
@@ -194,23 +192,46 @@ def _read_json(path: Path) -> dict:
 
 
 def _write_json(path: Path, data: dict) -> None:
-    # Le serveur HTTP et la surveillance écrivent l'état depuis deux threads :
-    # un verrou évite deux remplacements simultanés du même fichier.
+    """Écrit un JSON de façon atomique, en tolérant un fichier verrouillé.
+
+    Windows refuse le remplacement quand la cible est ouverte ailleurs (autre
+    installation, antivirus, éditeur). On réessaie avec un nom temporaire
+    unique, puis on écrit directement : mieux vaut un état imparfait qu'un
+    état absent.
+    """
+    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    # Le serveur HTTP et la surveillance écrivent depuis deux threads.
     with _STATE_LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(path.suffix + ".tmp")
-        temporary.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        temporary = path.with_name(
+            f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
         )
-        temporary.replace(path)
+        temporary.write_text(payload, encoding="utf-8")
+        for attempt in range(5):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError:
+                time.sleep(0.1 * (attempt + 1))
+        path.write_text(payload, encoding="utf-8")
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _read_state() -> dict:
     return _read_json(STATE_FILE)
 
 
-def _write_state(state: dict) -> None:
-    _write_json(STATE_FILE, state)
+def _write_state(state: dict) -> bool:
+    """Enregistre l'état ; renvoie False (et journalise) si le disque refuse."""
+    try:
+        _write_json(STATE_FILE, state)
+        return True
+    except OSError as exc:
+        logger.warning("Mise à jour : état non enregistré (%s).", exc)
+        return False
 
 
 def snooze(hours: float = 6.0) -> dict:
@@ -219,7 +240,7 @@ def snooze(hours: float = 6.0) -> dict:
     state["snooze_until"] = time.time() + max(0.5, float(hours)) * 3600
     _write_state(state)
     logger.info("Mises à jour : reportées de %s h", hours)
-    return status()
+    return _status_of(state)
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +259,7 @@ def check(force: bool = False) -> dict:
     now = time.time()
     checked = float(state.get("checked_at") or 0)
     if not force and checked and now - checked < CHECK_INTERVAL_SECONDS:
-        return status()
+        return _status_of(state)
     logger.info("Mise à jour : vérification du dépôt%s…", " (forcée)" if force else "")
     try:
         remote = fetch_remote_version()
@@ -250,7 +271,7 @@ def check(force: bool = False) -> dict:
         )
         _write_state(state)
         logger.warning("Vérification de mise à jour impossible : %s", exc)
-        return status()
+        return _status_of(state)
     state.update(
         checked_at=now,
         checked_display=_display(now),
@@ -263,7 +284,7 @@ def check(force: bool = False) -> dict:
         logger.info("Mise à jour disponible : %s (installée : %s).", remote, installed)
     else:
         logger.info("Mise à jour : installation à jour (%s).", installed)
-    return status()
+    return _status_of(state)
 
 
 def _snoozed(state: dict) -> bool:
@@ -387,7 +408,10 @@ def blocked_reason() -> str | None:
 
 def status() -> dict:
     """État complet des mises à jour, tel que l'interface l'affiche."""
-    state = _read_state()
+    return _status_of(_read_state())
+
+
+def _status_of(state: dict) -> dict:
     installed = current_version()
     remote = str(state.get("remote_version") or "")
     applying = apply_in_progress()
@@ -416,7 +440,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.13
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.14
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -841,6 +865,9 @@ def check_loop(
     et ``interval`` règle la période des passes.
     """
     stop = stop_event or threading.Event()
+    logger.info(
+        "Mise à jour : état dans %s, journal %s", STATE_DIR, LOG_FILE
+    )
     try:
         if active is None or active():
             check(force=True)

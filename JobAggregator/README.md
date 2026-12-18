@@ -61,6 +61,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.11` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* avec `update_helper.py` sur une installation en 1.3.10 |
 | `v1.3.12` | **journal permanent** `logdev_temp/gallijobs.log` (toujours actif, exceptions non rattrapées comprises) pour diagnostiquer un plantage, et contrôles préalables avant d'arrêter l'interface : sans installateur ni `pythonw`, la mise à jour est annulée et l'app reste ouverte |
 | `v1.3.13` | journal permanent garanti : dossier créé dès l'installation, repli sous `logs/dev/` si la racine refuse l'écriture, chemin affiché dans l'infobulle de la pastille de version ; test AFJV rendu indépendant du fuseau horaire |
+| `v1.3.14` | état des mises à jour déplacé dans `JobAggregator\data\update\` (propre à l'installation) et écriture tolérante aux fichiers verrouillés : l'« Accès refusé » sur `update_state.json` ne bloque plus la détection |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -95,6 +96,10 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - Aucune mise à jour n'est appliquée pendant une collecte, quand une
   installation est déjà en cours, ou si le dossier Git porte des
   modifications locales.
+- L'état des vérifications (version publiée, report, verrou d'installation) est
+  dans `JobAggregator\data\update\` : il appartient à l'installation, donc deux
+  copies du programme ne se disputent pas les mêmes fichiers. L'écriture tolère
+  un fichier verrouillé (nom temporaire unique, reprises, écriture directe).
 
 ## Structure
 

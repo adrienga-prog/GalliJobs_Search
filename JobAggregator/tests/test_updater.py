@@ -165,6 +165,25 @@ class UpdaterStateTests(unittest.TestCase):
         self.assertFalse(state["available"])
         self.assertEqual(state["last_error"], "Dépôt injoignable")
 
+    def test_check_reports_a_version_even_if_the_state_cannot_be_saved(self) -> None:
+        """Un disque qui refuse l'écriture ne doit pas cacher la version."""
+        with mock.patch.object(
+            updater, "_write_json", side_effect=PermissionError(13, "Accès refusé")
+        ):
+            state = self._check()
+        self.assertTrue(state["available"])
+        self.assertEqual(state["remote"], "1.3.0")
+
+    def test_write_json_falls_back_to_a_direct_write(self) -> None:
+        target = Path(self.temp.name) / "state.json"
+        with mock.patch.object(
+            Path, "replace", side_effect=PermissionError(13, "Accès refusé")
+        ), mock.patch.object(updater.time, "sleep", return_value=None):
+            updater._write_json(target, {"a": 1})
+        self.assertEqual(
+            json.loads(target.read_text(encoding="utf-8")), {"a": 1}
+        )
+
     def test_snooze_hides_the_update(self) -> None:
         self._check()
         self.assertTrue(updater.status()["available"])
@@ -180,6 +199,15 @@ class UpdaterStateTests(unittest.TestCase):
             reason = updater.blocked_reason()
         self.assertIn("collecte", reason)
         self.assertIn("exemple", reason)
+
+
+class StateLocationTests(unittest.TestCase):
+    """L'état des mises à jour appartient à l'installation, pas au profil."""
+
+    def test_state_lives_inside_the_installation(self) -> None:
+        self.assertEqual(updater.STATE_FILE.parent, updater.STATE_DIR)
+        self.assertEqual(updater.STATE_DIR.name, "update")
+        self.assertEqual(updater.STATE_DIR.parent.name, "data")
 
 
 class UpdateHelperTests(unittest.TestCase):

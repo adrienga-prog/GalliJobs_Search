@@ -91,6 +91,8 @@ archive récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
   erreurs réseau). Un **journal permanent** `logdev_temp/gallijobs.log`, à la
   racine de l'installation, enregistre tout (niveau technique) sans réglage :
   c'est celui à ouvrir quand l'interface ne répond plus.
+- **État** : `JobAggregator\data\update\` (propre à l'installation, donc deux
+  copies du programme ne se gênent pas).
 
 À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
 Search**) : une icône apparaît dans la zone de notification et l'interface
