@@ -154,12 +154,25 @@
         <li>Extrayez l’archive (clic droit → <strong>Extraire tout…</strong>), par exemple dans <code>C:\GalliJobs_Search</code>.</li>
         <li>Ouvrez le dossier extrait : <code>GalliJobs_Search_INSTALL.bat</code> doit se trouver à côté du dossier <code>JobAggregator</code>. Double-cliquez dessus et suivez les étapes.</li>
       </ol>
+      <h3>Mises à jour automatiques</h3>
+      <p>
+        L’interface compare sa version à celle du dépôt au démarrage puis toutes
+        les six heures. Quand une version plus récente paraît, elle l’installe
+        seule dès qu’aucune collecte ne tourne et que la page n’est plus
+        utilisée, puis l’icône redémarre : rien à télécharger ni à relancer.
+      </p>
+      <ul>
+        <li>Un <strong>bandeau</strong> en haut de la page indique la version disponible.</li>
+        <li><strong>Installer maintenant</strong> applique la mise à jour tout de suite ; <strong>Plus tard</strong> la reporte de six heures.</li>
+        <li><strong>Désactiver l’automatique</strong> : la mise à jour est seulement proposée.</li>
+        <li>Aucune mise à jour pendant une collecte ; les profils, historiques, webhooks et journaux sont conservés.</li>
+      </ul>
       <p class="manual-note">
-        Mise à jour : téléchargez la nouvelle archive, débloquez-la, puis lancez son
-        <code>GalliJobs_Search_INSTALL.bat</code> ; il détecte l’installation
-        existante et propose <strong>Mettre à jour</strong>. Avec Git :
-        <code>git clone https://github.com/adrienga-prog/GalliJobs_Search.git</code>
-        puis lancez l’installateur.
+        Journal des mises à jour :
+        <code>%LOCALAPPDATA%\\GalliJobs Search\\update\\update.log</code>.
+        Mise à jour manuelle équivalente : nouvelle archive + son
+        <code>GalliJobs_Search_INSTALL.bat</code> → <strong>Mettre à jour</strong>,
+        ou <code>git pull</code> dans une installation Git.
       </p>
 
       <p>
@@ -168,7 +181,7 @@
         notification et l’interface s’ouvre sur <code>http://127.0.0.1:8000</code>.
       </p>
       <p class="manual-note">
-        Mise à jour ou réparation : relancez le même <code>.bat</code>, il détecte
+        Réparation : relancez le même <code>.bat</code>, il détecte
         l’installation. Désinstallation : raccourci
         <strong>Désinstaller GalliJobs Search</strong> sur le Bureau, menu Démarrer →
         <strong>GalliJobs Search</strong> → <strong>Désinstaller</strong>, ou

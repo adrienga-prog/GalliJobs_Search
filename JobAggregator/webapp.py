@@ -55,6 +55,7 @@ import run_summary
 import scheduling
 import scoring
 import ui_theme
+import updater
 from dedup import normalize_text
 
 logger = logging.getLogger("webapp")
@@ -86,6 +87,18 @@ CONTROL_PORT = 8765
 CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
+# Dernière action de l'utilisateur (ouverture de la page ou enregistrement) :
+# une mise à jour automatique attend que l'interface soit inactive pour ne pas
+# interrompre une saisie. Les sondages périodiques de la page ne comptent pas.
+LAST_ACTIVITY_AT = time.time()
+UPDATE_THREAD: threading.Thread | None = None
+
+
+def _touch_activity() -> None:
+    """Mémorise une action de l'utilisateur dans l'interface."""
+    global LAST_ACTIVITY_AT
+
+    LAST_ACTIVITY_AT = time.time()
 
 # Le backoffice est réservé à l'appareil dont une carte réseau porte une adresse
 # MAC donnée. Sans adresse configurée, il est désactivé (pastille absente,
@@ -1524,6 +1537,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
+        if path == "/":
+            _touch_activity()
         if path in BACKOFFICE_PATHS and not self._backoffice_access():
             return
         if path == "/api/settings":
@@ -1553,6 +1568,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(run_status())
         elif path == "/api/debug":
             self._send_json(debug_log.status())
+        elif path == "/api/update":
+            self._send_json(updater.status())
         elif path == "/api/ui":
             self._send_json(ui_theme.public_state())
         elif path == "/debug.log":
@@ -1584,6 +1601,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in BACKOFFICE_POST_PATHS and not self._backoffice_access():
             return
+        _touch_activity()
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > 1_000_000:
             self._send_json({"errors": ["Requête invalide."]}, HTTPStatus.BAD_REQUEST)
@@ -1615,6 +1633,35 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 "Journal de débogage : %s", "activé" if enabled else "désactivé"
             )
             self._send_json(state)
+            return
+
+        if self.path == "/api/update":
+            action = str(payload.get("action") or "status").strip().lower()
+            try:
+                if action == "apply":
+                    result = updater.apply()
+                elif action == "check":
+                    result = updater.check(force=True)
+                elif action == "snooze":
+                    result = updater.snooze()
+                elif action == "busy":
+                    result = updater.set_page_busy(payload.get("busy") is True)
+                elif action == "mode":
+                    result = updater.set_mode(str(payload.get("mode") or ""))
+                else:
+                    self._send_json(
+                        {"errors": ["Action de mise à jour inconnue."]},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+            except ValueError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
+                return
+            except updater.UpdaterError as exc:
+                self._send_json({"errors": [str(exc)]}, HTTPStatus.CONFLICT)
+                return
+            logger.info("Mise à jour : action %s.", action)
+            self._send_json(result)
             return
 
         if self.path == "/api/ui":
@@ -2365,6 +2412,30 @@ def stop_http_server() -> None:
         server.server_close()
 
 
+def _start_update_watcher() -> None:
+    """Surveille les mises à jour tant que l'interface tourne.
+
+    La boucle s'arrête d'elle-même quand le serveur est arrêté depuis la page
+    (``SERVER`` vaut alors ``None``) : une mise à jour ne doit pas relancer
+    une interface volontairement coupée. Elle patiente aussi tant que la page
+    reçoit des requêtes, pour ne pas interrompre une saisie.
+    """
+    global UPDATE_THREAD
+
+    if UPDATE_THREAD is not None and UPDATE_THREAD.is_alive():
+        return
+    UPDATE_THREAD = threading.Thread(
+        target=updater.auto_update_loop,
+        kwargs={
+            "active": lambda: SERVER is not None,
+            "idle_seconds": lambda: time.time() - LAST_ACTIVITY_AT,
+        },
+        name="webapp-updater",
+        daemon=True,
+    )
+    UPDATE_THREAD.start()
+
+
 def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
     """Prépare l'état puis crée le serveur HTTP (sans lancer serve_forever)."""
     global SERVER, SERVER_HOST, SERVER_PORT
@@ -2384,6 +2455,7 @@ def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServ
             SERVER_HOST = host
             SERVER_PORT = port
             _start_control_server()
+            _start_update_watcher()
             return SERVER
         except OSError as exc:
             last_error = exc

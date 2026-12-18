@@ -1018,6 +1018,37 @@ form { display: grid; gap: var(--space-card); }
   white-space: pre-line;
 }
 
+/* Bandeau de mise à jour : visible seulement lorsqu'une version est publiée.
+   Il reste discret (une ligne) et propose installer, reporter ou basculer en
+   automatique. */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border-radius: var(--radius-card);
+  border: var(--border-width) solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: var(--font-label);
+}
+.update-banner[hidden] { display: none; }
+.update-banner-text { flex: 1 1 320px; min-width: 0; }
+.update-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+}
+.update-banner-actions button {
+  padding: var(--button-padding-compact);
+  font-size: var(--font-small);
+}
+.update-banner-actions button[hidden] { display: none; }
+
 .field { display: grid; gap: var(--space-label); align-content: start; }
 .field > span { font-size: var(--font-label); color: var(--muted); }
 

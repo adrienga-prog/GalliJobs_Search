@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.2.2"
+$script:Version = "1.3.1"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -36,6 +36,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $script:Root "JobAggregator\main.py"
         $script:Root = $parent
     }
 }
+# Le fichier VERSION de la racine fait foi : il est copie dans l'installation
+# et lu par JobAggregator/updater.py pour detecter les nouvelles versions.
+$versionFile = Join-Path $script:Root "VERSION"
+if (-not (Test-Path -LiteralPath $versionFile)) {
+    $versionFile = Join-Path $PSScriptRoot "VERSION"
+}
+if (Test-Path -LiteralPath $versionFile) {
+    $value = (Get-Content -LiteralPath $versionFile -TotalCount 1).Trim()
+    if ($value) { $script:Version = $value }
+}
 $script:RegPath = "HKCU:\Software\GalliJobs Search"
 $script:TaskPrefix = "GalliJobs Search - "
 $script:InterfaceTask = "GalliJobs Interface"
@@ -44,8 +54,10 @@ $script:DefaultDir = "C:\GalliJobs_Search"
 $script:TempSource = $null
 # Une action du menu qui echoue est signalee par le code de sortie.
 $script:MenuFailed = $false
-# Renseigner l'URL du depot Git une fois le depot cree (sinon laisser vide).
-$script:DefaultRepoUrl = ""
+# Depot officiel utilise pour une mise a jour sans copie locale (archive de la
+# branche main). Les installations faites depuis un dossier source gardent
+# leur source locale, et un depot Git est mis a jour par git pull.
+$script:DefaultRepoUrl = "https://github.com/adrienga-prog/GalliJobs_Search/archive/refs/heads/main.zip"
 
 function Write-Title {
     param([string]$Text)
@@ -478,6 +490,7 @@ function Copy-Application {
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     foreach ($relative in @(
         "Manual.html",
+        "VERSION",
         "GalliJobs_Search_INSTALL.bat",
         "installer\GalliJobs_Search_INSTALL.ps1",
         "GalliJobs_Search_UNINSTALL.bat",
@@ -1212,6 +1225,12 @@ function Invoke-Main {
     Write-Host "  Installation, mise a jour, reparation ou desinstallation."
 
     $installed = Get-InstalledDir
+    # L'installateur telecharge par la mise a jour automatique tourne hors du
+    # dossier d'installation : -InstallDir indique alors ou appliquer l'action.
+    if (-not [string]::IsNullOrWhiteSpace($script:InstallDir)) {
+        $explicit = Resolve-FullPath $script:InstallDir
+        if ($explicit -and (Test-AppDir $explicit)) { $installed = $explicit }
+    }
     $source = $null
     if ($script:Action -ne "Uninstall") {
         $source = Get-SourceRoot

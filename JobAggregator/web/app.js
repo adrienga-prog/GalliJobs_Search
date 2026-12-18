@@ -461,11 +461,46 @@ function updateGeoExclusionAvailability() {
   }
 }
 
+// La mise à jour automatique attend que les réglages en cours de saisie soient
+// enregistrés : la page signale son état « modifié » au serveur.
+const updateBusyState = { sent: null, at: 0 };
+
+function reportPageDirty(dirty) {
+  const now = Date.now();
+  if (
+    updateBusyState.sent === dirty &&
+    (!dirty || now - updateBusyState.at < 60_000)
+  ) {
+    return;
+  }
+  updateBusyState.sent = dirty;
+  updateBusyState.at = now;
+  fetch("/api/update", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "busy", busy: dirty }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
+// Onglet fermé sans enregistrer : le signal est retiré tout de suite.
+window.addEventListener("pagehide", () => {
+  updateBusyState.sent = false;
+  if (!navigator.sendBeacon) return;
+  navigator.sendBeacon(
+    "/api/update",
+    new Blob([JSON.stringify({ action: "busy", busy: false })], {
+      type: "application/json",
+    })
+  );
+});
+
 function setSaveBarVisible(visible) {
   const bar = $("save-bar");
   if (!bar) return;
   bar.hidden = !visible;
   document.body.classList.toggle("save-bar-visible", visible);
+  reportPageDirty(visible);
 }
 
 function rememberSavedState() {
@@ -1491,6 +1526,163 @@ function showBanner(message) {
   banner.textContent = message;
   banner.hidden = false;
 }
+
+// ---------------------------------------------------------------------------
+// Mises à jour : le serveur compare sa version à celle du dépôt GitHub.
+// ---------------------------------------------------------------------------
+const UPDATE_POLL_MS = 15 * 60_000;
+let updateState = null;
+
+function updateBannerMessage(data) {
+  const version = data.remote || data.current || "";
+  if (data.applying) {
+    return `Mise à jour ${version} en cours : l'interface redémarre dans un instant…`;
+  }
+  const installed = data.current ? ` (installée : ${data.current})` : "";
+  let suffix = "";
+  if (data.mode === "auto") {
+    suffix = data.blocked
+      ? ` Mise à jour automatique en attente : ${data.blocked}`
+      : " Installation automatique dès que l'interface est inactive.";
+  }
+  return `Nouvelle version ${version} disponible${installed}.${suffix}`;
+}
+
+function renderUpdateBanner(data) {
+  const banner = $("update-banner");
+  if (!banner) return;
+  const applying = Boolean(data && data.applying);
+  const visible = Boolean(
+    data && (applying || (data.available && !data.snoozed))
+  );
+  banner.hidden = !visible;
+  if (!visible) return;
+  $("update-banner-text").textContent = updateBannerMessage(data);
+  $("update-install").hidden = applying;
+  $("update-later").hidden = applying;
+  $("update-mode").hidden = applying;
+  $("update-mode").textContent =
+    data.mode === "auto" ? "Désactiver l'automatique" : "Activer l'automatique";
+}
+
+async function refreshUpdate(force = false) {
+  try {
+    const data = force
+      ? await api("/api/update", {
+          method: "POST",
+          body: JSON.stringify({ action: "check" }),
+        })
+      : await api("/api/update");
+    updateState = data;
+    renderUpdateBanner(data);
+  } catch (error) {
+    // Serveur indisponible (mise à jour en cours) : nouvel essai au cycle suivant.
+  }
+}
+
+async function waitForUpdate() {
+  // L'installateur arrête l'interface, remplace les fichiers puis relance
+  // l'icône : la page se recharge dès que le nouveau serveur répond.
+  let stopped = false;
+  for (let attempt = 0; attempt < 900; attempt += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    try {
+      await api("/api/status");
+    } catch (error) {
+      stopped = true;
+      continue;
+    }
+    if (stopped) {
+      window.location.reload();
+      return;
+    }
+  }
+  toast(
+    "La mise à jour ne répond pas : relancez GalliJobs Search à la main.",
+    "error"
+  );
+}
+
+// Une mise à jour automatique (ou un simple relancement) coupe le serveur :
+// la page se recharge dès qu'il répond de nouveau.
+let serverDown = false;
+
+async function watchServer() {
+  try {
+    await api("/api/status");
+  } catch (error) {
+    serverDown = true;
+    return;
+  }
+  if (serverDown) {
+    window.location.reload();
+  }
+}
+
+async function installUpdate() {
+  const button = $("update-install");
+  const saveBar = $("save-bar");
+  if (
+    saveBar &&
+    !saveBar.hidden &&
+    !window.confirm(
+      "Des réglages ne sont pas enregistrés.\n" +
+        "La mise à jour redémarre l'interface et les perdra.\n" +
+        "Continuer ?"
+    )
+  ) {
+    return;
+  }
+  button.disabled = true;
+  try {
+    const data = await api("/api/update", {
+      method: "POST",
+      body: JSON.stringify({ action: "apply" }),
+    });
+    toast(data.message || "Mise à jour en cours…");
+    renderUpdateBanner({ ...(updateState || {}), applying: true });
+    await waitForUpdate();
+  } catch (error) {
+    toast(error.message, "error");
+    button.disabled = false;
+    await refreshUpdate();
+  }
+}
+
+async function snoozeUpdate() {
+  try {
+    updateState = await api("/api/update", {
+      method: "POST",
+      body: JSON.stringify({ action: "snooze" }),
+    });
+  } catch (error) {
+    // Bandeau masqué pour cette visite ; l'état reviendra au prochain cycle.
+  }
+  renderUpdateBanner(updateState);
+  toast("Mise à jour reportée de quelques heures.");
+}
+
+async function toggleUpdateMode() {
+  const next = updateState && updateState.mode === "auto" ? "ask" : "auto";
+  try {
+    updateState = await api("/api/update", {
+      method: "POST",
+      body: JSON.stringify({ action: "mode", mode: next }),
+    });
+    renderUpdateBanner(updateState);
+    toast(
+      next === "auto"
+        ? "Mises à jour automatiques activées."
+        : "Mises à jour automatiques désactivées."
+    );
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+$("update-install").addEventListener("click", installUpdate);
+$("update-later").addEventListener("click", snoozeUpdate);
+$("update-mode").addEventListener("click", toggleUpdateMode);
 
 async function load() {
   try {
@@ -2534,5 +2726,8 @@ initTheme();
 applyUiTheme();
 updateServerTitleAnimation();
 load();
+refreshUpdate();
 window.setInterval(updateScheduleNextRun, 30_000);
 window.setInterval(refreshScheduleState, 60_000);
+window.setInterval(() => refreshUpdate(), UPDATE_POLL_MS);
+window.setInterval(watchServer, 10_000);

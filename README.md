@@ -63,11 +63,28 @@ laissez-vous guider : l'installateur crée l'environnement Python isolé
    `C:\GalliJobs_Search`.
 4. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
 
-Mise à jour : téléchargez la nouvelle archive, débloquez-la, puis lancez son
-`GalliJobs_Search_INSTALL.bat` ; il détecte l'installation existante et propose
-**Mettre à jour**. Avec Git :
-`git clone https://github.com/adrienga-prog/GalliJobs_Search.git` puis lancez
-l'installateur.
+Mise à jour : elle est automatique. L'interface lit le fichier `VERSION` du
+dépôt au démarrage puis toutes les six heures ; quand une version plus récente
+paraît, elle l'installe seule dès que la page est inactive, puis relance
+l'icône. Un bandeau en haut de la page indique la version disponible, permet
+de la reporter de quelques heures et d'activer ou désactiver l'automatique.
+Mise à jour manuelle équivalente : archive récente + son
+`GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou `git pull` dans une
+installation Git.
+
+### Mises à jour automatiques
+
+- **Rien à faire** : la nouvelle version se télécharge et s'installe dès
+  qu'aucune collecte ne tourne et que l'interface n'est plus utilisée.
+- **Jamais pendant une collecte** : la mise à jour attend la fin du passage en
+  cours. Un dossier Git avec des modifications locales n'est jamais écrasé :
+  la mise à jour est seulement proposée.
+- **Bandeau dans la page** : *Installer maintenant*, *Plus tard* (report de six
+  heures) et *Désactiver l'automatique*.
+- **Données conservées** : profils, historiques, webhooks, journaux et
+  environnement Python restent en place ; seuls les fichiers du programme sont
+  remplacés.
+- **Journal** : `%LOCALAPPDATA%\GalliJobs Search\update\update.log`.
 
 À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
 Search**) : une icône apparaît dans la zone de notification et l'interface

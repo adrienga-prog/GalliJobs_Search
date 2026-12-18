@@ -48,10 +48,32 @@ mineur, un correctif le numéro de patch.
 | `v1.2.0` | titre « Serveur » du header animé pendant une collecte : les lettres s'allument l'une après l'autre (0,24 s par lettre) dans la couleur du libellé éclaircie de 40 %, le titre restant fixe hors collecte |
 | `v1.2.1` | collectes planifiées sans fenêtre (lanceur masqué, processus visible dans le Gestionnaire des tâches), délais dépassés des fiches HelloWork regroupés, reprise des lancements Edge (APEC, Jooble) et réseau (ArtStation), géocodage tolérant aux noms refusés et verrou MAC du backoffice configuré hors dépôt, avec des valeurs d'exemple neutres (profil `exemple`, ville de référence `Paris`) |
 | `v1.2.2` | backoffice désactivé par défaut : la pastille et les routes `/admin` ne répondent que sur la machine dont l'adresse MAC est renseignée localement (`GALLIJOBS_BACKOFFICE_MAC` ou `data/backoffice_mac.txt`), sans identifiant versionné |
+| `v1.3.1` | mises à jour automatiques : l'interface compare `VERSION` à celui du dépôt, installe la nouvelle version (script PowerShell détaché qui arrête puis relance l'icône) et affiche un bandeau avec report et activation de l'automatique |
 
-Le numéro est reporté dans `installer/GalliJobs_Search_INSTALL.ps1` (`$script:Version`),
-qui alimente la version affichée par Windows dans « Applications et
-fonctionnalités ».
+La version de référence est le fichier `VERSION`, à la racine du dépôt (un
+numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
+l'installation ; `JobAggregator/updater.py` le compare à celui du dépôt pour
+proposer ou installer les mises à jour. Le numéro alimente aussi la version
+affichée par Windows dans « Applications et fonctionnalités ».
+
+### Mises à jour automatiques
+
+- Au démarrage de l'interface, puis toutes les six heures, `updater.py` lit
+  `VERSION` sur la branche `main` du dépôt officiel.
+- Mode `auto` (défaut) : la mise à jour s'installe seule dès que l'interface
+  n'a plus reçu de requête depuis trois minutes et qu'aucune collecte ne
+  tourne. Mode `ask` : le bandeau de la page propose l'installation. Mode
+  `off` : aucune vérification n'est appliquée.
+- La mise à jour est appliquée par un script PowerShell autonome, écrit dans
+  `%LOCALAPPDATA%\GalliJobs Search\update\` : il télécharge l'installateur de
+  la version publiée, arrête l'interface, lance `-Action Update`, puis relance
+  l'icône. Les données, les journaux et `.venv` sont conservés.
+- Aucune mise à jour n'est appliquée pendant une collecte, quand une
+  installation est déjà en cours, ou si le dossier Git porte des
+  modifications locales (elle reste alors seulement proposée).
+- L'état (mode, dernière vérification, report, journal) est dans
+  `%LOCALAPPDATA%\GalliJobs Search\update\` ; les boutons du bandeau changent
+  le mode et reportent la proposition de six heures.
 
 ## Structure
 
@@ -80,6 +102,7 @@ JobAggregator/
 ├── lexique/            # lexique métier livré (métiers_fr.json, 57 familles)
 ├── webapp.py           # interface web locale des réglages (API JSON)
 ├── ui_theme.py         # personnalisation de l'interface (backoffice : couleurs et textes)
+├── updater.py          # versions publiées et installation des mises à jour
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
 ├── scheduling.py       # fréquence par profil + tâches Windows
 ├── diagnose_schedule.py # vérifie qu'aucune collecte ne s'accumule (tâches, verrou, processus)
@@ -116,6 +139,7 @@ JobAggregator/
 
 Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
 
+- `VERSION` : version publiée, lue par l'installateur et par `updater.py` ;
 - `Manual.html` : ouvre le manuel utilisateur dans le navigateur ;
 - `GalliJobs_Search_INSTALL.bat` (racine) et
   `installer/GalliJobs_Search_INSTALL.ps1` : installateur et gestionnaire
