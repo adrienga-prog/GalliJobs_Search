@@ -326,7 +326,7 @@
         <li><strong>✏️ Texte</strong> : cliquez sur un titre, un libellé ou un bouton, modifiez son texte, puis <strong>Appliquer</strong>.</li>
         <li><strong>🎨 Couleur</strong> : cliquez sur une zone pour voir les couleurs et les variables appliquées, puis changez-les en direct.</li>
         <li><strong>Enregistrer</strong> écrit <code>data/ui_theme.json</code> ; <strong>Réinitialiser tout</strong> retrouve l’interface d’origine.</li>
-        <li><strong>Accès réservé (facultatif)</strong> : en renseignant une adresse MAC dans <code>GALLIJOBS_BACKOFFICE_MAC</code> ou <code>data/backoffice_mac.txt</code>, le backoffice et l’enregistrement du thème ne répondent qu’à cet appareil (403 et pastille masquée ailleurs). Sans valeur, le backoffice reste accessible en local.</li>
+        <li><strong>Accès réservé (désactivé par défaut)</strong> : le backoffice et l’enregistrement du thème ne répondent qu’à la machine dont l’adresse MAC est renseignée dans <code>GALLIJOBS_BACKOFFICE_MAC</code> ou <code>data/backoffice_mac.txt</code>. Sans valeur, la pastille <strong>Backoffice</strong> n’apparaît pas et la page répond 403 ; sur toute autre machine, elle est masquée et la page répond 403.</li>
       </ul>
     </section>
 

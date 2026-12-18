@@ -87,9 +87,9 @@ CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
 
-# Le backoffice peut être réservé à l'appareil dont une carte réseau porte une
-# adresse MAC donnée. Valeur vide = pas de verrou (le serveur n'écoute que sur
-# la boucle locale). La valeur n'est jamais versionnée : elle vient de
+# Le backoffice est réservé à l'appareil dont une carte réseau porte une adresse
+# MAC donnée. Sans adresse configurée, il est désactivé (pastille absente,
+# routes /admin en 403). La valeur n'est jamais versionnée : elle vient de
 # GALLIJOBS_BACKOFFICE_MAC ou, à défaut, de data/backoffice_mac.txt.
 BACKOFFICE_MAC_ENV = "GALLIJOBS_BACKOFFICE_MAC"
 BACKOFFICE_MAC_FILE_NAME = "backoffice_mac.txt"
@@ -1381,7 +1381,7 @@ def _client_macs(address: str) -> set[str]:
 
 
 def backoffice_mac() -> str:
-    """Adresse MAC autorisée pour le backoffice (chaîne vide = pas de verrou).
+    """Adresse MAC autorisée pour le backoffice (chaîne vide = désactivé).
 
     Le client est identifié par sa MAC : cartes réseau locales pour une requête
     en boucle locale, table ARP pour une requête distante. C'est un verrou
@@ -1404,12 +1404,14 @@ def backoffice_mac() -> str:
 def backoffice_allowed(address: str) -> bool:
     """Vrai si le client est autorisé pour le backoffice.
 
-    Sans adresse MAC configurée, le backoffice reste accessible : le serveur
-    n'écoute que sur la boucle locale (127.0.0.1).
+    Le backoffice est désactivé tant qu'aucune machine n'est autorisée : la
+    pastille n'apparaît pas et les routes /admin répondent 403. Pour l'activer
+    sur la machine de production, renseignez son adresse MAC dans
+    GALLIJOBS_BACKOFFICE_MAC ou data/backoffice_mac.txt.
     """
     expected = backoffice_mac()
     if not expected:
-        return True
+        return False
     return expected in _client_macs(address)
 
 
@@ -1444,11 +1446,18 @@ class SettingsHandler(BaseHTTPRequestHandler):
         address = self.client_address[0]
         if backoffice_allowed(address):
             return True
-        logger.warning(
-            "Backoffice refusé depuis %s : adresse MAC différente de %s.",
-            address,
-            backoffice_mac(),
-        )
+        expected = backoffice_mac()
+        if expected:
+            logger.warning(
+                "Backoffice refusé depuis %s : adresse MAC différente de %s.",
+                address,
+                expected,
+            )
+        else:
+            logger.info(
+                "Backoffice désactivé : aucune adresse MAC autorisée "
+                "(GALLIJOBS_BACKOFFICE_MAC ou data/backoffice_mac.txt)."
+            )
         self.send_error(
             HTTPStatus.FORBIDDEN,
             "Backoffice réservé à la machine autorisée",

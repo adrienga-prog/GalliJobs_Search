@@ -106,9 +106,9 @@ class ClientMacResolutionTests(unittest.TestCase):
             with mock.patch.object(webapp, "_client_macs", return_value={FOREIGN}):
                 self.assertFalse(webapp.backoffice_allowed("127.0.0.1"))
 
-    def test_backoffice_is_open_without_configured_mac(self) -> None:
+    def test_backoffice_is_disabled_without_configured_mac(self) -> None:
         with mock.patch.object(webapp, "backoffice_mac", return_value=""):
-            self.assertTrue(webapp.backoffice_allowed("127.0.0.1"))
+            self.assertFalse(webapp.backoffice_allowed("127.0.0.1"))
 
 
 class BackofficeHttpTests(unittest.TestCase):
@@ -159,6 +159,14 @@ class BackofficeHttpTests(unittest.TestCase):
                 return response.status, response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read().decode("utf-8")
+
+    def test_backoffice_is_disabled_without_configured_mac(self) -> None:
+        with mock.patch.dict(os.environ) as env:
+            env.pop(webapp.BACKOFFICE_MAC_ENV, None)
+            status, _body = self.get("/admin")
+            self.assertEqual(status, 403)
+            status, body = self.get("/")
+            self.assertNotIn("backoffice-link", body)
 
     def test_admin_is_served_to_the_authorized_mac(self) -> None:
         with mock.patch.object(webapp, "_client_macs", return_value={ALLOWED}):
