@@ -259,7 +259,12 @@ class AfjvMappingTests(unittest.TestCase):
             "https://emploi.afjv.com/emploi-jeux-video/EINF1-1",
         )
         self.assertEqual(items[0]["title"], "3D Artist")
-        self.assertEqual(items[0]["published"], date.today())
+        # La source convertit l'horodatage en date UTC : comparer à la même
+        # conversion, sinon le test casse entre minuit local et minuit UTC.
+        self.assertEqual(
+            items[0]["published"],
+            datetime.fromtimestamp(timestamp, timezone.utc).date(),
+        )
 
 
 class ApecMappingTests(unittest.TestCase):

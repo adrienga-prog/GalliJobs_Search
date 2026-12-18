@@ -1548,14 +1548,16 @@ function renderUpdatePill(data) {
   const version = (data && data.current) || "";
   button.textContent = version ? `v${version}` : "Mise à jour";
   button.dataset.available = data && data.available ? "true" : "false";
+  const tail = data && data.dev_log ? ` Journal permanent : ${data.dev_log}` : "";
   if (data && data.last_error) {
-    button.title = `Vérification impossible : ${data.last_error}`;
+    button.title = `Vérification impossible : ${data.last_error}${tail}`;
   } else if (data && data.checked_at) {
     button.title =
       `Version ${version} — dernière vérification : ${data.checked_at}. ` +
-      "Cliquer pour vérifier maintenant.";
+      "Cliquer pour vérifier maintenant." +
+      tail;
   } else {
-    button.title = "Vérifier les mises à jour";
+    button.title = "Vérifier les mises à jour" + tail;
   }
 }
 

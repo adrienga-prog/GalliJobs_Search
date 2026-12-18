@@ -55,7 +55,8 @@ def setup_logging() -> None:
     """
     config.LOG_DIR.mkdir(parents=True, exist_ok=True)
     # Journal permanent d'abord : si la suite échoue, la trace est déjà là.
-    dev_log.setup()
+    dev_path = dev_log.setup()
+    dev_log.log(f"Interface : demarrage (version {updater.current_version()}).")
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if debug_log.enabled() else logging.INFO)
     if not any(isinstance(item, logging.FileHandler) for item in root.handlers):
@@ -69,7 +70,7 @@ def setup_logging() -> None:
         )
         root.addHandler(handler)
     debug_log.apply_setting(debug_log.enabled())
-    logger.info("Journal permanent : %s", config.DEV_LOG_FILE)
+    logger.info("Journal permanent : %s", dev_path)
 
 
 def show_message(text: str) -> None:

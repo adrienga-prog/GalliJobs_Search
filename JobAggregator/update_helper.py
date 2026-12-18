@@ -24,7 +24,6 @@ BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
 import run_state  # noqa: E402
-import config  # noqa: E402
 import dev_log  # noqa: E402
 import updater  # noqa: E402
 
@@ -204,7 +203,7 @@ def journals() -> str:
     """Chemins des deux journaux, pour les messages d'erreur."""
     return (
         f"Journal : {updater.LOG_FILE}\n"
-        f"Journal permanent : {config.DEV_LOG_FILE}"
+        f"Journal permanent : {dev_log.path()}"
     )
 
 

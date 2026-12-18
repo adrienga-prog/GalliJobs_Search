@@ -30,6 +30,33 @@ BACKUP_COUNT = 3
 # sont limités à INFO pour que le journal reste lisible.
 NOISY_LOGGERS = ("urllib3", "PIL", "asyncio", "charset_normalizer")
 
+_RESOLVED: Path | None = None
+
+
+def _resolve() -> Path:
+    """Chemin du journal : ``logdev_temp/`` si possible, sinon ``logs/dev/``.
+
+    Le dossier est créé au besoin. Si la racine de l'installation interdit
+    l'écriture, le journal se replie sous ``logs/`` plutôt que de disparaître.
+    """
+    global _RESOLVED
+    if _RESOLVED is not None:
+        return _RESOLVED
+    for directory in (config.DEV_LOG_DIR, config.LOG_DIR / "dev"):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+        _RESOLVED = directory / "gallijobs.log"
+        return _RESOLVED
+    _RESOLVED = config.DEV_LOG_FILE
+    return _RESOLVED
+
+
+def path() -> Path:
+    """Emplacement réel du journal permanent (dossier créé au besoin)."""
+    return _resolve()
+
 
 class _QuietFilter(logging.Filter):
     """Garde les messages utiles : INFO+ partout, DEBUG hors bruit technique."""
@@ -49,9 +76,9 @@ def _formatter() -> logging.Formatter:
 
 def log(message: str) -> None:
     """Écrit une ligne directe dans le journal permanent (sans configuration)."""
+    target = _resolve()
     try:
-        config.DEV_LOG_DIR.mkdir(parents=True, exist_ok=True)
-        with config.DEV_LOG_FILE.open("a", encoding="utf-8") as handle:
+        with target.open("a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {message}\n")
             handle.flush()
     except OSError:
@@ -64,9 +91,8 @@ def _install_handler() -> None:
         if handler.get_name() == HANDLER_NAME:
             root.removeHandler(handler)
             handler.close()
-    config.DEV_LOG_DIR.mkdir(parents=True, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(
-        config.DEV_LOG_FILE,
+        _resolve(),
         maxBytes=MAX_BYTES,
         backupCount=BACKUP_COUNT,
         encoding="utf-8",
@@ -107,14 +133,14 @@ def _thread_excepthook(args: threading.ExceptHookArgs) -> None:
 def setup() -> Path:
     """Branche le journal permanent sur le logger racine (idempotent).
 
-    Renvoie le chemin du fichier. À appeler tôt dans chaque processus : les
-    lignes suivantes (démarrage, version, dossier) sont alors conservées même
-    si le processus est tué.
+    Renvoie le chemin réel du fichier. À appeler tôt dans chaque processus :
+    les lignes suivantes (démarrage, version, dossier) sont alors conservées
+    même si le processus est tué.
     """
     try:
         _install_handler()
     except OSError:
-        return config.DEV_LOG_FILE
+        return path()
     sys.excepthook = _excepthook
     threading.excepthook = _thread_excepthook
-    return config.DEV_LOG_FILE
+    return path()

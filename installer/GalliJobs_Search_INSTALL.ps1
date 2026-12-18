@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.3.12"
+$script:Version = "1.3.13"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -488,6 +488,9 @@ function Copy-Application {
     }
 
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    # Journal de developpement permanent : le dossier existe des l'installation,
+    # avant meme le premier demarrage de l'interface.
+    New-Item -ItemType Directory -Path (Join-Path $Destination "logdev_temp") -Force | Out-Null
     foreach ($relative in @(
         "Manual.html",
         "VERSION",

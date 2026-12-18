@@ -28,6 +28,7 @@ from typing import Callable
 import requests
 
 import config
+import dev_log
 import run_state
 
 logger = logging.getLogger("updater")
@@ -402,6 +403,7 @@ def status() -> dict:
         "install_dir": str(INSTALL_DIR),
         "repo_url": REPO_URL,
         "log_path": str(LOG_FILE),
+        "dev_log": str(dev_log.path()),
     }
 
 
@@ -414,7 +416,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.12
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.13
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",

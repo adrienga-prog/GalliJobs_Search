@@ -60,6 +60,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.10` | installation pilotée par Python (`update_helper.py`) : arrêt de l'interface par le port, **sortie de l'installateur capturée** dans `logs/update.log`, relance vérifiée ; lanceur PowerShell conservé en repli |
 | `v1.3.11` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* avec `update_helper.py` sur une installation en 1.3.10 |
 | `v1.3.12` | **journal permanent** `logdev_temp/gallijobs.log` (toujours actif, exceptions non rattrapées comprises) pour diagnostiquer un plantage, et contrôles préalables avant d'arrêter l'interface : sans installateur ni `pythonw`, la mise à jour est annulée et l'app reste ouverte |
+| `v1.3.13` | journal permanent garanti : dossier créé dès l'installation, repli sous `logs/dev/` si la racine refuse l'écriture, chemin affiché dans l'infobulle de la pastille de version ; test AFJV rendu indépendant du fuseau horaire |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
