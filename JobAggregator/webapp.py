@@ -87,18 +87,7 @@ CONTROL_PORT = 8765
 CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
-# Dernière action de l'utilisateur (ouverture de la page ou enregistrement) :
-# une mise à jour automatique attend que l'interface soit inactive pour ne pas
-# interrompre une saisie. Les sondages périodiques de la page ne comptent pas.
-LAST_ACTIVITY_AT = time.time()
 UPDATE_THREAD: threading.Thread | None = None
-
-
-def _touch_activity() -> None:
-    """Mémorise une action de l'utilisateur dans l'interface."""
-    global LAST_ACTIVITY_AT
-
-    LAST_ACTIVITY_AT = time.time()
 
 # Le backoffice est réservé à l'appareil dont une carte réseau porte une adresse
 # MAC donnée. Sans adresse configurée, il est désactivé (pastille absente,
@@ -1537,8 +1526,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
-        if path == "/":
-            _touch_activity()
         if path in BACKOFFICE_PATHS and not self._backoffice_access():
             return
         if path == "/api/settings":
@@ -1601,7 +1588,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in BACKOFFICE_POST_PATHS and not self._backoffice_access():
             return
-        _touch_activity()
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > 1_000_000:
             self._send_json({"errors": ["Requête invalide."]}, HTTPStatus.BAD_REQUEST)
@@ -1649,10 +1635,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     result = updater.check(force=True)
                 elif action == "snooze":
                     result = updater.snooze()
-                elif action == "busy":
-                    result = updater.set_page_busy(payload.get("busy") is True)
-                elif action == "mode":
-                    result = updater.set_mode(str(payload.get("mode") or ""))
                 else:
                     self._send_json(
                         {"errors": ["Action de mise à jour inconnue."]},
@@ -2418,23 +2400,19 @@ def stop_http_server() -> None:
 
 
 def _start_update_watcher() -> None:
-    """Surveille les mises à jour tant que l'interface tourne.
+    """Vérifie les mises à jour tant que l'interface tourne.
 
     La boucle s'arrête d'elle-même quand le serveur est arrêté depuis la page
-    (``SERVER`` vaut alors ``None``) : une mise à jour ne doit pas relancer
-    une interface volontairement coupée. Elle patiente aussi tant que la page
-    reçoit des requêtes, pour ne pas interrompre une saisie.
+    (``SERVER`` vaut alors ``None``). Elle ne fait que rafraîchir la version
+    proposée : l'installation reste un clic de l'utilisateur.
     """
     global UPDATE_THREAD
 
     if UPDATE_THREAD is not None and UPDATE_THREAD.is_alive():
         return
     UPDATE_THREAD = threading.Thread(
-        target=updater.auto_update_loop,
-        kwargs={
-            "active": lambda: SERVER is not None,
-            "idle_seconds": lambda: time.time() - LAST_ACTIVITY_AT,
-        },
+        target=updater.check_loop,
+        kwargs={"active": lambda: SERVER is not None},
         name="webapp-updater",
         daemon=True,
     )

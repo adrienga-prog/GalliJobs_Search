@@ -141,23 +141,9 @@ class UpdaterStateTests(unittest.TestCase):
         state = updater.status()
         self.assertFalse(state["available"])
         self.assertEqual(state["current"], "1.2.2")
-        # Une nouvelle version est proposée, elle ne s'installe pas seule.
-        self.assertEqual(state["mode"], "ask")
         self.assertFalse(state["applying"])
-
-    def test_legacy_auto_mode_becomes_ask(self) -> None:
-        updater.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        updater.STATE_FILE.write_text(
-            json.dumps({"mode": "auto"}), encoding="utf-8"
-        )
-        self.assertEqual(updater.mode(), "ask")
-        saved = json.loads(updater.STATE_FILE.read_text(encoding="utf-8"))
-        self.assertTrue(saved["mode_migrated"])
-
-    def test_legacy_off_mode_is_kept(self) -> None:
-        updater.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        updater.STATE_FILE.write_text(json.dumps({"mode": "off"}), encoding="utf-8")
-        self.assertEqual(updater.mode(), "off")
+        # Aucune installation automatique : l'état ne porte pas de mode.
+        self.assertNotIn("mode", state)
 
     def test_check_reports_a_newer_version(self) -> None:
         state = self._check()
@@ -178,22 +164,11 @@ class UpdaterStateTests(unittest.TestCase):
         self.assertFalse(state["available"])
         self.assertEqual(state["last_error"], "Dépôt injoignable")
 
-    def test_mode_validation_and_persistence(self) -> None:
-        with self.assertRaises(ValueError):
-            updater.set_mode("parfois")
-        state = updater.set_mode("ask")
-        self.assertEqual(state["mode"], "ask")
-        self.assertEqual(updater.mode(), "ask")
-        state = updater.set_mode("auto")
-        self.assertEqual(state["mode"], "auto")
-
-    def test_snooze_hides_the_update_then_auto_restores_it(self) -> None:
+    def test_snooze_hides_the_update(self) -> None:
         self._check()
         self.assertTrue(updater.status()["available"])
         self.assertTrue(updater.snooze()["snoozed"])
-        self.assertIsNone(updater.should_auto_apply(idle=1000))
-        updater.set_mode("auto")
-        self.assertFalse(updater.status()["snoozed"])
+        self.assertTrue(updater.status()["snoozed"])
 
     def test_blocked_reason_reports_a_running_collection(self) -> None:
         with mock.patch.object(
@@ -296,9 +271,16 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
     """Lancement de la mise à jour (aucun processus créé)."""
 
     def test_apply_spawns_the_updater_and_marks_the_attempt(self) -> None:
-        process = SimpleNamespace(pid=4242)
+        def fake_popen(*args, **kwargs):
+            # Le lanceur écrit sa première ligne dès qu'il démarre.
+            with updater.LOG_FILE.open("a", encoding="utf-8") as handle:
+                handle.write("2026-01-01T00:00:00  Mise a jour vers 1.3.0\n")
+            return SimpleNamespace(pid=4242)
+
+        updater.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        updater.LOG_FILE.write_text("", encoding="utf-8")
         with mock.patch.object(
-            updater.subprocess, "Popen", return_value=process
+            updater.subprocess, "Popen", side_effect=fake_popen
         ) as popen:
             result = updater.apply()
         command = popen.call_args.args[0]
@@ -315,6 +297,26 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
         state = json.loads(updater.STATE_FILE.read_text(encoding="utf-8"))
         self.assertEqual(state["last_attempt_version"], "1.3.0")
         self.assertTrue(updater.apply_in_progress())
+
+    def test_apply_reports_a_launcher_that_stopped_immediately(self) -> None:
+        updater.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        updater.LOG_FILE.write_text("", encoding="utf-8")
+
+        def fake_popen(*args, **kwargs):
+            with updater.LOG_FILE.open("a", encoding="utf-8") as handle:
+                handle.write(
+                    "2026-01-01T00:00:00  Collecte en cours (PID 7) : "
+                    "mise a jour reportee.\n"
+                )
+            return SimpleNamespace(pid=4242)
+
+        with mock.patch.object(updater.subprocess, "Popen", side_effect=fake_popen):
+            with mock.patch.object(
+                updater.run_state, "pid_alive", return_value=False
+            ):
+                with self.assertRaises(updater.UpdaterError) as caught:
+                    updater.apply()
+        self.assertIn("Collecte en cours", str(caught.exception))
 
     def test_apply_refuses_while_a_collection_runs(self) -> None:
         with mock.patch.object(
@@ -333,55 +335,21 @@ class ApplyTests(TempInstallMixin, unittest.TestCase):
 
 
 
-class AutoApplyTests(TempInstallMixin, unittest.TestCase):
-    """Décision d'installation automatique."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        # L'installation automatique n'est plus le mode par défaut.
-        updater.set_mode("auto")
-
-    def test_auto_applies_only_when_idle_and_free(self) -> None:
-        self.assertEqual(updater.should_auto_apply(), "1.3.0")
-        self.assertIsNone(updater.should_auto_apply(idle=10))
-        self.assertEqual(updater.should_auto_apply(idle=1000), "1.3.0")
-
-    def test_auto_waits_for_a_collection_to_end(self) -> None:
-        with mock.patch.object(
-            updater, "blocked_reason", return_value="collecte en cours"
-        ):
-            self.assertIsNone(updater.should_auto_apply())
-
-    def test_auto_never_runs_in_ask_or_off_mode(self) -> None:
-        updater.set_mode("ask")
-        self.assertIsNone(updater.should_auto_apply())
-        updater.set_mode("off")
-        self.assertIsNone(updater.should_auto_apply())
-
-    def test_auto_waits_for_unsaved_settings(self) -> None:
-        self.assertEqual(updater.should_auto_apply(idle=1000), "1.3.0")
-        updater.set_page_busy(True)
-        self.assertIsNone(updater.should_auto_apply(idle=1000))
-        self.assertIn("non enregistrés", updater.status()["blocked"] or "")
-        updater.set_page_busy(False)
-        self.assertEqual(updater.should_auto_apply(idle=1000), "1.3.0")
-
-
 class LoopTests(unittest.TestCase):
-    """La surveillance vérifie le dépôt dès le démarrage, sans attendre le cache."""
+    """La vérification tourne au démarrage puis régulièrement."""
 
     def test_startup_forces_a_check(self) -> None:
         stop = threading.Event()
         stop.set()
         with mock.patch.object(updater, "check") as check:
-            updater.auto_update_loop(stop, interval=0.01, active=lambda: True)
+            updater.check_loop(stop, interval=0.01, active=lambda: True)
         check.assert_called_once_with(force=True)
 
     def test_startup_check_waits_for_the_interface(self) -> None:
         stop = threading.Event()
         stop.set()
         with mock.patch.object(updater, "check") as check:
-            updater.auto_update_loop(stop, interval=0.01, active=lambda: False)
+            updater.check_loop(stop, interval=0.01, active=lambda: False)
         check.assert_not_called()
 
 
@@ -393,10 +361,13 @@ class WebWiringTests(unittest.TestCase):
         self.assertIn('id="update-banner"', html)
         self.assertIn('id="update-install"', html)
         self.assertIn('id="update-check"', html)
+        # Aucune installation automatique : pas de réglage de mode à l'écran.
+        self.assertNotIn('id="update-mode"', html)
         script = (WEB_DIR / "app.js").read_text(encoding="utf-8")
         self.assertIn('"/api/update"', script)
         self.assertIn("waitForUpdate", script)
         self.assertIn("renderUpdatePill", script)
+        self.assertNotIn("toggleUpdateMode", script)
 
     def test_installer_reads_the_shared_version_file(self) -> None:
         version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()

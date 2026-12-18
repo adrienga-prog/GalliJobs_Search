@@ -461,46 +461,11 @@ function updateGeoExclusionAvailability() {
   }
 }
 
-// La mise à jour automatique attend que les réglages en cours de saisie soient
-// enregistrés : la page signale son état « modifié » au serveur.
-const updateBusyState = { sent: null, at: 0 };
-
-function reportPageDirty(dirty) {
-  const now = Date.now();
-  if (
-    updateBusyState.sent === dirty &&
-    (!dirty || now - updateBusyState.at < 60_000)
-  ) {
-    return;
-  }
-  updateBusyState.sent = dirty;
-  updateBusyState.at = now;
-  fetch("/api/update", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "busy", busy: dirty }),
-    keepalive: true,
-  }).catch(() => {});
-}
-
-// Onglet fermé sans enregistrer : le signal est retiré tout de suite.
-window.addEventListener("pagehide", () => {
-  updateBusyState.sent = false;
-  if (!navigator.sendBeacon) return;
-  navigator.sendBeacon(
-    "/api/update",
-    new Blob([JSON.stringify({ action: "busy", busy: false })], {
-      type: "application/json",
-    })
-  );
-});
-
 function setSaveBarVisible(visible) {
   const bar = $("save-bar");
   if (!bar) return;
   bar.hidden = !visible;
   document.body.classList.toggle("save-bar-visible", visible);
-  reportPageDirty(visible);
 }
 
 function rememberSavedState() {
@@ -1539,14 +1504,9 @@ function updateBannerMessage(data) {
     return `Mise à jour ${version} en cours : l'interface redémarre dans un instant…`;
   }
   const installed = data.current ? ` (installée : ${data.current})` : "";
-  let suffix = "";
-  if (data.mode === "auto") {
-    suffix = data.blocked
-      ? ` Mise à jour automatique en attente : ${data.blocked}`
-      : " Installation automatique dès que l'interface est inactive.";
-  } else if (data.mode === "ask") {
-    suffix = " Cliquez sur Installer maintenant pour l'appliquer.";
-  }
+  const suffix = data.blocked
+    ? ` ${data.blocked}`
+    : " Cliquez sur Installer maintenant pour l'appliquer.";
   return `Nouvelle version ${version} disponible${installed}.${suffix}`;
 }
 
@@ -1562,9 +1522,6 @@ function renderUpdateBanner(data) {
   $("update-banner-text").textContent = updateBannerMessage(data);
   $("update-install").hidden = applying;
   $("update-later").hidden = applying;
-  $("update-mode").hidden = applying;
-  $("update-mode").textContent =
-    data.mode === "auto" ? "Désactiver l'automatique" : "Activer l'automatique";
 }
 
 async function refreshUpdate(force = false) {
@@ -1719,27 +1676,8 @@ async function snoozeUpdate() {
   toast("Mise à jour reportée de quelques heures.");
 }
 
-async function toggleUpdateMode() {
-  const next = updateState && updateState.mode === "auto" ? "ask" : "auto";
-  try {
-    updateState = await api("/api/update", {
-      method: "POST",
-      body: JSON.stringify({ action: "mode", mode: next }),
-    });
-    renderUpdateBanner(updateState);
-    toast(
-      next === "auto"
-        ? "Mises à jour automatiques activées."
-        : "Mises à jour automatiques désactivées."
-    );
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
 $("update-install").addEventListener("click", installUpdate);
 $("update-later").addEventListener("click", snoozeUpdate);
-$("update-mode").addEventListener("click", toggleUpdateMode);
 $("update-check").addEventListener("click", checkUpdate);
 
 async function load() {

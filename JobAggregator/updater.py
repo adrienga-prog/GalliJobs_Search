@@ -1,18 +1,12 @@
 """updater.py — détection et installation des mises à jour depuis GitHub.
 
 Le programme compare la version locale (fichier ``VERSION`` à la racine de
-l'installation) à celle du dépôt officiel. Selon le mode choisi :
-
-    - ``auto`` : la mise à jour s'installe seule dès que l'interface est
-      inactive et qu'aucune collecte ne tourne ;
-    - ``ask``  : l'interface propose la mise à jour, l'utilisateur décide ;
-    - ``off``  : aucune vérification automatique n'est appliquée.
-
-L'installation est confiée à un script PowerShell autonome écrit dans
-``%LOCALAPPDATA%\\GalliJobs Search\\update\\`` : il télécharge l'installateur du
-dépôt, arrête l'interface, lance l'action ``Update`` de l'installateur puis
-relance l'icône. Les données (``data/``), les journaux et l'environnement
-``.venv`` sont conservés, comme pour une mise à jour manuelle.
+l'installation) à celle du dépôt officiel, puis la propose dans l'interface.
+Rien n'est installé sans un clic : « Installer maintenant » lance un script
+PowerShell autonome (écrit dans ``%LOCALAPPDATA%\\GalliJobs Search\\update\\``)
+qui télécharge l'installateur du dépôt, arrête l'interface, applique la mise à
+jour puis relance l'icône. Les données (``data/``), les journaux et
+l'environnement ``.venv`` sont conservés.
 """
 
 from __future__ import annotations
@@ -54,8 +48,8 @@ BASE_DIR = config.BASE_DIR
 INSTALL_DIR = BASE_DIR.parent
 LOCAL_VERSION_FILE = INSTALL_DIR / "VERSION"
 
-# Le mode et le résultat des vérifications vivent hors des profils : ils
-# concernent le programme, pas une recherche.
+# Le résultat des vérifications vit hors des profils : il concerne le
+# programme, pas une recherche.
 STATE_DIR = (
     Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "GalliJobs Search" / "update"
 )
@@ -66,18 +60,10 @@ LAUNCHER_FILE = STATE_DIR / "GalliJobsUpdate.ps1"
 # qu'il se trouve avec interface.log et debug.log.
 LOG_FILE = config.LOG_DIR / "update.log"
 
-MODES = ("auto", "ask", "off")
-# Par défaut, une nouvelle version est proposée : l'utilisateur clique sur
-# « Installer maintenant ». Le mode `auto` reste disponible dans le bandeau.
-DEFAULT_MODE = "ask"
 # Vérification légère (un petit fichier texte) : toutes les heures, et à chaque
-# démarrage sans attendre le cache.
+# démarrage sans attendre le cache. Aucune installation n'est automatique :
+# l'interface propose, l'utilisateur installe.
 CHECK_INTERVAL_SECONDS = 3600
-# Une tentative automatique en échec n'est pas répétée avant ce délai.
-AUTO_RETRY_SECONDS = 30 * 60
-# En mode automatique, l'interface doit être inactive depuis ce délai : un
-# réglage en cours de saisie ne doit pas être perdu par le redémarrage.
-AUTO_IDLE_SECONDS = 180.0
 HTTP_TIMEOUT = 8
 # Au-delà, le marqueur d'installation en cours est considéré comme périmé.
 APPLY_MAX_AGE_SECONDS = 30 * 60
@@ -218,42 +204,11 @@ def _write_json(path: Path, data: dict) -> None:
 
 
 def _read_state() -> dict:
-    state = _read_json(STATE_FILE)
-    if not state.get("mode_migrated"):
-        # Les premières versions installaient l'installation automatique par
-        # défaut : la mise à jour redevient une proposition, une seule fois.
-        if state.get("mode") == "auto":
-            state["mode"] = "ask"
-        state["mode_migrated"] = True
-        _write_state(state)
-    if state.get("mode") not in MODES:
-        state["mode"] = DEFAULT_MODE
-    return state
+    return _read_json(STATE_FILE)
 
 
 def _write_state(state: dict) -> None:
     _write_json(STATE_FILE, state)
-
-
-def mode() -> str:
-    """Mode courant : ``auto``, ``ask`` ou ``off``."""
-    return str(_read_state().get("mode") or DEFAULT_MODE)
-
-
-def set_mode(value: str) -> dict:
-    """Change le mode de mise à jour et renvoie l'état complet."""
-    candidate = str(value or "").strip().lower()
-    if candidate not in MODES:
-        raise ValueError("Mode de mise à jour inconnu.")
-    state = _read_state()
-    state["mode"] = candidate
-    if candidate == "auto":
-        # Réactiver l'automatique annule un report et une tentative en échec.
-        state["snooze_until"] = 0
-        state["last_attempt_version"] = None
-    _write_state(state)
-    logger.info("Mises à jour : mode %s", candidate)
-    return status()
 
 
 def snooze(hours: float = 6.0) -> dict:
@@ -313,30 +268,11 @@ def _snoozed(state: dict) -> bool:
     return time.time() < float(state.get("snooze_until") or 0)
 
 
-def _page_busy(state: dict) -> bool:
-    """True tant que la page ouverte signale des réglages non enregistrés."""
-    return time.time() < float(state.get("page_busy_until") or 0)
-
-
-def set_page_busy(busy: bool, minutes: float = 15.0) -> dict:
-    """Signale des réglages non enregistrés dans la page ouverte.
-
-    La page renouvelle son signal tant qu'elle reste modifiée ; le délai évite
-    qu'un onglet fermé sans enregistrer bloque les mises à jour indéfiniment.
-    """
-    state = _read_state()
-    state["page_busy_until"] = (
-        time.time() + max(1.0, float(minutes)) * 60 if busy else 0
-    )
-    _write_state(state)
-    return status()
-
-
 def _local_changes() -> bool:
     """True si le dossier d'installation Git porte des modifications locales.
 
-    Une mise à jour automatique écraserait ce travail : elle est alors
-    seulement proposée. Le résultat est mis en cache quelques minutes, car
+    Une mise à jour écraserait ce travail : elle est refusée tant que le dossier
+    est modifié. Le résultat est mis en cache quelques minutes, car
     ``git status`` est appelé à chaque état affiché.
     """
     now = time.time()
@@ -400,19 +336,35 @@ def _forget_apply() -> None:
         pass
 
 
+def _log_size() -> int:
+    """Taille du journal d'installation (0 s'il n'existe pas encore)."""
+    try:
+        return LOG_FILE.stat().st_size
+    except OSError:
+        return 0
+
+
+def _last_log_line() -> str:
+    """Dernière ligne du journal d'installation, sans l'horodatage."""
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    if not lines:
+        return ""
+    line = lines[-1].strip()
+    return line.split("  ", 1)[1].strip() if "  " in line else line
+
+
 def _windows() -> bool:
     """True sous Windows : la mise à jour s'appuie sur PowerShell."""
     return os.name == "nt"
 
 
-def blocked_reason(automatic: bool = True) -> str | None:
-    """Raison qui empêche une mise à jour, ou ``None`` si elle est possible.
-
-    ``automatic`` ajoute les garde-fous propres au mode automatique : les
-    modifications Git locales restent possibles pour une demande explicite.
-    """
+def blocked_reason() -> str | None:
+    """Raison qui empêche une mise à jour, ou ``None`` si elle est possible."""
     if not _windows():
-        return "La mise à jour automatique est disponible sous Windows uniquement."
+        return "La mise à jour est disponible sous Windows uniquement."
     if _installer_path() is None:
         return "Installateur introuvable dans le dossier d'installation."
     if apply_in_progress():
@@ -421,14 +373,12 @@ def blocked_reason(automatic: bool = True) -> str | None:
     if holder:
         return (
             "Une collecte est en cours (profil "
-            f"« {holder.get('profile')} ») : la mise à jour attend sa fin."
+            f"« {holder.get('profile')} ») : relancez la mise à jour après sa fin."
         )
-    if automatic and _page_busy(_read_state()):
-        return "Des réglages non enregistrés sont ouverts dans la page."
-    if automatic and _local_changes():
+    if _local_changes():
         return (
-            "Des modifications locales sont présentes dans le dossier "
-            "d'installation : mise à jour automatique suspendue."
+            "Le dossier d'installation Git porte des modifications locales : "
+            "committez-les avant de mettre à jour."
         )
     return None
 
@@ -439,14 +389,12 @@ def status() -> dict:
     installed = current_version()
     remote = str(state.get("remote_version") or "")
     applying = apply_in_progress()
-    blocked = blocked_reason(automatic=not applying)
     return {
         "current": installed,
         "remote": remote,
         "available": bool(remote) and is_newer(remote, installed),
-        "mode": str(state.get("mode") or DEFAULT_MODE),
         "applying": applying,
-        "blocked": blocked,
+        "blocked": blocked_reason(),
         "snoozed": _snoozed(state),
         "checked_at": state.get("checked_display"),
         "last_error": state.get("last_error"),
@@ -465,7 +413,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.8
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.9
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -535,6 +483,17 @@ function Get-CollectionHolder {
         return $null
     }
     if (-not $holder -or -not $holder.pid) { return $null }
+    # Meme regle que l'interface : au-dela de 6 h, le verrou est perime. Sans
+    # cela, un PID recycle par Windows peut bloquer la mise a jour pour rien.
+    $started = 0
+    try { $started = [double]$holder.started_at } catch { $started = 0 }
+    if ($started -gt 0) {
+        $age = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$started
+        if ($age -gt 21600) {
+            Write-Log ("Verrou de collecte perime (" + $age + " s) : ignore.")
+            return $null
+        }
+    }
     if (Get-Process -Id ([int]$holder.pid) -ErrorAction SilentlyContinue) {
         return $holder
     }
@@ -726,8 +685,7 @@ def build_launcher_script(
 def apply(source: str = "manual") -> dict:
     """Lance la mise à jour dans un script détaché (un seul lancement à la fois).
 
-    La surveillance automatique et la page peuvent demander la mise à jour au
-    même moment : le verrou garantit un seul script d'installation.
+    Le verrou évite deux scripts d'installation simultanés (deux clics).
     """
     with _APPLY_LOCK:
         return _apply_locked(source)
@@ -743,7 +701,7 @@ def _apply_locked(source: str) -> dict:
     """
     if not _windows():
         raise UpdaterError(
-            "La mise à jour automatique est disponible sous Windows uniquement."
+            "La mise à jour est disponible sous Windows uniquement."
         )
     if apply_in_progress():
         raise UpdaterError("Une mise à jour est déjà en cours.")
@@ -770,6 +728,7 @@ def _apply_locked(source: str) -> dict:
         logger.error("Mise à jour : script non écrit (%s).", exc)
         raise UpdaterError(f"Script de mise à jour non écrit : {exc}") from exc
 
+    log_size = _log_size()
     command = [
         "powershell.exe",
         "-NoProfile",
@@ -815,6 +774,24 @@ def _apply_locked(source: str) -> dict:
         snooze_until=0,
     )
     _write_state(state)
+    # Le lanceur écrit sa première ligne immédiatement. S'il a déjà quitté
+    # (collecte en cours, installateur introuvable…), la page doit le savoir
+    # tout de suite au lieu d'attendre une minute.
+    deadline = time.time() + 8
+    while time.time() < deadline:
+        if not apply_in_progress():
+            break
+        if _log_size() > log_size:
+            break
+        time.sleep(0.25)
+    if not apply_in_progress():
+        reason = _last_log_line()
+        logger.error("Mise à jour : lanceur arrêté (%s).", reason or "aucune trace")
+        raise UpdaterError(
+            f"La mise à jour n'a pas démarré : {reason}"
+            if reason
+            else "La mise à jour n'a pas démarré (voir logs/update.log)."
+        )
     logger.info("Mise à jour %s lancée (%s, PID %s).", version, source, process.pid)
     return {
         **status(),
@@ -823,60 +800,18 @@ def _apply_locked(source: str) -> dict:
     }
 
 
-def should_auto_apply(idle: float | None = None) -> str | None:
-    """Version à installer automatiquement maintenant, sinon ``None``.
-
-    ``idle`` est l'inactivité de l'interface en secondes ; en dessous de
-    :data:`AUTO_IDLE_SECONDS`, la mise à jour attend pour ne pas interrompre
-    une saisie.
-    """
-    state = _read_state()
-    if str(state.get("mode") or DEFAULT_MODE) != "auto":
-        return None
-    installed = current_version()
-    remote = str(state.get("remote_version") or "")
-    if not remote or not is_newer(remote, installed):
-        return None
-    if _snoozed(state) or apply_in_progress() or blocked_reason():
-        return None
-    if state.get("last_attempt_version") == remote:
-        last_attempt = float(state.get("last_attempt_at") or 0)
-        if time.time() - last_attempt < AUTO_RETRY_SECONDS:
-            return None
-    if idle is not None and idle < AUTO_IDLE_SECONDS:
-        return None
-    return remote
-
-
-def _auto_tick(idle_seconds: Callable[[], float] | None) -> None:
-    """Une passe de la surveillance : vérification puis installation."""
-    state = _read_state()
-    checked = float(state.get("checked_at") or 0)
-    if not checked or time.time() - checked >= CHECK_INTERVAL_SECONDS:
-        check()
-    version = should_auto_apply(idle_seconds() if idle_seconds else None)
-    if not version:
-        return
-    try:
-        apply(source="auto")
-    except UpdaterError as exc:
-        logger.info("Mise à jour automatique reportée : %s", exc)
-
-
-def auto_update_loop(
+def check_loop(
     stop_event: threading.Event | None = None,
     interval: float = 60.0,
     active: Callable[[], bool] | None = None,
-    idle_seconds: Callable[[], float] | None = None,
 ) -> None:
-    """Surveille le dépôt en tâche de fond (bloquant, à lancer dans un thread).
+    """Vérifie le dépôt en tâche de fond (bloquant, à lancer dans un thread).
 
     Un démarrage force une vérification, sans attendre le cache : c'est le
-    moment où l'utilisateur s'attend à voir une nouvelle version. Ensuite
-    chaque passe applique la mise à jour disponible. ``active`` indique si
-    l'interface tourne : arrêtée depuis la page, elle ne doit pas être relancée
-    par une mise à jour. ``stop_event`` arrête la boucle ; ``interval`` règle
-    la période des passes.
+    moment où l'utilisateur s'attend à voir une nouvelle version. La boucle ne
+    fait que rafraîchir l'état proposé : aucune installation n'est automatique.
+    ``active`` indique si l'interface tourne ; ``stop_event`` arrête la boucle
+    et ``interval`` règle la période des passes.
     """
     stop = stop_event or threading.Event()
     try:
@@ -887,9 +822,9 @@ def auto_update_loop(
     while not stop.is_set():
         try:
             if active is None or active():
-                _auto_tick(idle_seconds)
+                check()
         except Exception:  # noqa: BLE001 - la surveillance ne doit jamais mourir
-            logger.exception("Surveillance des mises à jour : passe ignorée.")
+            logger.exception("Vérification de mise à jour ignorée.")
         if stop.wait(interval):
             return
 

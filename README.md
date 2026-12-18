@@ -68,23 +68,20 @@ Mise à jour : elle est **proposée**, pas imposée. L'interface lit le fichier
 version plus récente paraît, un bandeau l'annonce avec **Installer maintenant**
 (et **Plus tard**). La pastille **Mise à jour** du header affiche la version
 installée : un clic vérifie tout de suite le dépôt et dit si le programme est
-à jour, ou pourquoi la vérification a échoué. L'installation automatique
-s'active d'un clic dans le bandeau. Mise à jour manuelle équivalente : archive
-récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
+à jour, ou pourquoi la vérification a échoué. Aucune installation n'est
+automatique : c'est toujours toi qui cliques. Mise à jour manuelle équivalente :
+archive récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
 `git pull` dans une installation Git.
 
 ### Mises à jour
 
-- **Proposition par défaut** : bandeau en haut de la page, *Installer
-  maintenant* ou *Plus tard* (report de six heures).
+- **Proposition** : bandeau en haut de la page, *Installer maintenant* ou
+  *Plus tard* (report de six heures). Rien ne s'installe sans ce clic.
 - **Vérification** : à chaque démarrage (sans attendre) puis toutes les heures.
   La pastille du header permet de vérifier à la demande et de lire la dernière
   vérification ou l'erreur réseau dans son infobulle.
-- **Automatique sur demande** : le bouton du bandeau installe les nouvelles
-  versions dès que l'interface est inactive et qu'aucune collecte ne tourne.
 - **Jamais pendant une collecte** : la mise à jour attend la fin du passage en
-  cours. Un dossier Git avec des modifications locales n'est jamais écrasé :
-  la mise à jour est seulement proposée.
+  cours. Un dossier Git avec des modifications locales n'est jamais écrasé.
 - **Données conservées** : profils, historiques, webhooks, journaux et
   environnement Python restent en place ; seuls les fichiers du programme sont
   remplacés.

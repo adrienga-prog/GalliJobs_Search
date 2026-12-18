@@ -56,6 +56,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.6` | livraison de contrôle : aucun changement fonctionnel, elle valide la chaîne complète de mise à jour automatique sur une installation en 1.3.5 |
 | `v1.3.7` | mise à jour **proposée** par défaut (le mode automatique s'active dans le bandeau) et suivi complet : `logs/update.log` pour chaque étape de l'installation, journal de débogage branché sur l'interface, échec du lanceur signalé dans la page |
 | `v1.3.8` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* et le suivi dans `logs/update.log` sur une installation en 1.3.7 |
+| `v1.3.9` | installation automatique **supprimée** (le bandeau propose, seul *Installer maintenant* installe) et diagnostic du lanceur : verrou de collecte périmé ignoré, échec immédiat remonté dans la page avec la dernière ligne de `logs/update.log` |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -63,15 +64,14 @@ l'installation ; `JobAggregator/updater.py` le compare à celui du dépôt pour
 proposer ou installer les mises à jour. Le numéro alimente aussi la version
 affichée par Windows dans « Applications et fonctionnalités ».
 
-### Mises à jour automatiques
+### Mises à jour
 
 - Au démarrage de l'interface (vérification forcée, sans attendre le cache),
   puis toutes les heures, `updater.py` lit `VERSION` sur la branche `main` du
   dépôt officiel (API GitHub, avec repli sur le fichier brut).
-- Mode `ask` (défaut) : le bandeau propose l'installation, l'utilisateur
-  clique. Mode `auto` : installation seule dès que l'interface n'a plus reçu
-  de requête depuis trois minutes et qu'aucune collecte ne tourne. Mode
-  `off` : aucune vérification n'est appliquée.
+- **Aucune installation automatique** : le bandeau propose la version, et rien
+  n'est installé tant que l'utilisateur ne clique pas sur *Installer
+  maintenant*. *Plus tard* reporte la proposition de six heures.
 - La pastille du header affiche la version installée : un clic force une
   vérification, l'infobulle indique la dernière vérification ou l'erreur
   réseau.
@@ -84,10 +84,7 @@ affichée par Windows dans « Applications et fonctionnalités ».
   l'icône. Les données, les journaux et `.venv` sont conservés.
 - Aucune mise à jour n'est appliquée pendant une collecte, quand une
   installation est déjà en cours, ou si le dossier Git porte des
-  modifications locales (elle reste alors seulement proposée).
-- L'état (mode, dernière vérification, report, journal) est dans
-  `%LOCALAPPDATA%\GalliJobs Search\update\` ; les boutons du bandeau changent
-  le mode et reportent la proposition de six heures.
+  modifications locales.
 
 ## Structure
 
