@@ -106,6 +106,26 @@ class CollectorRateLimitTests(unittest.TestCase):
         self.assertEqual(len(captured.output), 1)
         self.assertIn("Erreurs JobSpy", captured.output[0])
 
+    def test_timeouts_are_reported_once_per_site(self) -> None:
+        """Les délais dépassés d'un même site sont regroupés en un avertissement."""
+        jobs = pd.DataFrame()
+        jobs.attrs["warnings"] = {
+            "hellowork": [
+                "job 1: Failed to perform, curl: (28) Operation timed out "
+                "after 15002 milliseconds with 0 bytes received.",
+                "job 2: Failed to perform, curl: (28) Operation timed out "
+                "after 15003 milliseconds with 0 bytes received.",
+            ]
+        }
+        with mock.patch.object(collector, "scrape_jobs", return_value=jobs):
+            with self.assertLogs("collector", level="WARNING") as captured:
+                collector.collect_for_query("hellowork", "Archviz", 10)
+                collector.collect_for_query("hellowork", "3D", 10)
+
+        self.assertEqual(len(captured.output), 1)
+        self.assertIn("HelloWork : fiches non téléchargées", captured.output[0])
+        self.assertEqual(collector._TIMEOUT_COUNTS["hellowork"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

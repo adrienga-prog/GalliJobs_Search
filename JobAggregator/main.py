@@ -11,7 +11,7 @@ Pipeline actuel :
 
 Lancement :
     python main.py                       # pipeline complet + envoi Discord
-    python main.py --profile drone       # autre profil de recherche
+    python main.py --profile exemple     # autre profil de recherche
     python main.py --discord-test        # message de test puis arrêt
     python main.py --sites indeed --terms "3D Artist" --results 5
     python main.py --reuse-raw           # rejoue le pipeline sans re-collecter
@@ -169,6 +169,12 @@ def setup_logging() -> None:
         debug_handler.setLevel(logging.DEBUG)
         debug_handler.setFormatter(formatter)
         handlers.append(debug_handler)
+
+    # Les lignes « job … timed out » de JobSpy sont résumées par collector.py :
+    # on les retire des sorties pour garder des journaux lisibles.
+    detail_timeout_filter = activity.JobspyDetailTimeoutFilter()
+    for handler in handlers:
+        handler.addFilter(detail_timeout_filter)
 
     logging.basicConfig(
         level=logging.DEBUG if debug_enabled else logging.INFO,

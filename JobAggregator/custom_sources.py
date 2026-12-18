@@ -1066,6 +1066,9 @@ _APEC_BROWSER_STATE: dict[str, Any] = {
 }
 _APEC_BROWSER_WARNED = False
 _APEC_BROWSER_UNAVAILABLE = False
+# Un Edge resté ouvert sur le profil peut faire échouer le lancement : un
+# second essai suit, après fermeture de ces processus (une fois par passage).
+_APEC_BROWSER_RETRIED = False
 _APEC_BROWSER_JS = """
 async (payload) => {
   const response = await fetch('https://www.apec.fr/cms/webservices/rechercheOffre', {
@@ -1231,6 +1234,26 @@ def _browser_profile_pids(profile: Path) -> list[int]:
     return [int(line) for line in result.stdout.split() if line.strip().isdigit()]
 
 
+def _close_profile_browsers(profile: Path) -> None:
+    """Ferme les Edge restés ouverts sur ce profil (processus orphelins)."""
+    pids = _browser_profile_pids(profile)
+    if not pids:
+        return
+    command = ["taskkill"]
+    for pid in pids:
+        command += ["/PID", str(pid)]
+    command += ["/F"]
+    try:
+        subprocess.run(
+            command,
+            capture_output=True,
+            timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+
+
 def _hide_windows_for_pids(pids: set[int]) -> int:
     """Cache (SW_HIDE) les fenêtres de ces processus ; renvoie le nombre."""
     if not pids or not sys.platform.startswith("win"):
@@ -1314,7 +1337,7 @@ atexit.register(close_apec_browser)
 
 def _apec_browser_start_locked() -> Any:
     """Démarre Edge (profil persistant) et renvoie la page, ou None."""
-    global _APEC_BROWSER_WARNED, _APEC_BROWSER_UNAVAILABLE
+    global _APEC_BROWSER_WARNED, _APEC_BROWSER_UNAVAILABLE, _APEC_BROWSER_RETRIED
     if _APEC_BROWSER_UNAVAILABLE:
         return None
     page = _APEC_BROWSER_STATE.get("page")
@@ -1381,6 +1404,7 @@ def _apec_browser_start_locked() -> Any:
             profile,
             ", fenêtre masquée" if silent and not headless else "",
         )
+        _APEC_BROWSER_RETRIED = False
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
         if context is not None:
@@ -1388,6 +1412,15 @@ def _apec_browser_start_locked() -> Any:
                 context.close()
             except Exception:  # noqa: BLE001
                 pass
+        if not _APEC_BROWSER_RETRIED and sys.platform.startswith("win"):
+            # Un Edge resté ouvert sur le profil verrouille le lancement :
+            # on ferme ces processus et on réessaie une fois.
+            _APEC_BROWSER_RETRIED = True
+            _close_profile_browsers(profile)
+            time.sleep(2.0)
+            page = _apec_browser_start_locked()
+            if page is not None:
+                return page
         if not _APEC_BROWSER_WARNED:
             logger.warning(
                 "APEC : impossible de démarrer Edge (%s). Vérifiez que "
@@ -1590,6 +1623,8 @@ _JOOBLE_BROWSER_STATE: dict[str, Any] = {
 }
 _JOOBLE_BROWSER_WARNED = False
 _JOOBLE_BROWSER_UNAVAILABLE = False
+# Même reprise que pour APEC : un Edge resté ouvert verrouille le profil.
+_JOOBLE_BROWSER_RETRIED = False
 _JOOBLE_CARD_JS = """
 () => {
   const cards = [...document.querySelectorAll('[data-test-name="_jobCard"]')];
@@ -1751,7 +1786,7 @@ atexit.register(close_jooble_browser)
 
 def _jooble_browser_start_locked() -> Any:
     """Démarre Edge pour Jooble (profil persistant) et renvoie la page."""
-    global _JOOBLE_BROWSER_WARNED, _JOOBLE_BROWSER_UNAVAILABLE
+    global _JOOBLE_BROWSER_WARNED, _JOOBLE_BROWSER_UNAVAILABLE, _JOOBLE_BROWSER_RETRIED
     if _JOOBLE_BROWSER_UNAVAILABLE:
         return None
     page = _JOOBLE_BROWSER_STATE.get("page")
@@ -1817,6 +1852,7 @@ def _jooble_browser_start_locked() -> Any:
             profile,
             ", fenêtre masquée" if silent and not headless else "",
         )
+        _JOOBLE_BROWSER_RETRIED = False
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
         if context is not None:
@@ -1824,6 +1860,15 @@ def _jooble_browser_start_locked() -> Any:
                 context.close()
             except Exception:  # noqa: BLE001
                 pass
+        if not _JOOBLE_BROWSER_RETRIED and sys.platform.startswith("win"):
+            # Un Edge resté ouvert sur le profil verrouille le lancement :
+            # on ferme ces processus et on réessaie une fois.
+            _JOOBLE_BROWSER_RETRIED = True
+            _close_profile_browsers(profile)
+            time.sleep(2.0)
+            page = _jooble_browser_start_locked()
+            if page is not None:
+                return page
         if not _JOOBLE_BROWSER_WARNED:
             logger.warning(
                 "Jooble : impossible de démarrer Edge (%s). Vérifiez que "
@@ -2076,16 +2121,26 @@ def _collect_artstation(
         params: dict[str, object] = {"page": page, "per_page": per_page}
         if search_term.strip():
             params["query"] = search_term.strip()
-        try:
-            response = _request(
-                config.ARTSTATION_JOBS_URL,
-                params=params,
-                headers=ARTSTATION_HEADERS,
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except (requests.RequestException, ValueError) as exc:
-            logger.warning("ArtStation : collecte impossible (%s).", exc)
+        payload = None
+        last_error: Exception | None = None
+        # Une erreur réseau passagère (DNS, connexion coupée) ne doit pas
+        # perdre la source : un second essai suit après une courte pause.
+        for attempt in (1, 2):
+            try:
+                response = _request(
+                    config.ARTSTATION_JOBS_URL,
+                    params=params,
+                    headers=ARTSTATION_HEADERS,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                break
+            except (requests.RequestException, ValueError) as exc:
+                last_error = exc
+                if attempt == 1:
+                    time.sleep(2.0)
+        if payload is None:
+            logger.warning("ArtStation : collecte impossible (%s).", last_error)
             break
 
         jobs = payload.get("data") or []

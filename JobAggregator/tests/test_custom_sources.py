@@ -17,6 +17,7 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bs4 import BeautifulSoup
+import requests
 
 import config
 import custom_sources as sources
@@ -658,6 +659,121 @@ class BrowserWindowHidingTests(unittest.TestCase):
             script.count("_move_browser_window_offscreen(context, page)"), 2
         )
         self.assertIn(", fenêtre masquée", script)
+
+
+class BrowserLaunchRetryTests(unittest.TestCase):
+    """Un Edge resté ouvert sur le profil ne fait pas perdre la source."""
+
+    def setUp(self) -> None:
+        self._apec_state = dict(sources._APEC_BROWSER_STATE)
+        self._jooble_state = dict(sources._JOOBLE_BROWSER_STATE)
+        self._apec_flags = (
+            sources._APEC_BROWSER_WARNED,
+            sources._APEC_BROWSER_UNAVAILABLE,
+            sources._APEC_BROWSER_RETRIED,
+        )
+        self._jooble_flags = (
+            sources._JOOBLE_BROWSER_WARNED,
+            sources._JOOBLE_BROWSER_UNAVAILABLE,
+            sources._JOOBLE_BROWSER_RETRIED,
+        )
+
+    def tearDown(self) -> None:
+        sources._APEC_BROWSER_STATE.clear()
+        sources._APEC_BROWSER_STATE.update(self._apec_state)
+        sources._JOOBLE_BROWSER_STATE.clear()
+        sources._JOOBLE_BROWSER_STATE.update(self._jooble_state)
+        (
+            sources._APEC_BROWSER_WARNED,
+            sources._APEC_BROWSER_UNAVAILABLE,
+            sources._APEC_BROWSER_RETRIED,
+        ) = self._apec_flags
+        (
+            sources._JOOBLE_BROWSER_WARNED,
+            sources._JOOBLE_BROWSER_UNAVAILABLE,
+            sources._JOOBLE_BROWSER_RETRIED,
+        ) = self._jooble_flags
+
+    @staticmethod
+    def _playwright_failing_once(context: mock.Mock) -> mock.Mock:
+        chromium = mock.Mock()
+        chromium.launch_persistent_context.side_effect = [
+            RuntimeError("Target page, context or browser has been closed"),
+            context,
+        ]
+        return mock.Mock(chromium=chromium)
+
+    def test_apec_launch_is_retried_after_closing_stray_browsers(self) -> None:
+        page = mock.Mock()
+        context = mock.Mock()
+        context.pages = [page]
+        playwright = self._playwright_failing_once(context)
+        sources._APEC_BROWSER_WARNED = False
+        sources._APEC_BROWSER_UNAVAILABLE = False
+        sources._APEC_BROWSER_RETRIED = False
+        with (
+            mock.patch.object(
+                sources, "_shared_playwright", return_value=playwright
+            ),
+            mock.patch.object(sources, "_browser_silent_mode", return_value=False),
+            mock.patch.object(sources, "_close_profile_browsers") as close,
+            mock.patch.object(sources.time, "sleep", return_value=None),
+            mock.patch.object(config, "APEC_BROWSER_HEADLESS", True),
+        ):
+            result = sources._apec_browser_start_locked()
+
+        self.assertIs(result, page)
+        self.assertEqual(playwright.chromium.launch_persistent_context.call_count, 2)
+        close.assert_called_once()
+
+    def test_jooble_launch_is_retried_after_closing_stray_browsers(self) -> None:
+        page = mock.Mock()
+        context = mock.Mock()
+        context.pages = [page]
+        playwright = self._playwright_failing_once(context)
+        sources._JOOBLE_BROWSER_WARNED = False
+        sources._JOOBLE_BROWSER_UNAVAILABLE = False
+        sources._JOOBLE_BROWSER_RETRIED = False
+        with (
+            mock.patch.object(
+                sources, "_shared_playwright", return_value=playwright
+            ),
+            mock.patch.object(sources, "_browser_silent_mode", return_value=False),
+            mock.patch.object(sources, "_close_profile_browsers") as close,
+            mock.patch.object(sources.time, "sleep", return_value=None),
+            mock.patch.object(config, "JOOBLE_BROWSER_HEADLESS", True),
+        ):
+            result = sources._jooble_browser_start_locked()
+
+        self.assertIs(result, page)
+        self.assertEqual(playwright.chromium.launch_persistent_context.call_count, 2)
+        close.assert_called_once()
+
+
+class ArtStationRetryTests(unittest.TestCase):
+    """Une erreur réseau passagère sur l'API ArtStation est réessayée."""
+
+    @mock.patch.object(sources.time, "sleep", return_value=None)
+    def test_request_is_retried_once(self, _sleep: mock.Mock) -> None:
+        response = mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"data": [], "total_count": 0}
+        with (
+            mock.patch.object(
+                sources,
+                "_request",
+                side_effect=[
+                    requests.ConnectionError("DNS"),
+                    response,
+                ],
+            ) as request,
+            mock.patch.object(sources.logger, "warning") as warning,
+        ):
+            frame = sources._collect_artstation("Archviz", 10, True)
+
+        self.assertEqual(request.call_count, 2)
+        warning.assert_not_called()
+        self.assertTrue(frame.empty)
 
 
 if __name__ == "__main__":

@@ -246,6 +246,33 @@ def _is_jobspy_rate_limit(record_value: logging.LogRecord, message: str) -> bool
     return bool(_RATE_LIMIT_PATTERN.search(message))
 
 
+def _is_jobspy_detail_timeout(record_value: logging.LogRecord, message: str) -> bool:
+    """Vrai pour le message brut d'une fiche non téléchargée (délai JobSpy).
+
+    collector.py regroupe ces délais en un seul avertissement par site et par
+    passage : la ligne « job … » de JobSpy n'apporte rien de plus.
+    """
+    if not record_value.name.startswith("jobspy"):
+        return False
+    text = str(message or "").lower()
+    return "curl: (28)" in text or "timed out" in text
+
+
+class JobspyDetailTimeoutFilter(logging.Filter):
+    """Retire les lignes « job … timed out » de JobSpy des sorties de log.
+
+    collector.py regroupe ces délais en un seul avertissement par site et par
+    passage ; les lignes brutes n'ajoutent que du bruit dans les journaux.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:  # noqa: BLE001 - le filtre ne doit jamais casser
+            return True
+        return not _is_jobspy_detail_timeout(record, message)
+
+
 class ActivityHandler(logging.Handler):
     """Handler qui recopie les WARNING/ERROR/CRITICAL dans le journal."""
 
@@ -267,6 +294,8 @@ class ActivityHandler(logging.Handler):
             if _is_routine(message):
                 return
             if _is_jobspy_rate_limit(record_value, message):
+                return
+            if _is_jobspy_detail_timeout(record_value, message):
                 return
             details = message
             if record_value.exc_info:

@@ -535,6 +535,11 @@ def geocode_city(city: object) -> tuple[float, float] | None:
     key = normalize_text(name)
     if not key or key == "france":
         return None
+    if len(name) < 3:
+        # L'API d'adressage refuse les requêtes de moins de trois caractères
+        # (HTTP 400) : la ville reste non géocodée, sans avertissement.
+        _FAILED.add(key)
+        return None
 
     if key in _FAILED:
         return None
@@ -561,6 +566,17 @@ def geocode_city(city: object) -> tuple[float, float] | None:
                 payload.get("features", []) if isinstance(payload, dict) else []
             )
             break
+        except requests.HTTPError as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 400:
+                # Nom refusé par l'API (ambigu ou trop court) : la ville est
+                # considérée comme introuvable et mémorisée, sans avertissement.
+                cache[key] = {"lat": None, "lon": None, "label": None}
+                _save_cache()
+                return None
+            last_error = exc
+            if attempt == 1:
+                time.sleep(GEO_RETRY_WAIT)
         except (requests.RequestException, ValueError) as exc:
             last_error = exc
             if attempt == 1:

@@ -159,6 +159,59 @@ class ActivityJournalTests(unittest.TestCase):
         self.assertEqual(entries[0]["category"], "LinkedIn")
         self.assertIn("requêtes limitées", entries[0]["summary"])
 
+    def test_handler_ignores_raw_jobspy_detail_timeouts(self) -> None:
+        handler = activity.ActivityHandler("menage")
+        jobspy_logger = logging.getLogger("jobspy.hellowork")
+        collector_logger = logging.getLogger("test.collector.timeout")
+        jobspy_logger.handlers = [handler]
+        jobspy_logger.propagate = False
+        jobspy_logger.setLevel(logging.DEBUG)
+        collector_logger.handlers = [handler]
+        collector_logger.propagate = False
+        collector_logger.setLevel(logging.DEBUG)
+        try:
+            jobspy_logger.warning(
+                "job 70762294: Failed to perform, curl: (28) Operation timed "
+                "out after 15012 milliseconds with 0 bytes received."
+            )
+            collector_logger.warning(
+                "HelloWork : fiches non téléchargées (délai dépassé). "
+                "La collecte continue avec les autres offres."
+            )
+        finally:
+            jobspy_logger.handlers = []
+            collector_logger.handlers = []
+            handler.close()
+
+        entries = activity.load("menage")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["category"], "HelloWork")
+        self.assertIn("fiches non téléchargées", entries[0]["summary"])
+
+    def test_timeout_filter_keeps_collector_summary(self) -> None:
+        timeout_filter = activity.JobspyDetailTimeoutFilter()
+        jobspy_record = logging.LogRecord(
+            "jobspy.hellowork",
+            logging.WARNING,
+            __file__,
+            1,
+            "job 1: Failed to perform, curl: (28) Operation timed out",
+            None,
+            None,
+        )
+        collector_record = logging.LogRecord(
+            "collector",
+            logging.WARNING,
+            __file__,
+            1,
+            "HelloWork : fiches non téléchargées (délai dépassé).",
+            None,
+            None,
+        )
+
+        self.assertFalse(timeout_filter.filter(jobspy_record))
+        self.assertTrue(timeout_filter.filter(collector_record))
+
     def test_journal_is_capped(self) -> None:
         with mock.patch.object(activity, "MAX_ENTRIES", 2):
             for index in range(4):

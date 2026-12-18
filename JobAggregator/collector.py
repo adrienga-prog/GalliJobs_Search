@@ -66,6 +66,13 @@ _RATE_LIMIT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Un délai dépassé sur les fiches détaillées (curl 28) touche souvent plusieurs
+# offres du même site : un seul avertissement par passage suffit, avec le
+# nombre de fiches concernées.
+_TIMEOUT_PATTERN = re.compile(r"curl: \(28\)|\btimed out\b", re.IGNORECASE)
+_TIMEOUT_REPORTED: set[str] = set()
+_TIMEOUT_COUNTS: dict[str, int] = {}
+
 _SITE_NAMES = {
     "linkedin": "LinkedIn",
     "indeed": "Indeed",
@@ -103,6 +110,8 @@ def _reset_rate_limit_state() -> None:
     """Réinitialise le regroupement des messages au début d'un passage."""
     _RATE_LIMIT_REPORTED.clear()
     _RATE_LIMIT_COUNTS.clear()
+    _TIMEOUT_REPORTED.clear()
+    _TIMEOUT_COUNTS.clear()
 
 
 def _report_rate_limit(site: str, details: object) -> None:
@@ -136,16 +145,47 @@ def _report_jobspy_errors(site: str, errors: dict[str, object]) -> None:
     if any(_is_rate_limit_message(message) for message in errors.values()):
         _report_rate_limit(site, errors)
         return
+    if any(_is_timeout_message(message) for message in errors.values()):
+        _report_timeout(site, errors)
+        return
     logger.warning("Erreurs JobSpy | site=%s | %s", site, errors)
+
+
+def _is_timeout_message(message: object) -> bool:
+    """Vrai si un message JobSpy décrit un délai réseau dépassé."""
+    return bool(_TIMEOUT_PATTERN.search(str(message or "")))
+
+
+def _report_timeout(site: str, details: object) -> None:
+    """Regroupe les délais dépassés d'un site en un seul avertissement.
+
+    Le détail complet reste dans le journal (niveau WARNING) une seule fois :
+    les fiches suivantes du même site n'ajoutent qu'une ligne de débogage.
+    """
+    _TIMEOUT_COUNTS[site] = _TIMEOUT_COUNTS.get(site, 0) + 1
+    if site in _TIMEOUT_REPORTED:
+        logger.debug("Délai dépassé déjà signalé | site=%s | %s", site, details)
+        return
+
+    _TIMEOUT_REPORTED.add(site)
+    logger.warning(
+        "%s : fiches non téléchargées (délai dépassé). La collecte continue "
+        "avec les autres offres ; les descriptions manquantes sont ignorées "
+        "pour ces fiches.\n%s",
+        _site_name(site),
+        details,
+    )
 
 
 def _report_jobspy_warnings(
     site_name: str, messages: list[object] | tuple[object, ...] | None
 ) -> None:
-    """Regroupe les avertissements 429, conserve les autres tels quels."""
+    """Regroupe les avertissements 429 et les délais dépassés."""
     for message in messages or []:
         if _is_rate_limit_message(message):
             _report_rate_limit(site_name, message)
+        elif _is_timeout_message(message):
+            _report_timeout(site_name, message)
         else:
             logger.warning("Avertissement JobSpy | %s | %s", site_name, message)
 
@@ -567,6 +607,15 @@ def collect_all(
             ", ".join(
                 f"{_site_name(site)}={count}"
                 for site, count in sorted(_RATE_LIMIT_COUNTS.items())
+            ),
+        )
+
+    if _TIMEOUT_COUNTS:
+        logger.info(
+            "Fiches non téléchargées (délai dépassé) pendant la collecte : %s.",
+            ", ".join(
+                f"{_site_name(site)}={count}"
+                for site, count in sorted(_TIMEOUT_COUNTS.items())
             ),
         )
 

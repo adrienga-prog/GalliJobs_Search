@@ -378,5 +378,47 @@ class GeocodeRetryTests(unittest.TestCase):
         self.assertNotIn("montgeron", geo_filter._FAILED)
 
 
+class GeocodeRefusedQueryTests(unittest.TestCase):
+    """Requêtes refusées par l'API : pas d'avertissement, résultat mémorisé."""
+
+    def setUp(self) -> None:
+        self._cache = geo_filter._CACHE
+        self._failed = set(geo_filter._FAILED)
+        geo_filter._CACHE = {}
+        geo_filter._FAILED.clear()
+
+    def tearDown(self) -> None:
+        geo_filter._CACHE = self._cache
+        geo_filter._FAILED.clear()
+        geo_filter._FAILED.update(self._failed)
+
+    def test_short_name_is_not_sent_to_the_api(self) -> None:
+        """« Eu » (deux caractères) déclencherait un HTTP 400 : on l'ignore."""
+        with mock.patch.object(geo_filter.requests, "get") as get:
+            self.assertIsNone(geo_filter.geocode_city("Eu"))
+
+        get.assert_not_called()
+        self.assertIn("eu", geo_filter._FAILED)
+
+    @mock.patch.object(geo_filter.time, "sleep", return_value=None)
+    def test_http_400_is_memoized_without_warning(self, _sleep: mock.Mock) -> None:
+        error = requests.HTTPError("400 Client Error")
+        error.response = mock.Mock(status_code=400)
+        response = mock.Mock()
+        response.raise_for_status.side_effect = error
+        with (
+            mock.patch.object(
+                geo_filter.requests, "get", return_value=response
+            ) as get,
+            mock.patch.object(geo_filter, "_save_cache"),
+            mock.patch.object(geo_filter.logger, "warning") as warning,
+        ):
+            self.assertIsNone(geo_filter.geocode_city("Montgeron"))
+
+        self.assertEqual(get.call_count, 1)
+        warning.assert_not_called()
+        self.assertIsNone(geo_filter._CACHE["montgeron"]["lat"])
+
+
 if __name__ == "__main__":
     unittest.main()
