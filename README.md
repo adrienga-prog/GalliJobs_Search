@@ -68,8 +68,9 @@ dépôt à chaque démarrage puis toutes les heures ; quand une version plus
 récente paraît, elle l'installe seule dès que la page est inactive, puis
 relance l'icône. Un bandeau en haut de la page indique la version disponible,
 permet de la reporter de quelques heures et d'activer ou désactiver
-l'automatique. La pastille **v1.3.3** du header affiche la version installée :
-un clic vérifie tout de suite le dépôt et dit si le programme est à jour.
+l'automatique. La pastille **Mise à jour** du header affiche la version
+installée : un clic vérifie tout de suite le dépôt et dit si le programme est
+à jour, ou pourquoi la vérification a échoué.
 Mise à jour manuelle équivalente : archive récente + son
 `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou `git pull` dans une
 installation Git.
@@ -79,8 +80,8 @@ installation Git.
 - **Rien à faire** : la nouvelle version se télécharge et s'installe dès
   qu'aucune collecte ne tourne et que l'interface n'est plus utilisée.
 - **Vérification** : à chaque démarrage (sans attendre) puis toutes les heures.
-  La pastille du header (`v1.3.3`) permet de vérifier à la demande et de lire
-  la dernière vérification ou l'erreur réseau dans son infobulle.
+  La pastille du header permet de vérifier à la demande et de lire la dernière
+  vérification ou l'erreur réseau dans son infobulle.
 - **Jamais pendant une collecte** : la mise à jour attend la fin du passage en
   cours. Un dossier Git avec des modifications locales n'est jamais écrasé :
   la mise à jour est seulement proposée.

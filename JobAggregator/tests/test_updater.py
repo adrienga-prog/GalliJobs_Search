@@ -38,6 +38,31 @@ class VersionTests(unittest.TestCase):
         self.assertFalse(updater.is_newer("", "1.2.2"))
 
 
+class FetchTests(unittest.TestCase):
+    """La lecture de VERSION ne doit pas servir une copie mise en cache."""
+
+    def test_url_carries_a_fresh_token(self) -> None:
+        response = mock.Mock()
+        response.text = "1.3.4\n"
+        with mock.patch.object(
+            updater.requests, "get", return_value=response
+        ) as get:
+            self.assertEqual(updater.fetch_remote_version(), "1.3.4")
+            self.assertEqual(updater.fetch_remote_version(), "1.3.4")
+        urls = [call.args[0] for call in get.call_args_list]
+        self.assertTrue(all("?v=" in url for url in urls))
+        self.assertNotEqual(urls[0], urls[1])
+
+    def test_network_error_is_reported(self) -> None:
+        with mock.patch.object(
+            updater.requests,
+            "get",
+            side_effect=updater.requests.RequestException("boom"),
+        ):
+            with self.assertRaises(updater.UpdaterError):
+                updater.fetch_remote_version()
+
+
 class UpdaterStateTests(unittest.TestCase):
     """Étatpersisté, vérification et garde-fous, dans un dossier temporaire."""
 

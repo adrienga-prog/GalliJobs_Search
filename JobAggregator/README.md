@@ -51,6 +51,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.1` | mises à jour automatiques : l'interface compare `VERSION` à celui du dépôt, installe la nouvelle version (script PowerShell détaché qui arrête puis relance l'icône) et affiche un bandeau avec report et activation de l'automatique |
 | `v1.3.2` | livraison de contrôle : aucun changement fonctionnel, elle vérifie la détection et l'installation automatique sur une installation existante |
 | `v1.3.3` | vérification à chaque démarrage (sans attendre le cache), contrôle horaire et pastille de version dans le header : un clic vérifie le dépôt et affiche la version installée, la dernière vérification ou l'erreur réseau |
+| `v1.3.4` | lecture de `VERSION` avec un jeton anti-cache : une version publiée à l'instant est détectée tout de suite (le CDN de GitHub garde le fichier quelques minutes) |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -67,9 +68,9 @@ affichée par Windows dans « Applications et fonctionnalités ».
   n'a plus reçu de requête depuis trois minutes et qu'aucune collecte ne
   tourne. Mode `ask` : le bandeau de la page propose l'installation. Mode
   `off` : aucune vérification n'est appliquée.
-- La pastille du header affiche la version installée (`v1.3.3`) : un clic
-  force une vérification, l'infobulle indique la dernière vérification ou
-  l'erreur réseau.
+- La pastille du header affiche la version installée : un clic force une
+  vérification, l'infobulle indique la dernière vérification ou l'erreur
+  réseau.
 - La mise à jour est appliquée par un script PowerShell autonome, écrit dans
   `%LOCALAPPDATA%\GalliJobs Search\update\` : il télécharge l'installateur de
   la version publiée, arrête l'interface, lance `-Action Update`, puis relance

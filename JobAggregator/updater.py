@@ -130,12 +130,14 @@ def current_version(path: Path | None = None) -> str:
 def fetch_remote_version() -> str:
     """Version publiée sur le dépôt officiel.
 
-    Lève :class:`UpdaterError` si le dépôt ne répond pas ou renvoie un contenu
-    inexploitable. Seule l'adresse officielle est interrogée.
+    L'adresse porte un jeton unique : le CDN de GitHub met le fichier en cache
+    quelques minutes, et une version publiée à l'instant doit être vue tout de
+    suite. Lève :class:`UpdaterError` si le dépôt ne répond pas ou renvoie un
+    contenu inexploitable.
     """
     try:
         response = requests.get(
-            VERSION_URL,
+            f"{VERSION_URL}?v={time.time_ns()}",
             timeout=HTTP_TIMEOUT,
             headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"},
         )
@@ -421,7 +423,7 @@ def status() -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.3
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.4
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
