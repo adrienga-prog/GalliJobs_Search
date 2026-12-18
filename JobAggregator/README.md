@@ -55,6 +55,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.5` | `VERSION` est lu via l'API GitHub (contenus), avec repli sur le fichier brut : une version publiée est détectée immédiatement |
 | `v1.3.6` | livraison de contrôle : aucun changement fonctionnel, elle valide la chaîne complète de mise à jour automatique sur une installation en 1.3.5 |
 | `v1.3.7` | mise à jour **proposée** par défaut (le mode automatique s'active dans le bandeau) et suivi complet : `logs/update.log` pour chaque étape de l'installation, journal de débogage branché sur l'interface, échec du lanceur signalé dans la page |
+| `v1.3.8` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* et le suivi dans `logs/update.log` sur une installation en 1.3.7 |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
