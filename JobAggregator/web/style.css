@@ -174,6 +174,17 @@
   --z-topbar: 10;
   --z-toast: 50;
   --sites-border: #586881;
+
+  /* Titre « Serveur » du header : la lettre allumée garde la couleur du
+     libellé, éclaircie de 40 % (mélange 60 % couleur de base + 40 % blanc).
+     Pendant une collecte, les lettres s'allument 0,24 s à tour de rôle
+     (animation pilotée par app.js) ; les durées donnent le dégradé rapide du
+     halo, en entrée comme en sortie. */
+  --server-title-base: var(--muted);
+  --server-title-lit: color-mix(in srgb, var(--server-title-base) 60%, #ffffff);
+  --server-title-lit-shadow: color-mix(in srgb, var(--server-title-lit) 60%, transparent);
+  --server-title-lit-in: 0.064s;
+  --server-title-lit-out: 0.08s;
 }
 
 :root[data-theme="light"] {
@@ -208,6 +219,9 @@
   --warn-bg: #b8691d;
   --danger-soft-text: #a51f25;
   --danger-button-text: #a51f25;
+  /* Titre « Serveur » : le libellé est bleu ardoise foncé sur la barre du haut
+     claire ; la lettre allumée en est la version éclaircie de 40 %. */
+  --server-title-base: #34354a;
 }
 
 * { box-sizing: border-box; }
@@ -386,6 +400,20 @@ body {
 }
 .server-controls-title span {
   flex: 0 0 auto;
+}
+/* Titre « Serveur » animé : app.js découpe le libellé en lettres et allume
+   chacune d'elles 0,24 s à tour de rôle, en boucle, pendant une collecte. La
+   transition de sortie porte sur l'état de base, celle d'entrée sur l'état
+   allumé : le halo apparaît puis s'éteint en un dégradé court. */
+.server-title-letter {
+  transition:
+    color var(--server-title-lit-out) ease-out,
+    text-shadow var(--server-title-lit-out) ease-out;
+}
+.server-title-letter.is-lit {
+  color: var(--server-title-lit);
+  text-shadow: 0 0 6px var(--server-title-lit-shadow);
+  transition-duration: var(--server-title-lit-in);
 }
 /* Thème clair : mot « Serveur » et ses deux filets en bleu ardoise foncé,
    comme le titre de marque, pour rester lisibles sur la barre claire. */

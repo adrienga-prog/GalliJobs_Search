@@ -118,6 +118,9 @@ async function applyUiTheme() {
   resetUiColors(readCachedUiTheme());
   applyUiColors(theme.colors);
   applyUiTexts(theme.texts);
+  // Le backoffice peut remplacer le libellé « Serveur » : on redécoupe les
+  // lettres du titre pour que l'animation suive le nouveau texte.
+  splitServerTitle();
   try {
     window.localStorage.setItem(
       UI_THEME_CACHE_KEY,
@@ -1686,7 +1689,7 @@ function renderRun(data) {
         ? "Arrêtez d'abord la collecte en cours"
         : "Arrêter le serveur local";
     }
-    runRunning = running;
+    setRunRunning(running);
     setFavoriteProfilesDisabled(running || serverStopped);
     $("save").disabled = running;
     $("restart-server").disabled = running;
@@ -1699,7 +1702,7 @@ function renderRun(data) {
     return;
   }
 
-  runRunning = running;
+  setRunRunning(running);
   setFavoriteProfilesDisabled(running || serverStopped);
   $("run-panel").hidden = false;
 
@@ -1827,7 +1830,10 @@ async function pollRun() {
       await loadActivity();
     }
   } catch (error) {
-    // silencieux : le panneau se mettra à jour au prochain passage
+    // silencieux : le panneau se mettra à jour au prochain passage.
+    // L'activité n'est plus confirmée (serveur injoignable) : le titre
+    // « Serveur » cesse de s'animer jusqu'au prochain état connu.
+    setRunRunning(false);
   } finally {
     // On continue à interroger l'état : une tâche planifiée peut démarrer
     // sans passer par le bouton « Lancer une recherche ».
@@ -2035,6 +2041,8 @@ $("activity-show").addEventListener("click", showActivityPanel);
 
 function setServerLifecycle(stopped) {
   serverStopped = Boolean(stopped);
+  // Serveur arrêté : le titre du header cesse de s'animer.
+  updateServerTitleAnimation();
   const restart = $("restart-server");
   const stop = $("stop-server");
   if (!restart || !stop) return;
@@ -2065,6 +2073,94 @@ function setServerLifecycle(stopped) {
       ? "Serveur arrêté"
       : "Afficher ou masquer le journal des activités du serveur";
   }
+}
+
+// ---------------------------------------------------------------------------
+// Titre « Serveur » du header : pendant une collecte (serveur actif), chaque
+// lettre du libellé s'allume 0,24 s à tour de rôle, en boucle. Un serveur
+// simplement allumé, sans collecte, laisse le titre fixe. Le halo est fondu par
+// les transitions de style.css ; le rythme est piloté ici pour s'adapter à la
+// longueur du texte (personnalisable dans le backoffice).
+// ---------------------------------------------------------------------------
+const SERVER_TITLE_STEP_MS = 240;
+// Le halo est retiré avant l'allumage de la lettre suivante : la transition de
+// sortie (0,08 s) se termine pile quand la nouvelle lettre s'allume.
+const SERVER_TITLE_LIT_MS = 160;
+let serverTitleLetters = [];
+let serverTitleTimer = null;
+let serverTitleLitTimer = null;
+let serverTitleCursor = 0;
+
+// Découpe le libellé en un span par lettre. Les espaces restent des nœuds
+// texte pour ne pas modifier le rendu ; un texte déjà découpé n'est pas
+// retouché (sauf si le backoffice l'a remplacé entre-temps).
+function splitServerTitle() {
+  const title = $("server-title");
+  if (!title) return;
+  const text = title.textContent || "";
+  if (serverTitleLetters.length && title.dataset.serverTitleText === text) {
+    return;
+  }
+  title.dataset.serverTitleText = text;
+  title.textContent = "";
+  serverTitleLetters = [];
+  Array.from(text).forEach((character) => {
+    if (!character.trim()) {
+      title.appendChild(document.createTextNode(character));
+      return;
+    }
+    const letter = document.createElement("span");
+    letter.className = "server-title-letter";
+    letter.textContent = character;
+    title.appendChild(letter);
+    serverTitleLetters.push(letter);
+  });
+}
+
+function stopServerTitleAnimation() {
+  window.clearTimeout(serverTitleTimer);
+  window.clearTimeout(serverTitleLitTimer);
+  serverTitleTimer = null;
+  serverTitleLitTimer = null;
+  serverTitleLetters.forEach((letter) => letter.classList.remove("is-lit"));
+}
+
+function stepServerTitleAnimation() {
+  serverTitleTimer = null;
+  if (serverStopped || !runRunning || !serverTitleLetters.length) return;
+  if (serverTitleCursor >= serverTitleLetters.length) {
+    serverTitleCursor = 0;
+  }
+  const letter = serverTitleLetters[serverTitleCursor];
+  serverTitleCursor = (serverTitleCursor + 1) % serverTitleLetters.length;
+  letter.classList.add("is-lit");
+  window.clearTimeout(serverTitleLitTimer);
+  serverTitleLitTimer = window.setTimeout(() => {
+    letter.classList.remove("is-lit");
+  }, SERVER_TITLE_LIT_MS);
+  serverTitleTimer = window.setTimeout(
+    stepServerTitleAnimation,
+    SERVER_TITLE_STEP_MS
+  );
+}
+
+// (Re)lance la séquence depuis la première lettre, ou l'arrête si le serveur
+// est arrêté ou inactif. Appelée au chargement, à chaque changement d'état du
+// serveur et au début / à la fin d'une collecte.
+function updateServerTitleAnimation() {
+  stopServerTitleAnimation();
+  splitServerTitle();
+  if (serverStopped || !runRunning || !serverTitleLetters.length) return;
+  serverTitleCursor = 0;
+  stepServerTitleAnimation();
+}
+
+// L'état « collecte en cours » pilote aussi le titre du header : l'animation
+// démarre quand la collecte part et s'arrête dès qu'elle se termine.
+function setRunRunning(running) {
+  const changed = runRunning !== running;
+  runRunning = running;
+  if (changed) updateServerTitleAnimation();
 }
 
 async function waitForRestart() {
@@ -2436,6 +2532,7 @@ function initCartouches() {
 initCartouches();
 initTheme();
 applyUiTheme();
+updateServerTitleAnimation();
 load();
 window.setInterval(updateScheduleNextRun, 30_000);
 window.setInterval(refreshScheduleState, 60_000);

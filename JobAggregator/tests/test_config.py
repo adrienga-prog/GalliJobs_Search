@@ -222,7 +222,7 @@ class GeoExclusionSettingsTests(unittest.TestCase):
         )
         self.assertIn('class="activity-button-wrap"', html)
         self.assertIn('class="server-controls"', html)
-        self.assertIn("<span>Serveur</span>", html)
+        self.assertIn('<span id="server-title">Serveur</span>', html)
         self.assertIn(">Relancer</button>", html)
         self.assertIn(">Arrêter</button>", html)
 
