@@ -88,7 +88,9 @@ archive récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
 - **Journaux** : `logs/update.log` (chaque étape de l'installation et la
   sortie de l'installateur), `logs/interface.log` et le journal de débogage
   `logs/debug.log`, qui suit le processus de l'interface (vérifications,
-  erreurs réseau).
+  erreurs réseau). Un **journal permanent** `logdev_temp/gallijobs.log`, à la
+  racine de l'installation, enregistre tout (niveau technique) sans réglage :
+  c'est celui à ouvrir quand l'interface ne répond plus.
 
 À la fin, lancez `Demarrer_interface.bat` (ou le raccourci **GalliJobs
 Search**) : une icône apparaît dans la zone de notification et l'interface

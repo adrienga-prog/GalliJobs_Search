@@ -244,6 +244,8 @@ class UpdateHelperTests(unittest.TestCase):
         with mock.patch.object(
             update_helper, "collection_holder", return_value=None
         ), mock.patch.object(
+            update_helper, "preflight", return_value=[]
+        ), mock.patch.object(
             update_helper, "stop_interface", side_effect=lambda: calls.append("stop")
         ), mock.patch.object(
             update_helper, "run_installer", side_effect=fake_install
@@ -258,6 +260,24 @@ class UpdateHelperTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, ["stop", "install", "relaunch"])
         self.assertIn("a l'ecoute", self._log())
+
+    def test_run_cancels_when_the_environment_is_not_ready(self) -> None:
+        """Sans installateur ni pythonw, l'interface n'est pas arrêtée."""
+        stopped: list[str] = []
+        with mock.patch.object(
+            update_helper, "collection_holder", return_value=None
+        ), mock.patch.object(update_helper, "BASE_DIR", Path(self.temp.name)), mock.patch.object(
+            update_helper, "stop_interface", side_effect=lambda: stopped.append("stop")
+        ):
+            code = update_helper.run(
+                Path("installer-absent.ps1"),
+                Path(self.temp.name),
+                "9.9.9",
+                delay=0,
+            )
+        self.assertEqual(code, 3)
+        self.assertEqual(stopped, [])
+        self.assertIn("Mise a jour annulee", self._log())
 
 
 class LauncherTests(unittest.TestCase):

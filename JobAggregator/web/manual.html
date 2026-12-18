@@ -168,8 +168,11 @@
       </ul>
       <p class="manual-note">
         Journaux : <code>logs/update.log</code> (chaque étape de l’installation),
-        <code>logs/interface.log</code> et le journal de débogage
-        <code>logs/debug.log</code> (pastille du header).
+        <code>logs/interface.log</code>, le journal de débogage
+        <code>logs/debug.log</code> (pastille du header) et le journal
+        permanent <code>logdev_temp/gallijobs.log</code> (à la racine de
+        l’installation, toujours actif : le premier à ouvrir si l’interface ne
+        répond plus).
         Mise à jour manuelle équivalente : nouvelle archive + son
         <code>GalliJobs_Search_INSTALL.bat</code> → <strong>Mettre à jour</strong>,
         ou <code>git pull</code> dans une installation Git.

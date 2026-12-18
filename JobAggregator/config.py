@@ -19,6 +19,10 @@ BASE_DIR = Path(__file__).resolve().parent  # dossier JobAggregator/
 
 DATA_DIR = BASE_DIR / "data"
 LOG_DIR = BASE_DIR / "logs"
+# Journal de développement permanent, à la racine de l'installation : il reste
+# lisible même quand l'interface a été tuée par une mise à jour ou un plantage.
+DEV_LOG_DIR = BASE_DIR.parent / "logdev_temp"
+DEV_LOG_FILE = DEV_LOG_DIR / "gallijobs.log"
 PROFILES_DIR = DATA_DIR / "profiles"
 GEO_CACHE_FILE = DATA_DIR / "geo_cache.json"
 # Cookie APEC commun à tous les profils (comme les proxys) : il ne dépend pas

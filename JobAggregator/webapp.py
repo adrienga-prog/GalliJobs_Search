@@ -45,6 +45,7 @@ import activity
 import config
 import corpus_keywords
 import debug_log
+import dev_log
 import discord_sender
 import filters
 import lexicon
@@ -2466,6 +2467,8 @@ def main() -> None:
         format="%(asctime)s | %(levelname)-8s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
+    # Journal permanent, actif aussi en mode console (webapp.py).
+    dev_log.setup()
 
     try:
         server = start_server(args.host, args.port)

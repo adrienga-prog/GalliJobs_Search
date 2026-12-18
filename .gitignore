@@ -37,3 +37,6 @@ desktop.ini
 ~$*
 .vscode/
 
+# Journal de développement permanent (racine de l'installation).
+logdev_temp/
+

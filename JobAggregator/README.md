@@ -59,6 +59,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.9` | installation automatique **supprimée** (le bandeau propose, seul *Installer maintenant* installe) et diagnostic du lanceur : verrou de collecte périmé ignoré, échec immédiat remonté dans la page avec la dernière ligne de `logs/update.log` |
 | `v1.3.10` | installation pilotée par Python (`update_helper.py`) : arrêt de l'interface par le port, **sortie de l'installateur capturée** dans `logs/update.log`, relance vérifiée ; lanceur PowerShell conservé en repli |
 | `v1.3.11` | livraison de contrôle : aucun changement fonctionnel, elle valide l'installation par le bouton *Installer maintenant* avec `update_helper.py` sur une installation en 1.3.10 |
+| `v1.3.12` | **journal permanent** `logdev_temp/gallijobs.log` (toujours actif, exceptions non rattrapées comprises) pour diagnostiquer un plantage, et contrôles préalables avant d'arrêter l'interface : sans installateur ni `pythonw`, la mise à jour est annulée et l'app reste ouverte |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -80,6 +81,10 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - Chaque étape laisse une ligne dans `logs/update.log` (script d'installation)
   et dans `logs/debug.log` (vérifications, erreurs), en plus de
   `logs/interface.log`.
+- `dev_log.py` alimente en permanence `logdev_temp/gallijobs.log` (racine de
+  l'installation, rotation 2 Mo × 3) : tout le programme y écrit en DEBUG sans
+  réglage, y compris les exceptions non rattrapées et le processus
+  d'installation. C'est le journal à lire quand l'interface est morte.
 - La mise à jour est appliquée par `update_helper.py`, lancé dans un processus
   séparé : il arrête l'interface (PID à l'écoute du port 8000), lance
   l'installateur en mode `Update` en **capturant sa sortie** dans
@@ -119,6 +124,7 @@ JobAggregator/
 ├── ui_theme.py         # personnalisation de l'interface (backoffice : couleurs et textes)
 ├── updater.py          # versions publiées et installation des mises à jour
 ├── update_helper.py    # applique une mise à jour hors de l'interface (arrêt, installateur, relance)
+├── dev_log.py          # journal permanent logdev_temp/gallijobs.log (toujours actif)
 ├── tray_app.py         # icône de la barre des tâches (serveur + menu)
 ├── scheduling.py       # fréquence par profil + tâches Windows
 ├── diagnose_schedule.py # vérifie qu'aucune collecte ne s'accumule (tâches, verrou, processus)

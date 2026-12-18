@@ -24,6 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
 import run_state  # noqa: E402
+import config  # noqa: E402
+import dev_log  # noqa: E402
 import updater  # noqa: E402
 
 PORT = 8000
@@ -32,7 +34,8 @@ DETACHED_PROCESS = getattr(subprocess, "DETACHED_PROCESS", 0)
 
 
 def log(message: str) -> None:
-    """Ajoute une ligne horodatée au journal d'installation."""
+    """Ajoute une ligne horodatée au journal d'installation et au journal permanent."""
+    dev_log.log(message)
     try:
         updater.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         with updater.LOG_FILE.open("a", encoding="utf-8") as handle:
@@ -197,6 +200,31 @@ def clear_marker(marker: str) -> None:
         pass
 
 
+def journals() -> str:
+    """Chemins des deux journaux, pour les messages d'erreur."""
+    return (
+        f"Journal : {updater.LOG_FILE}\n"
+        f"Journal permanent : {config.DEV_LOG_FILE}"
+    )
+
+
+def preflight(installer: Path) -> list[str]:
+    """Contrôles avant d'arrêter l'interface : rien ne doit rester cassé.
+
+    Une installation ne commence que si l'installateur et l'environnement sont
+    utilisables : sinon l'interface reste ouverte et le motif est journalisé.
+    """
+    problems: list[str] = []
+    if not Path(installer).is_file():
+        problems.append(f"installateur introuvable ({installer})")
+    pythonw = BASE_DIR / ".venv" / "Scripts" / "pythonw.exe"
+    if not pythonw.is_file():
+        problems.append(f"pythonw introuvable ({pythonw})")
+    if not os.access(BASE_DIR, os.W_OK):
+        problems.append(f"dossier non accessible en ecriture ({BASE_DIR})")
+    return problems
+
+
 
 def run(
     installer: Path,
@@ -219,25 +247,31 @@ def run(
         log(f"Collecte en cours (PID {holder.get('pid')}) : mise a jour reportee.")
         clear_marker(marker)
         return 4
+    problems = preflight(installer)
+    if problems:
+        # L'interface reste ouverte : mieux vaut ne rien faire que la tuer.
+        log("Mise a jour annulee : " + " ; ".join(problems))
+        clear_marker(marker)
+        return 3
+    log("Controles prealables : OK.")
     stop_interface()
     code = run_installer(installer, install_dir, version)
     relaunched = relaunch()
-    if relaunched:
-        if wait_listening():
-            log("Interface a l'ecoute sur http://127.0.0.1:8000/.")
-        else:
-            log("Interface relancee, mais le port 8000 ne repond pas encore.")
+    listening = relaunched and wait_listening()
+    if listening:
+        log("Interface a l'ecoute sur http://127.0.0.1:8000/.")
+    elif relaunched:
+        log("Interface relancee, mais le port 8000 ne repond pas encore.")
     else:
         log("Interface non relancee.")
     if code != 0:
         notify(
-            f"La mise a jour vers {version} a echoue.\n\n"
-            f"Journal : {updater.LOG_FILE}"
+            f"La mise a jour vers {version} a echoue.\n\n" + journals()
         )
-    elif not relaunched:
+    elif not listening:
         notify(
-            f"Mise a jour {version} installee, mais l'interface n'a pas pu "
-            f"etre relancee.\n\nJournal : {updater.LOG_FILE}"
+            f"La mise a jour vers {version} est installee, mais l'interface "
+            f"n'a pas redemarre.\n\n" + journals()
         )
     clear_marker(marker)
     return code
@@ -252,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", default="0.0.0")
     parser.add_argument("--marker", default="")
     args = parser.parse_args(argv)
+    dev_log.setup()
+    dev_log.log(f"update_helper demarre (version {args.version}).")
     return run(
         Path(args.installer),
         Path(args.install_dir),

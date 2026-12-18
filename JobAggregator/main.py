@@ -35,6 +35,7 @@ import collector
 import config
 import custom_sources
 import debug_log
+import dev_log
 import dedup
 import discord_sender
 import filters
@@ -181,6 +182,9 @@ def setup_logging() -> None:
         handlers=handlers,
         force=True,  # on impose notre configuration
     )
+    # Journal permanent (logdev_temp/) : après basicConfig, qui remplace les
+    # handlers racine. Une collecte qui plante laisse ainsi sa trace.
+    dev_log.setup()
     sys.excepthook = log_uncaught_exception
 
     if debug_enabled:

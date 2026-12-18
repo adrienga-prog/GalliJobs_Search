@@ -31,6 +31,7 @@ sys.path.insert(0, str(BASE_DIR))
 
 import config  # noqa: E402
 import debug_log  # noqa: E402
+import dev_log  # noqa: E402
 import scheduling  # noqa: E402
 import updater  # noqa: E402
 import webapp  # noqa: E402
@@ -53,6 +54,8 @@ def setup_logging() -> None:
     les erreurs de l'interface (les collectes ont le leur).
     """
     config.LOG_DIR.mkdir(parents=True, exist_ok=True)
+    # Journal permanent d'abord : si la suite échoue, la trace est déjà là.
+    dev_log.setup()
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if debug_log.enabled() else logging.INFO)
     if not any(isinstance(item, logging.FileHandler) for item in root.handlers):
@@ -66,6 +69,7 @@ def setup_logging() -> None:
         )
         root.addHandler(handler)
     debug_log.apply_setting(debug_log.enabled())
+    logger.info("Journal permanent : %s", config.DEV_LOG_FILE)
 
 
 def show_message(text: str) -> None:
