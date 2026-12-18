@@ -51,22 +51,17 @@ Chaque collecte suit le même chemin, sans intervention :
 
 Double-cliquez sur `GalliJobs_Search_INSTALL.bat` (à la racine du dépôt) et
 laissez-vous guider : l'installateur crée l'environnement Python isolé
-(`.venv`), installe les dépendances et propose les raccourcis.
-
-- **Windows 10 ou 11** et une connexion Internet ;
-- **Python 3.10 ou plus récent** : s'il est absent, l'installateur propose de
-  l'installer avec `winget`.
+(`.venv`) et installe les dépendances.
 
 ### Télécharger depuis GitHub
 
 1. Ouvrez la page du dépôt :
    [github.com/adrienga-prog/GalliJobs_Search](https://github.com/adrienga-prog/GalliJobs_Search).
 2. Cliquez sur le bouton vert **Code**, puis sur **Download ZIP**.
-3. Clic droit sur l'archive téléchargée → **Propriétés** → cochez
-   **Débloquer** → **OK** (sinon Windows bloque les scripts).
-4. Extrayez l'archive (clic droit → **Extraire tout…**), par exemple dans
+   
+3. Extrayez l'archive (clic droit → **Extraire tout…**), par exemple dans
    `C:\GalliJobs_Search`.
-5. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
+4. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
 
 Mise à jour : téléchargez la nouvelle archive, débloquez-la, puis lancez son
 `GalliJobs_Search_INSTALL.bat` ; il détecte l'installation existante et propose
