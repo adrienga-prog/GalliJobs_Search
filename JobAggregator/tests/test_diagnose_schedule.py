@@ -15,7 +15,7 @@ class DiagnoseScheduleReportTests(unittest.TestCase):
     @staticmethod
     def _status(**overrides) -> dict:
         task = {
-            "name": "GalliJobs Search - archviz",
+            "name": "GalliJobs Search - exemple",
             "state": "Ready",
             "last_run": "2026-12-16T14:17:00",
             "next_run": "2026-12-16T20:17:00",
@@ -33,7 +33,7 @@ class DiagnoseScheduleReportTests(unittest.TestCase):
             self._status(),
             None,
             [],
-            ["2026-12-16 14:17:02 | INFO | __main__ | === Début du profil archviz ==="],
+            ["2026-12-16 14:17:02 | INFO | __main__ | === Début du profil exemple ==="],
         )
 
         self.assertIn("Verdict : ✅", report)
@@ -49,7 +49,7 @@ class DiagnoseScheduleReportTests(unittest.TestCase):
                 start_when_available=True,
             ),
             {
-                "profile": "archviz",
+                "profile": "exemple",
                 "pid": 123,
                 "started_display": "16/12/2026 15:00:00",
             },

@@ -261,11 +261,14 @@ class AdminHttpTests(ThemeTestCase):
     def setUp(self) -> None:
         super().setUp()
         # Le backoffice est réservé à la machine autorisée : les tests jouent
-        # le rôle de cette machine, quelle que soit la carte réseau réelle.
+        # le rôle de cette machine, avec une adresse fictive.
+        mac = mock.patch.object(
+            webapp, "backoffice_mac", return_value="001122334455"
+        )
+        mac.start()
+        self.addCleanup(mac.stop)
         authorized = mock.patch.object(
-            webapp,
-            "_client_macs",
-            return_value={webapp._normalize_mac(webapp.BACKOFFICE_MAC)},
+            webapp, "_client_macs", return_value={"001122334455"}
         )
         authorized.start()
         self.addCleanup(authorized.stop)

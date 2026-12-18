@@ -12,7 +12,7 @@ Le script croise trois sources :
 
 Exemples :
     python analyze_linkedin_429.py
-    python analyze_linkedin_429.py --days 7 --profile archviz --verbose
+    python analyze_linkedin_429.py --days 7 --profile exemple --verbose
     python analyze_linkedin_429.py --csv data/linkedin_429.csv
 """
 
@@ -617,7 +617,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--profile",
         default=None,
-        help="Restreindre à un profil (ex. archviz).",
+        help="Restreindre à un profil (ex. exemple).",
     )
     parser.add_argument(
         "--probe",

@@ -6,6 +6,7 @@ Lancer : python tests/test_webapp_admin_access.py
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -22,24 +23,30 @@ import config
 import ui_theme
 import webapp
 
-# Adresse autorisée, sous la forme normalisée (12 chiffres hexadécimaux).
-ALLOWED = "F02F74165FCC"
+# Adresses fictives, sous la forme normalisée (12 chiffres hexadécimaux).
+ALLOWED = "001122334455"
 FOREIGN = "AABBCCDDEEFF"
 
 
 class MacParsingTests(unittest.TestCase):
     def test_normalize_mac_accepts_every_usual_notation(self) -> None:
         for value in (
-            "F0-2F-74-16-5F-CC",
-            "f0:2f:74:16:5f:cc",
-            "F02F74165FCC",
-            "  f0-2f-74-16-5f-cc  ",
+            "00-11-22-33-44-55",
+            "00:11:22:33:44:55",
+            "001122334455",
+            "  00-11-22-33-44-55  ",
         ):
             with self.subTest(value=value):
                 self.assertEqual(webapp._normalize_mac(value), ALLOWED)
 
     def test_normalize_mac_rejects_incomplete_or_foreign_text(self) -> None:
-        for value in ("", "dynamique", "F0-2F-74", "ZZ-2F-74-16-5F-CC", "F0 2F 74"):
+        for value in (
+            "",
+            "dynamique",
+            "00-11-22",
+            "ZZ-00-11-22-33-44",
+            "00 11 22",
+        ):
             with self.subTest(value=value):
                 self.assertEqual(webapp._normalize_mac(value), "")
 
@@ -47,7 +54,7 @@ class MacParsingTests(unittest.TestCase):
         output = (
             "Interface : 172.26.242.4 --- 0xd\r\n"
             "  Adresse Internet      Adresse physique      Type\r\n"
-            "  172.26.242.119        f0-2f-74-16-5f-cc     dynamique\r\n"
+            "  172.26.242.119        00-11-22-33-44-55     dynamique\r\n"
             "  172.26.242.120        aa-bb-cc-dd-ee-ff     dynamique\r\n"
             "  172.26.242.255        ff-ff-ff-ff-ff-ff     statique\r\n"
             "  224.0.0.22            01-00-5e-00-00-16     statique\r\n"
@@ -90,13 +97,18 @@ class ClientMacResolutionTests(unittest.TestCase):
         self.assertNotIn("192.168.1.50", webapp._MAC_CACHE)
 
     def test_backoffice_allowed_compares_the_authorized_mac(self) -> None:
-        with mock.patch.object(
-            webapp, "_client_macs", return_value={ALLOWED, FOREIGN}
-        ):
-            self.assertTrue(webapp.backoffice_allowed("127.0.0.1"))
+        with mock.patch.object(webapp, "backoffice_mac", return_value=ALLOWED):
+            with mock.patch.object(
+                webapp, "_client_macs", return_value={ALLOWED, FOREIGN}
+            ):
+                self.assertTrue(webapp.backoffice_allowed("127.0.0.1"))
 
-        with mock.patch.object(webapp, "_client_macs", return_value={FOREIGN}):
-            self.assertFalse(webapp.backoffice_allowed("127.0.0.1"))
+            with mock.patch.object(webapp, "_client_macs", return_value={FOREIGN}):
+                self.assertFalse(webapp.backoffice_allowed("127.0.0.1"))
+
+    def test_backoffice_is_open_without_configured_mac(self) -> None:
+        with mock.patch.object(webapp, "backoffice_mac", return_value=""):
+            self.assertTrue(webapp.backoffice_allowed("127.0.0.1"))
 
 
 class BackofficeHttpTests(unittest.TestCase):
@@ -108,6 +120,14 @@ class BackofficeHttpTests(unittest.TestCase):
         patcher = mock.patch.object(config, "DATA_DIR", Path(self._tmp.name))
         patcher.start()
         self.addCleanup(patcher.stop)
+
+        # Verrou MAC activé pour ces tests : la valeur est locale, jamais
+        # versionnée (variable d'environnement ou data/backoffice_mac.txt).
+        mac_env = mock.patch.dict(
+            os.environ, {webapp.BACKOFFICE_MAC_ENV: "00-11-22-33-44-55"}
+        )
+        mac_env.start()
+        self.addCleanup(mac_env.stop)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), webapp.SettingsHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

@@ -251,6 +251,7 @@
         <li><strong>Fréquence</strong> : nombre d’heures entre deux collectes, propre à chaque profil.</li>
         <li><strong>Appliquer la fréquence</strong> : crée ou met à jour la tâche Windows du profil, qui démarre une minute plus tard puis tourne 24 h/24. Enregistrer applique aussi la fréquence si elle a changé.</li>
         <li>Chaque profil a sa tâche <code>GalliJobs Search - &lt;profil&gt;</code> ; plusieurs profils programmés ensemble sont décalés de 10 minutes.</li>
+        <li>Les collectes planifiées s’exécutent sans fenêtre ; le processus reste visible dans le Gestionnaire des tâches (<code>python.exe</code>, ligne de commande <code>main.py --profile …</code>).</li>
         <li>Une collecte manuelle remet le chrono du profil à zéro ; deux collectes ne se chevauchent jamais.</li>
       </ul>
       <p class="manual-note">
@@ -325,7 +326,7 @@
         <li><strong>✏️ Texte</strong> : cliquez sur un titre, un libellé ou un bouton, modifiez son texte, puis <strong>Appliquer</strong>.</li>
         <li><strong>🎨 Couleur</strong> : cliquez sur une zone pour voir les couleurs et les variables appliquées, puis changez-les en direct.</li>
         <li><strong>Enregistrer</strong> écrit <code>data/ui_theme.json</code> ; <strong>Réinitialiser tout</strong> retrouve l’interface d’origine.</li>
-        <li><strong>Accès réservé</strong> : le backoffice et l’enregistrement du thème ne répondent qu’à l’appareil dont une carte réseau porte l’adresse MAC autorisée. Depuis toute autre machine, la pastille <strong>Backoffice</strong> n’apparaît même pas dans le bandeau et la page répond 403.</li>
+        <li><strong>Accès réservé (facultatif)</strong> : en renseignant une adresse MAC dans <code>GALLIJOBS_BACKOFFICE_MAC</code> ou <code>data/backoffice_mac.txt</code>, le backoffice et l’enregistrement du thème ne répondent qu’à cet appareil (403 et pastille masquée ailleurs). Sans valeur, le backoffice reste accessible en local.</li>
       </ul>
     </section>
 

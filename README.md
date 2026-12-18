@@ -36,8 +36,8 @@ Chaque collecte suit le même chemin, sans intervention :
    description, malus) ;
 5. les nouvelles offres au-dessus du score minimum arrivent sur Discord.
 
-- **Un profil par recherche** : un métier ou un univers par profil (3D, drone,
-  transport, bâtiment…), chacun ses réglages, son historique et son webhook
+- **Un profil par recherche** : un métier ou un univers par profil, chacun ses
+  réglages, son historique et son webhook
   Discord.
 - **Très peu de bruit** : mots-clés autorisés et interdits, contrat, durée,
   télétravail, distance et score minimum : seules les annonces qui vous
@@ -99,8 +99,8 @@ Démarrage automatique à l'ouverture de session : lancez
 
 ## Profils
 
-Un profil représente un métier ou un univers de recherche (3D, drone,
-transport…), avec ses propres réglages, son historique et son webhook Discord.
+Un profil représente un métier ou un univers de recherche, avec ses propres
+réglages, son historique et son webhook Discord.
 Une installation neuve contient un profil `exemple` : une recherche type
 boulanger (termes, mots-clés autorisés et interdits, malus, scoring) à
 adapter ou à supprimer.

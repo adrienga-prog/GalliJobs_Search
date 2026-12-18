@@ -73,7 +73,7 @@ JobAggregator/
 ├── run_state.py        # état des collectes (interface + tâches planifiées, panneau masqué)
 ├── run_summary.py      # compteurs de la dernière collecte (et par profil)
 ├── run_history.py      # journal cumulatif des collectes (statistiques de l'historique)
-├── profiles.py         # profils de recherche (3D, Drone...)
+├── profiles.py         # profils de recherche (un par métier)
 ├── profile_templates/  # modèles livrés (exemple) — versionnés, sans données
 ├── lexique/            # lexique métier livré (métiers_fr.json, 57 familles)
 ├── webapp.py           # interface web locale des réglages (API JSON)
@@ -217,7 +217,7 @@ Variantes utiles :
 
 ```powershell
 # Uniquement deux sites et deux termes
-python main.py --sites linkedin indeed --terms "3D Artist" "Archviz" --results 15
+python main.py --sites linkedin indeed --terms "Commercial" "Technicien" --results 15
 
 # Sources françaises hors JobSpy
 python main.py --sites wttj afjv profilculture --terms "3D Artist" --results 20
@@ -228,8 +228,8 @@ python main.py --reuse-raw
 # Envoyer un message de test sur Discord puis s'arrêter
 python main.py --discord-test
 
-# Utiliser un autre profil de recherche (ex. drone)
-python main.py --profile drone
+# Utiliser un autre profil de recherche (ex. exemple)
+python main.py --profile exemple
 ```
 
 Résultat, dans le dossier du profil actif `data/profiles/<profil>/` :
@@ -275,7 +275,7 @@ Pour obtenir un rapport (et éventuellement un CSV) :
 ```powershell
 python analyze_linkedin_429.py                      # tout l'historique
 python analyze_linkedin_429.py --days 7 --verbose    # 7 jours + détail par run
-python analyze_linkedin_429.py --profile archviz     # un seul profil
+python analyze_linkedin_429.py --profile exemple     # un seul profil
 python analyze_linkedin_429.py --csv data/linkedin_429.csv
 ```
 
@@ -295,7 +295,7 @@ s'ouvre directement dans Excel.
 
 ## Profils de recherche
 
-Chaque métier ou univers de recherche (3D, drone, transport…) est un **profil**
+Chaque métier ou univers de recherche est un **profil**
 indépendant, avec ses propres réglages, son historique, ses CSV et son
 webhook Discord.
 
@@ -306,7 +306,7 @@ webhook Discord.
   `profile_templates/exemple/` au premier démarrage. C'est un profil normal :
   il peut être renommé, dupliqué, désactivé ou supprimé depuis l'interface
   (l'application impose simplement qu'il reste au moins un profil) ;
-- pour lancer un profil : `python main.py --profile jeu-video` ;
+- pour lancer un profil : `python main.py --profile exemple` ;
 - sans `--profile`, `main.py` reprend le profil actif, sinon le premier
   profil disponible ;
 - pour l'interface : `python webapp.py`, puis choisir le profil en haut de
@@ -352,7 +352,7 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   chevaucher.
 - `HOURS_OLD` : ancienneté par défaut, en heures (168 = 7 jours) ;
   l'interface la saisit en jours.
-- `REFERENCE_CITY` : ville de départ du calcul de distance (`Marseille` par
+- `REFERENCE_CITY` : ville de départ du calcul de distance (`Paris` par
   défaut) ; chaque profil peut choisir la sienne dans l'interface.
 - `DISTANCE_KM` : rayon accepté en kilomètres (50 par défaut, de 0 à 2 000
   dans l'interface ; 2 000 km couvre toute la France métropolitaine).
@@ -391,6 +391,9 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
   (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
+- `GALLIJOBS_BACKOFFICE_MAC` ou `data/backoffice_mac.txt` : adresse MAC de
+  l'appareil autorisé pour le backoffice (facultatif ; sans valeur, le
+  backoffice reste accessible en local). La valeur n'est jamais versionnée.
 - `ARTSTATION_JOBS_URL`, `ARTSTATION_JOBS_REFERER` : API publique JSON
   d'ArtStation Jobs. La recherche
   utilise le paramètre `query` de l'API et les descriptions sont renvoyées
@@ -806,8 +809,7 @@ Deux colonnes sont ajoutées : `score` (entier) et `score_details` (détail du
 calcul, ex. `titre: femme de menage (50) | description: menage (15),
 nettoyage (12)`).
 
-**Aucun barème par défaut** : l'outil est généraliste (3D, drone, ménage,
-n'importe quel métier). Le barème vit dans le bloc `scoring` de
+**Aucun barème par défaut** : l'outil est généraliste (n'importe quel métier). Le barème vit dans le bloc `scoring` de
 `data/profiles/<profil>/settings.json` et se remplit de deux façons :
 
 - **à la main** dans l'interface, une ligne `mot-clé: points` par entrée
@@ -898,8 +900,8 @@ pas de mot de passe).
    (envoie « Hello from GalliJobs Search »), ou
    `python main.py --profile <profil> --discord-test`.
 
-Chaque profil peut pointer vers un salon différent (un salon archviz, un
-salon jeu vidéo, un salon drone...). Le webhook est un secret : il n'est
+Chaque profil peut pointer vers un salon différent (un salon par
+métier...). Le webhook est un secret : il n'est
 jamais écrit dans le code, ni loggé en entier. S'il est exposé, supprimez-le
 dans Discord et créez-en un autre.
 
@@ -973,6 +975,11 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   (extraits). Les **offres LinkedIn retenues** font l'objet d'un fallback
   direct après filtrage, car JobSpy est souvent bloqué par un 429 sur les
   pages de détail.
+- Un délai dépassé sur une fiche HelloWork (curl 28, ~15 s) ne bloque pas la
+  collecte : ces échecs sont regroupés en **un seul avertissement par
+  passage** (« fiches non téléchargées »), avec le nombre de fiches par site.
+  La ligne brute de JobSpy pour chaque fiche n'est plus recopiée dans les
+  journaux.
 
 ### Sources hors JobSpy (`custom_sources.py`)
 - **Welcome to the Jungle (`wttj`)** : recherche via l'index Algolia public
@@ -1000,6 +1007,9 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   l'API est tronquée (environ 283 caractères) ; la fiche détaillée reste
   protégée par DataDome et n'est pas contournée. Le mode HTTP/cookie reste
   disponible avec `APEC_USE_BROWSER=0`.
+  Si Edge ne démarre pas parce qu'un processus du profil est resté ouvert,
+  GalliJobs ferme ces processus et **réessaie une fois** avant de basculer sur
+  le repli HTTP (même reprise pour Jooble).
 - **Jooble (`jooble`)** : recherche sur `fr.jooble.org` en utilisant
   `REFERENCE_CITY` comme lieu. Le site est protégé par **Cloudflare** :
   GalliJobs ouvre un **Edge silencieux** via Playwright (fenêtre hors écran)
@@ -1012,6 +1022,8 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   le paramètre `query` et pagine par 30 résultats. Les champs `title`,
   `description`, `company_name`, `recruitment_localities`, `work_remotely`,
   `job_type`, `salary_range` et `apply_link` sont convertis au schéma commun.
+  Une erreur réseau passagère (DNS, connexion) est **réessayée une fois**
+  avant d'abandonner la page.
 
 Les offres de ces sources passent ensuite par le **même pipeline** :
 déduplication, filtres métier, filtre de distance, scoring, historique et
@@ -1059,7 +1071,7 @@ Un raccourci est créé pour chaque profil et écrit le résultat dans
 
 - `Collecte_<profil>.bat` (créé avec le profil ; sur une installation neuve,
   `Collecte_exemple.bat` est déjà présent) ;
-- les profils personnels (archviz, jeu-video, drone, etc.) ne sont pas livrés :
+- les profils personnels (exemple, autre, etc.) ne sont pas livrés :
   leurs scripts apparaissent quand vous les créez.
 
 ### Planificateur Windows (recommandé si le PC reste allumé)
@@ -1071,6 +1083,14 @@ affiché** : elle démarre environ 1 minute plus tard, puis se répète 24 h/24.
 Lorsque plusieurs profils sont programmés ensemble, ils sont décalés de
 10 minutes les uns des autres. Les autres profils ne sont pas touchés : leur
 tâche et leur chrono continuent.
+
+Les tâches passent par `Lancer_collecte_cachee.vbs` : le script de collecte
+garde sa console cachée (sa sortie continue d'alimenter
+`logs/collecte_<profil>.log`) et **aucune fenêtre ne s'affiche** pendant une
+collecte planifiée. Le passage reste visible dans le **Gestionnaire des
+tâches** (onglet « Détails » : `python.exe`, ligne de commande
+`main.py --profile <profil>`) et dans le Planificateur de tâches
+(`GalliJobs Search - <profil>`).
 
 La fréquence est enregistrée dans le `settings.json` du profil
 (`"schedule": {"interval_hours": N}`). **Enregistrer les modifications**
@@ -1147,14 +1167,14 @@ powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -WhatIf
 powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Heures 3
 
 # Un seul profil (les autres tâches ne sont pas touchées) :
-powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils archviz
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils exemple
 
 # Un seul profil en supprimant les tâches des autres profils :
-powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils archviz -Exclusif
+powershell -ExecutionPolicy Bypass -File .\Planifier_collecte.ps1 -Profils exemple -Exclusif
 ```
 
-Chaque profil garde sa propre fréquence (par exemple Archviz toutes les
-heures, Drone toutes les 3 heures). « Appliquer la fréquence » ne reprogramme
+Chaque profil garde sa propre fréquence (par exemple un profil toutes les
+heures, un autre toutes les 3 heures). « Appliquer la fréquence » ne reprogramme
 que le profil affiché : les autres gardent leur tâche et leur chrono. Le profil
 affiché démarre ~1 minute après l'application ; lorsque le script programme
 plusieurs profils ensemble, leurs départs sont décalés de 10 minutes pour ne
@@ -1164,9 +1184,9 @@ sans profil correspondant.
 Suppression :
 
 ```powershell
-schtasks /Delete /TN "GalliJobs Search - archviz" /F
-schtasks /Delete /TN "GalliJobs Search - jeu-video" /F
-schtasks /Delete /TN "GalliJobs Search - drone" /F
+schtasks /Delete /TN "GalliJobs Search - exemple" /F
+schtasks /Delete /TN "GalliJobs Search - exemple-2" /F
+schtasks /Delete /TN "GalliJobs Search - exemple-3" /F
 ```
 
 À savoir : le PC doit être allumé (et la session ouverte) pour que les

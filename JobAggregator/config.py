@@ -27,7 +27,7 @@ APEC_COOKIE_FILE = DATA_DIR / "apec_cookie.txt"
 # Profils favoris communs à l'installation (les quatre premiers créés au départ).
 FAVORITE_PROFILES_FILE = DATA_DIR / "favorite_profiles.json"
 
-DEFAULT_PROFILE = "archviz"
+DEFAULT_PROFILE = "exemple"
 PROFILE_NAME = DEFAULT_PROFILE
 PROFILE_DIR = PROFILES_DIR / DEFAULT_PROFILE
 # Profil actif mémorisé entre deux lancements (interface web).
@@ -71,15 +71,13 @@ CUSTOM_SITES = [
     "artstation",
 ]
 
-# Un terme = une recherche lancée sur chaque site.
+# Un terme = une recherche lancée sur chaque site. Valeurs de repli, alignées
+# sur le profil d'exemple livré (profile_templates/exemple).
 SEARCH_TERMS = [
-    "3D Artist",
-    "Artiste 3D",
-    "Graphiste 3D",
-    "Archviz",
-    "Environment Artist",
-    "Technical Artist",
-    "Unreal Engine",
+    "Boulanger",
+    "Boulangerie",
+    "Ouvrier boulanger",
+    "Responsable de fournil",
 ]
 
 LOCATION = "France"
@@ -100,7 +98,7 @@ DISTANCE_KM_MAX = 2000
 
 # Ville de référence pour le filtre de distance (calcul depuis cette ville).
 # Les offres en télétravail complet ne sont pas concernées par la distance.
-REFERENCE_CITY = "Marseille"
+REFERENCE_CITY = "Paris"
 
 # Les offres hybrides/partielles restent soumises à la distance.
 # Passe à True pour les traiter comme du télétravail complet.

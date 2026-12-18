@@ -1,4 +1,4 @@
-"""profiles.py — profils de recherche (3D, Drone, ...).
+"""profiles.py — profils de recherche (un par métier).
 
 Chaque profil possède son dossier data/profiles/<profil>/ avec :
     settings.json, jobs_raw.csv, jobs_deduped.csv, jobs_filtered.csv,
@@ -43,7 +43,7 @@ PROFILES_MARKER = ".profiles_initialized"
 
 
 def slugify(name: str) -> str:
-    """'3D & Archi' -> '3d-archi'."""
+    """'Commercial & Vente' -> 'commercial-vente'."""
     text = unicodedata.normalize("NFKD", str(name))
     text = text.encode("ascii", "ignore").decode("ascii").lower()
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")

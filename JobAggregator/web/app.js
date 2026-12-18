@@ -582,7 +582,7 @@ function fill(settings) {
   setLines($("terms"), search.search_terms);
   setCountry(search.country_indeed, search.location);
   $("distance").value = search.distance_km;
-  $("reference-city").value = search.reference_city || "Marseille";
+  $("reference-city").value = search.reference_city || "Paris";
   $("days").value = Math.max(1, Math.round((search.hours_old || 168) / 24));
   $("ignore-hybrid").checked = Boolean(search.distance_ignore_hybrid);
   const geoExclusions = new Set(search.geo_exclusions || []);

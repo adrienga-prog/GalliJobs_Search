@@ -87,12 +87,12 @@ CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
 
-# Le backoffice est réservé à l'appareil dont une carte réseau porte cette
-# adresse MAC. Le client est identifié par sa MAC : cartes réseau locales pour
-# une requête en boucle locale, table ARP pour une requête distante. C'est un
-# verrou d'usage local, pas une authentification : un mandataire ou un
-# empoisonnement ARP peut le contourner.
-BACKOFFICE_MAC = "F0-2F-74-16-5F-CC"
+# Le backoffice peut être réservé à l'appareil dont une carte réseau porte une
+# adresse MAC donnée. Valeur vide = pas de verrou (le serveur n'écoute que sur
+# la boucle locale). La valeur n'est jamais versionnée : elle vient de
+# GALLIJOBS_BACKOFFICE_MAC ou, à défaut, de data/backoffice_mac.txt.
+BACKOFFICE_MAC_ENV = "GALLIJOBS_BACKOFFICE_MAC"
+BACKOFFICE_MAC_FILE_NAME = "backoffice_mac.txt"
 # Durée de validité d'une résolution MAC déjà réussie (secondes) : le backoffice
 # charge plusieurs ressources, une seule lecture de la table ARP suffit.
 MAC_CACHE_TTL = 30.0
@@ -1292,9 +1292,9 @@ _IPV4_PATTERN = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 def _normalize_mac(value: str) -> str:
     """Adresse MAC réduite à ses 12 chiffres hexadécimaux (chaîne vide sinon).
 
-    Accepte les écritures « F0-2F-74-16-5F-CC », « f0:2f:74:16:5f:cc » et
-    « F02F74165FCC », afin de comparer directement la constante du backoffice
-    avec les sorties de getmac et d'arp.
+    Accepte les écritures « 00-11-22-33-44-55 », « 00:11:22:33:44:55 » et
+    « 001122334455 », afin de comparer directement l'adresse configurée du
+    backoffice avec les sorties de getmac et d'arp.
     """
     text = value.strip().upper()
     if not _MAC_PATTERN.match(text):
@@ -1339,7 +1339,7 @@ def _run_console(command: list[str]) -> str:
 def _local_macs() -> set[str]:
     """Adresses MAC des cartes réseau de la machine qui héberge l'interface."""
     macs: set[str] = set()
-    # getmac /fo csv produit « "F0-2F-74-16-5F-CC","nom de la carte" ».
+    # getmac /fo csv produit « "00-11-22-33-44-55","nom de la carte" ».
     for line in _run_console(["getmac", "/fo", "csv", "/nh"]).splitlines():
         mac = _normalize_mac(line.split(",")[0].strip('" '))
         if mac:
@@ -1380,9 +1380,37 @@ def _client_macs(address: str) -> set[str]:
     return macs
 
 
+def backoffice_mac() -> str:
+    """Adresse MAC autorisée pour le backoffice (chaîne vide = pas de verrou).
+
+    Le client est identifié par sa MAC : cartes réseau locales pour une requête
+    en boucle locale, table ARP pour une requête distante. C'est un verrou
+    d'usage local, pas une authentification : un mandataire ou un empoisonnement
+    ARP peut le contourner. La valeur est lue dans GALLIJOBS_BACKOFFICE_MAC puis,
+    à défaut, dans data/backoffice_mac.txt : aucun identifiant d'appareil n'est
+    versionné.
+    """
+    value = os.environ.get(BACKOFFICE_MAC_ENV, "").strip()
+    if not value:
+        try:
+            value = (config.DATA_DIR / BACKOFFICE_MAC_FILE_NAME).read_text(
+                encoding="utf-8"
+            ).strip()
+        except OSError:
+            value = ""
+    return _normalize_mac(value)
+
+
 def backoffice_allowed(address: str) -> bool:
-    """Vrai si le client porte l'adresse MAC autorisée pour le backoffice."""
-    return _normalize_mac(BACKOFFICE_MAC) in _client_macs(address)
+    """Vrai si le client est autorisé pour le backoffice.
+
+    Sans adresse MAC configurée, le backoffice reste accessible : le serveur
+    n'écoute que sur la boucle locale (127.0.0.1).
+    """
+    expected = backoffice_mac()
+    if not expected:
+        return True
+    return expected in _client_macs(address)
 
 
 def drop_element(html: str, element_id: str) -> str:
@@ -1419,7 +1447,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
         logger.warning(
             "Backoffice refusé depuis %s : adresse MAC différente de %s.",
             address,
-            BACKOFFICE_MAC,
+            backoffice_mac(),
         )
         self.send_error(
             HTTPStatus.FORBIDDEN,
