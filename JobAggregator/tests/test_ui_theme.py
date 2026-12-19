@@ -1209,6 +1209,23 @@ class BlockIconAndCreditTests(StylesheetTestCase):
         )
 
 
+class UpdateLaterButtonTests(StylesheetTestCase):
+    """« Plus tard » : sans fond et contour vert en thème sombre seulement."""
+
+    def test_dark_theme_rule_is_transparent_with_green_outline(self) -> None:
+        rule = self.rule_block(':root:not([data-theme="light"]) #update-later {')
+
+        self.assertIn("background: transparent;", rule)
+        self.assertIn("box-shadow: 0 0 0 var(--border-width) var(--primary);", rule)
+        self.assertIn("border-color: var(--primary);", rule)
+
+    def test_light_theme_is_not_touched(self) -> None:
+        css = (config.BASE_DIR / "web" / "style.css").read_text(encoding="utf-8")
+
+        self.assertNotIn(':root[data-theme="light"] #update-later', css)
+        self.assertNotIn(':root[data-theme="light"] .update-banner-actions', css)
+
+
 if __name__ == "__main__":
     unittest.main()
 
