@@ -187,20 +187,25 @@ PROFILCULTURE_MAX_PAGES = 10
 # APEC : API JSON du site, protégée par DataDome. Le cookie est lié à
 # l'empreinte du navigateur et de l'IP : le rejouer depuis requests/curl_cffi
 # est refusé (403) même avec le bon User-Agent. On utilise donc par défaut un
-# vrai Edge piloté par Playwright, fenêtre placée hors de l'écran (le mode
-# headless est détecté et bloqué). Le profil persistant conserve le cookie
-# DataDome entre les collectes.
+# vrai navigateur piloté par Playwright (Edge, Chrome, Opera, Chromium ou
+# Firefox : browser_choice.py choisit le premier disponible), fenêtre masquée
+# (le mode headless est détecté et bloqué). Le profil persistant conserve le
+# cookie DataDome entre les collectes.
 # Le cookie manuel ci-dessous sert au mode HTTP de secours.
 APEC_API_URL = "https://www.apec.fr/cms/webservices/rechercheOffre"
 APEC_USE_BROWSER = True
 APEC_BROWSER_PROFILE = DATA_DIR / "apec_browser_profile"
-APEC_BROWSER_CHANNEL = "msedge"
+# "auto" = navigateur par défaut de Windows (celui qui ouvre l'interface) en
+# priorité, puis Edge, Chrome, Opera, Chromium puis Firefox (premier installé).
+# Forçable : "msedge", "chrome", "opera", "chromium" ou "firefox" ; la variable
+# d'environnement APEC_BROWSER_CHANNEL est prioritaire.
+APEC_BROWSER_CHANNEL = "auto"
 # DataDome bloque le navigateur headless : laisser False.
 APEC_BROWSER_HEADLESS = False
-# Collecte silencieuse : la fenêtre Edge est placée hors de l'écran (le
-# navigateur reste « headful », donc non détecté comme headless). Mettre
-# False, ou définir APEC_BROWSER_SILENT=0, pour voir la fenêtre (utile pour
-# valider un captcha DataDome).
+# Collecte silencieuse : la fenêtre du navigateur est masquée (le navigateur
+# reste « headful », donc non détecté comme headless). Mettre False, ou définir
+# APEC_BROWSER_SILENT=0, pour voir la fenêtre (utile pour valider un captcha
+# DataDome).
 APEC_BROWSER_SILENT = True
 APEC_BROWSER_TIMEOUT = 60
 APEC_COOKIE = ""
@@ -212,17 +217,20 @@ APEC_COOKIE = ""
 APEC_USER_AGENT = ""
 
 # Jooble : le site France est protégé par Cloudflare ; l'API officielle exige
-# une clé par pays. Pour éviter cette configuration, on utilise un vrai Edge
-# silencieux (fenêtre hors écran) et on lit les cartes de résultats. Le profil
-# persistant conserve la validation Cloudflare. La recherche utilise
-# REFERENCE_CITY comme lieu.
+# une clé par pays. Pour éviter cette configuration, on utilise un vrai
+# navigateur silencieux (fenêtre masquée, choisie par browser_choice.py) et on
+# lit les cartes de résultats. Le profil persistant conserve la validation
+# Cloudflare. La recherche utilise REFERENCE_CITY comme lieu.
 JOOBLE_BASE_URL = "https://fr.jooble.org"
 JOOBLE_BROWSER_PROFILE = DATA_DIR / "jooble_browser_profile"
-JOOBLE_BROWSER_CHANNEL = "msedge"
+# "auto" = navigateur par défaut de Windows, puis Edge, Chrome, Opera,
+# Chromium puis Firefox (premier installé) ;
+# surchargeable par la variable d'environnement JOOBLE_BROWSER_CHANNEL.
+JOOBLE_BROWSER_CHANNEL = "auto"
 # Cloudflare bloque le navigateur headless : laisser False.
 JOOBLE_BROWSER_HEADLESS = False
-# Collecte silencieuse : fenêtre Edge placée hors de l'écran. Mettre False,
-# ou définir JOOBLE_BROWSER_SILENT=0, pour voir la fenêtre (vérification
+# Collecte silencieuse : fenêtre du navigateur masquée. Mettre False, ou
+# définir JOOBLE_BROWSER_SILENT=0, pour voir la fenêtre (vérification
 # Cloudflare par exemple).
 JOOBLE_BROWSER_SILENT = True
 JOOBLE_BROWSER_TIMEOUT = 60

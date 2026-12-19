@@ -158,17 +158,9 @@ body.admin {
 }
 
 /* ----------------------------------------------------------------- couleurs */
-.admin-group-title {
-  margin: 16px 0 8px;
-  font-size: var(--font-label);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.admin-group-title:first-child { margin-top: 0; }
 .color-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 96px 26px;
+  grid-template-columns: 30px minmax(0, 1fr) 26px;
   align-items: center;
   gap: 8px;
   padding: 4px 0;
@@ -188,32 +180,12 @@ body.admin {
   font-family: var(--font-mono);
   font-size: var(--font-small);
 }
-.color-row .color-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  font-size: var(--font-small);
-}
-.color-row .color-name code {
-  font-family: var(--font-mono);
-  font-size: var(--font-small);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.color-row .color-name span {
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .color-row .color-reset {
   padding: 2px 0;
   font-size: var(--font-small);
   border-radius: var(--radius-sm);
 }
-.color-row.changed .color-name code { color: var(--accent); }
+.color-row.changed .color-value { color: var(--accent); }
 
 /* ------------------------------------------------------------------- textes */
 .admin-text-form {
@@ -396,12 +368,6 @@ body.admin {
   gap: 6px;
   flex-wrap: wrap;
 }
-.element-color-variable {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 6px;
-  font-size: var(--font-small);
-}
 .element-color-picker {
   width: 30px;
   height: 26px;
@@ -419,6 +385,21 @@ body.admin {
 }
 .element-color-note {
   color: var(--muted);
+  font-size: var(--font-small);
+}
+/* Variables du thème qui portent la couleur : la modifier les met toutes à jour. */
+.element-color-vars {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Couleur non attribuable (fixe, ou variable inconnue) : recharger la page. */
+.element-color-reload {
+  padding: 3px 10px;
   font-size: var(--font-small);
 }
 

@@ -257,6 +257,9 @@ def profiles_payload() -> dict:
 
 PROFILE_BUNDLE_FORMAT = "gallijobs-profile"
 PROFILE_BUNDLE_VERSION = 1
+# Export de plusieurs profils dans un seul fichier : une liste de bundles.
+PROFILES_BUNDLE_FORMAT = "gallijobs-profiles"
+PROFILES_BUNDLE_VERSION = 1
 # Blocs de réglages repris d'un export ; le reste du fichier est ignoré.
 PROFILE_BUNDLE_BLOCKS = ("search", "filters", "scoring", "discord", "schedule")
 
@@ -308,6 +311,30 @@ def _unique_profile_slug(base: str) -> str:
         candidate = f"{base}-{index}"
         index += 1
     return candidate
+
+
+def import_profiles(payload: object) -> tuple[list[str], list[str]]:
+    """Crée les profils d'un fichier d'export. Renvoie (créés, erreurs).
+
+    Accepte un bundle seul, une liste de bundles, ou un export groupé
+    (``{"profiles": [...]}``) produit par la sélection multiple.
+    """
+    if isinstance(payload, dict) and isinstance(payload.get("profiles"), list):
+        bundles = list(payload["profiles"])
+    elif isinstance(payload, list):
+        bundles = list(payload)
+    else:
+        bundles = [payload]
+
+    created: list[str] = []
+    errors: list[str] = []
+    for bundle in bundles:
+        slug, bundle_errors = import_profile(bundle)
+        if slug is None:
+            errors.extend(bundle_errors)
+        else:
+            created.append(slug)
+    return created, errors
 
 
 def import_profile(bundle: object) -> tuple[str | None, list[str]]:
@@ -1576,6 +1603,30 @@ class SettingsHandler(BaseHTTPRequestHandler):
             self._send_json(profiles_payload())
         elif path == "/api/profiles/export":
             query = parse_qs(urlsplit(self.path).query)
+            selected = [
+                name.strip()
+                for name in query.get("names", [""])[0].split(",")
+                if name.strip()
+            ]
+            if selected:
+                bundles = [export_profile(name) for name in selected]
+                found = [bundle for bundle in bundles if bundle is not None]
+                if not found:
+                    self._send_json(
+                        {"errors": ["Aucun profil à exporter."]},
+                        HTTPStatus.NOT_FOUND,
+                    )
+                    return
+                logger.info("Export de %s profil(s).", len(found))
+                self._send_json(
+                    {
+                        "format": PROFILES_BUNDLE_FORMAT,
+                        "version": PROFILES_BUNDLE_VERSION,
+                        "exported_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                        "profiles": found,
+                    }
+                )
+                return
             bundle = export_profile(query.get("name", [""])[0])
             if bundle is None:
                 self._send_json(
@@ -1603,6 +1654,9 @@ class SettingsHandler(BaseHTTPRequestHandler):
         elif path == "/api/ui":
             self._send_json(ui_theme.public_state())
         elif path == "/debug.log":
+            # Journal jamais activé : le fichier n'existe pas encore, on le crée
+            # pour que le téléchargement aboutisse du premier coup.
+            debug_log.ensure_log()
             self._send_download(debug_log.LOG_FILE, "galliJobs-debug.log")
         elif path == "/favicon.ico":
             # Redirige les navigateurs qui demandent l'icône par défaut.
@@ -1702,6 +1756,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             try:
                 state = ui_theme.save(
                     colors=payload.get("colors"),
+                    colors_light=payload.get("colors_light"),
                     texts=payload.get("texts"),
                 )
             except ValueError as exc:
@@ -1714,8 +1769,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 )
                 return
             logger.info(
-                "Personnalisation enregistrée : %s couleur(s), %s texte(s)",
+                "Personnalisation enregistrée : %s couleur(s) sombres, "
+                "%s claires, %s texte(s)",
                 len(state["colors"]),
+                len(state["colors_light"]),
                 len(state["texts"]),
             )
             self._send_json(state)
@@ -1917,21 +1974,27 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/profiles/import":
-            slug, errors = import_profile(payload)
-            if errors or slug is None:
+            created, errors = import_profiles(payload)
+            if not created:
                 self._send_json(
                     {"errors": errors or ["Import impossible."]},
                     HTTPStatus.BAD_REQUEST,
                 )
                 return
-            _apply_profile(slug)
-            logger.info("Profil importé : %s", slug)
+            _apply_profile(created[-1])
+            logger.info("Profil(s) importe(s) : %s", ", ".join(created))
+            if len(created) == 1:
+                message = f"Profil « {created[0]} » importé."
+            else:
+                message = f"{len(created)} profils importés : {', '.join(created)}."
+            if errors:
+                message += " " + " ".join(errors)
             self._send_json(
                 {
                     "profiles": profiles_payload(),
                     "settings": current_settings(),
                     "status": status_payload(),
-                    "message": f"Profil « {slug} » importé.",
+                    "message": message,
                 }
             )
             return

@@ -13,6 +13,8 @@ param(
     [switch]$PurgeData,
     [switch]$RemoveSource,
     [switch]$SkipTasks,
+    [switch]$NoBrowser,
+    [switch]$InstallBrowser,
     [switch]$NoPause,
     [switch]$Force,
     [switch]$DryRun
@@ -25,7 +27,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.3.22"
+$script:Version = "1.3.23"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -543,6 +545,89 @@ function Copy-Application {
     }
 }
 
+# Navigateur utilise par APEC et Jooble (DataDome, Cloudflare) : un vrai
+# navigateur installe sur le poste (le choix final revient a
+# JobAggregator/browser_choice.py), sinon le Chromium de Playwright.
+$script:BrowserPaths = @(
+    "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+    "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+    "%LocalAppData%\Microsoft\Edge\Application\msedge.exe",
+    "%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+    "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+    "%LocalAppData%\Google\Chrome\Application\chrome.exe",
+    "%ProgramFiles%\Opera\opera.exe",
+    "%ProgramFiles(x86)%\Opera\opera.exe",
+    "%LocalAppData%\Programs\Opera\opera.exe"
+)
+
+function Get-CompatibleBrowser {
+    # Nom du premier navigateur utilisable, ou $null.
+    foreach ($relative in $script:BrowserPaths) {
+        $path = [Environment]::ExpandEnvironmentVariables($relative)
+        if (Test-Path -LiteralPath $path) {
+            return (Split-Path -Leaf $path)
+        }
+    }
+    # Builds Playwright : Chromium installe par cet installateur, Firefox
+    # seulement si l'utilisateur l'a ajoute a la main.
+    $roots = @()
+    if ($env:LOCALAPPDATA) { $roots += (Join-Path $env:LOCALAPPDATA "ms-playwright") }
+    if ($env:USERPROFILE) {
+        $roots += (Join-Path $env:USERPROFILE "AppData\Local\ms-playwright")
+    }
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        foreach ($sub in @("chromium-*\chrome-win64\chrome.exe", "chromium-*\chrome-win\chrome.exe", "firefox-*\firefox\firefox.exe")) {
+            $pattern = Join-Path $root $sub
+            $found = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { return $found.Name }
+        }
+    }
+    return $null
+}
+
+function Install-Browser {
+    param([string]$Dir)
+    $browser = Get-CompatibleBrowser
+    if ($browser) {
+        Write-Ok ("Navigateur pour APEC et Jooble : " + $browser + ".")
+        return
+    }
+    if ($NoBrowser) {
+        Write-Warn "Aucun navigateur compatible : APEC et Jooble resteront indisponibles (option -NoBrowser)."
+        return
+    }
+    Write-Step "Aucun navigateur detecte (APEC et Jooble en ont besoin)."
+    $venvPython = Get-VenvPython $Dir
+    if (-not (Test-Path -LiteralPath $venvPython)) {
+        Write-Warn "Environnement Python introuvable : etape navigateur ignoree."
+        return
+    }
+    if ($script:Silent -and -not $InstallBrowser) {
+        Write-Warn ("Etape ignoree (mode silencieux). Pour l'ajouter : " + $venvPython + " -m playwright install chromium")
+        return
+    }
+    if (-not $InstallBrowser) {
+        $question = "Installer Chromium pour Playwright (environ 150 Mo, une seule fois) ?"
+        if (-not (Read-YesNo $question $true)) {
+            Write-Warn "Etape ignoree : APEC et Jooble resteront indisponibles tant qu'aucun navigateur n'est installe."
+            return
+        }
+    }
+    Write-Step "Installation de Chromium pour Playwright..."
+    & $venvPython -m playwright install chromium
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "Installation de Chromium impossible (connexion Internet ?). Relancez l'installateur (option Reparer) pour reessayer."
+        return
+    }
+    $browser = Get-CompatibleBrowser
+    if ($browser) {
+        Write-Ok ("Chromium installe pour Playwright (" + $browser + ").")
+    } else {
+        Write-Warn "Chromium installe mais non detecte par l'installateur."
+    }
+}
+
 function Install-Dependencies {
     param([string]$Dir, [hashtable]$Python)
     $app = Join-Path $Dir "JobAggregator"
@@ -578,6 +663,9 @@ function Install-Dependencies {
         throw "Des modules Python sont manquants apres l'installation."
     }
     Write-Ok "Dependances installees et verifiees."
+
+    # Navigateur pour APEC et Jooble : facultatif, jamais bloquant.
+    Install-Browser $Dir
 }
 
 function Get-CollecteBatContent {
@@ -989,6 +1077,7 @@ function Install-NewInstallation {
         Write-Host "[simulation] Destination  : $destFull"
         Write-Host "[simulation] Donnees      : $importExistingData"
         Write-Host "[simulation] Venv         : creation et installation des dependances"
+        Write-Host "[simulation] Navigateur   : detection, sinon Chromium pour Playwright"
         return
     }
 
@@ -1040,6 +1129,7 @@ function Update-Installation {
     if ($DryRun) {
         Write-Host "[simulation] git pull si depot Git, sinon copie depuis la source."
         Write-Host "[simulation] Reinstallation des dependances et conservation des donnees."
+        Write-Host "[simulation] Navigateur : detection, sinon Chromium pour Playwright."
         return
     }
 
@@ -1094,6 +1184,7 @@ function Repair-Installation {
     if ($DryRun) {
         Write-Host "[simulation] Suppression et recreation du venv."
         Write-Host "[simulation] Recopie des fichiers manquants et reinstallation des dependances."
+        Write-Host "[simulation] Navigateur : detection, sinon Chromium pour Playwright."
         return
     }
 

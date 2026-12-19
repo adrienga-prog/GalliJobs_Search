@@ -653,17 +653,31 @@ class BrowserWindowHidingTests(unittest.TestCase):
             self.assertEqual(sources._hide_windows_for_pids({1}), 0)
             self.assertFalse(sources._hide_browser_window(Path("profil")))
 
-    def test_both_browsers_hide_the_window_before_the_offscreen_fallback(self) -> None:
+    def test_both_sources_hide_the_window_before_the_offscreen_fallback(self) -> None:
         script = (
             Path(__file__).resolve().parents[1] / "custom_sources.py"
         ).read_text(encoding="utf-8")
 
-        # APEC et Jooble tentent le masquage Win32 avant le repli hors écran.
-        self.assertEqual(script.count("not _hide_browser_window(profile)"), 2)
+        # Le masquage Win32 puis le repli hors écran sont dans le lancement
+        # commun ; APEC et Jooble passent tous deux par lui.
+        self.assertEqual(script.count("= _launch_persistent_browser("), 2)
+        self.assertEqual(script.count("not _hide_browser_window(profile"), 1)
         self.assertEqual(
-            script.count("_move_browser_window_offscreen(context, page)"), 2
+            script.count("_move_browser_window_offscreen(context, page)"), 1
         )
+        # CDP n'existe pas sous Firefox : le repli hors écran le concerne pas.
+        self.assertIn('if choice.engine == "chromium":', script)
         self.assertIn(", fenêtre masquée", script)
+
+    def test_firefox_receives_no_chromium_flags(self) -> None:
+        self.assertEqual(sources._browser_launch_args(False, True, "firefox"), [])
+        self.assertTrue(sources._browser_launch_args(False, True, "chromium"))
+
+    def test_channel_preference_reads_the_environment_first(self) -> None:
+        with mock.patch.dict(sources.os.environ, {"APEC_BROWSER_CHANNEL": "opera"}):
+            self.assertEqual(sources._browser_channel_preference("APEC"), "opera")
+        with mock.patch.dict(sources.os.environ, {}, clear=True):
+            self.assertEqual(sources._browser_channel_preference("APEC"), "auto")
 
 
 class BrowserLaunchRetryTests(unittest.TestCase):
@@ -708,6 +722,18 @@ class BrowserLaunchRetryTests(unittest.TestCase):
         ]
         return mock.Mock(chromium=chromium)
 
+    @staticmethod
+    def _single_choice() -> object:
+        """Un seul navigateur candidat : le repli ne masque pas le retry."""
+        return sources.browser_choice.BrowserChoice(
+            key="msedge",
+            label="Microsoft Edge",
+            engine="chromium",
+            channel="msedge",
+            executable=None,
+            process_name="msedge.exe",
+        )
+
     def test_apec_launch_is_retried_after_closing_stray_browsers(self) -> None:
         page = mock.Mock()
         context = mock.Mock()
@@ -721,6 +747,11 @@ class BrowserLaunchRetryTests(unittest.TestCase):
                 sources, "_shared_playwright", return_value=playwright
             ),
             mock.patch.object(sources, "_browser_silent_mode", return_value=False),
+            mock.patch.object(
+                sources.browser_choice,
+                "available",
+                return_value=[self._single_choice()],
+            ),
             mock.patch.object(sources, "_close_profile_browsers") as close,
             mock.patch.object(sources.time, "sleep", return_value=None),
             mock.patch.object(config, "APEC_BROWSER_HEADLESS", True),
@@ -744,6 +775,11 @@ class BrowserLaunchRetryTests(unittest.TestCase):
                 sources, "_shared_playwright", return_value=playwright
             ),
             mock.patch.object(sources, "_browser_silent_mode", return_value=False),
+            mock.patch.object(
+                sources.browser_choice,
+                "available",
+                return_value=[self._single_choice()],
+            ),
             mock.patch.object(sources, "_close_profile_browsers") as close,
             mock.patch.object(sources.time, "sleep", return_value=None),
             mock.patch.object(config, "JOOBLE_BROWSER_HEADLESS", True),

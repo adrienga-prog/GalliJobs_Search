@@ -53,6 +53,7 @@ let scheduleBannerState = { schedule: {}, configured: false };
 // le premier rendu, sans clignotement.
 // ---------------------------------------------------------------------------
 const UI_THEME_CACHE_KEY = "galliJobsUiTheme";
+const UI_COLORS_STYLE_ID = "ui-theme-colors";
 let uiAppliedColors = new Set();
 
 function readCachedUiTheme() {
@@ -66,22 +67,55 @@ function readCachedUiTheme() {
   }
 }
 
-function applyUiColors(colors) {
-  if (!colors || typeof colors !== "object") return;
-  Object.keys(colors).forEach((name) => {
-    const value = colors[name];
-    if (!name.startsWith("--") || typeof value !== "string" || !value.trim()) {
-      return;
-    }
-    document.documentElement.style.setProperty(name, value);
-    uiAppliedColors.add(name);
-  });
+function uiColorDeclarations(colors) {
+  if (!colors || typeof colors !== "object") return "";
+  return Object.keys(colors)
+    .filter((name) => {
+      const value = colors[name];
+      return (
+        name.startsWith("--") && typeof value === "string" && value.trim()
+      );
+    })
+    .map((name) => `  ${name}: ${colors[name].trim()};`)
+    .join("\n");
+}
+
+// Deux jeux indépendants : le sombre s'applique à ":root", le clair à
+// ":root[data-theme=light]". Une feuille générée (et non des styles en ligne
+// sur :root) est indispensable : un style en ligne écraserait les deux thèmes.
+function applyUiColors(theme) {
+  const dark = uiColorDeclarations(theme && theme.colors);
+  const light = uiColorDeclarations(theme && theme.colors_light);
+  const css = [
+    dark ? `:root {\n${dark}\n}` : "",
+    light ? `:root[data-theme="light"] {\n${light}\n}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  let style = document.getElementById(UI_COLORS_STYLE_ID);
+  if (!css) {
+    if (style) style.remove();
+    return;
+  }
+  if (!style) {
+    style = document.createElement("style");
+    style.id = UI_COLORS_STYLE_ID;
+    document.head.appendChild(style);
+  }
+  style.textContent = css;
 }
 
 // Retire les couleurs déjà appliquées (cache local ou enregistrement précédent)
-// pour qu'une réinitialisation du backoffice soit réellement visible.
+// pour qu'une réinitialisation du backoffice soit réellement visible. Les
+// variables posées en ligne par les anciennes versions sont nettoyées aussi.
 function resetUiColors(theme) {
-  const names = new Set(Object.keys((theme && theme.colors) || {}));
+  const style = document.getElementById(UI_COLORS_STYLE_ID);
+  if (style) style.remove();
+  const names = new Set();
+  Object.keys((theme && theme.colors) || {}).forEach((name) => names.add(name));
+  Object.keys((theme && theme.colors_light) || {}).forEach((name) =>
+    names.add(name)
+  );
   uiAppliedColors.forEach((name) => names.add(name));
   names.forEach((name) => document.documentElement.style.removeProperty(name));
   uiAppliedColors = new Set();
@@ -116,7 +150,7 @@ async function applyUiTheme() {
   // Le cache local a pu être appliqué avant le premier rendu : on repart de
   // l'état enregistré côté serveur pour ne rien laisser « coller ».
   resetUiColors(readCachedUiTheme());
-  applyUiColors(theme.colors);
+  applyUiColors(theme);
   applyUiTexts(theme.texts);
   // Le backoffice peut remplacer le libellé « Serveur » : on redécoupe les
   // lettres du titre pour que l'animation suive le nouveau texte.
@@ -124,7 +158,11 @@ async function applyUiTheme() {
   try {
     window.localStorage.setItem(
       UI_THEME_CACHE_KEY,
-      JSON.stringify({ colors: theme.colors || {}, texts: theme.texts || {} })
+      JSON.stringify({
+        colors: theme.colors || {},
+        colors_light: theme.colors_light || {},
+        texts: theme.texts || {},
+      })
     );
   } catch (error) {
     // Stockage local indisponible : la personnalisation reste appliquée.
@@ -174,20 +212,19 @@ function setScoreLines(textarea, scores) {
     .join("\n");
 }
 
+// Journal de débogage : un clic sur la pastille télécharge le fichier (le
+// journal est activé au besoin). L'état n'est plus affiché par une pastille
+// allumée : seulement l'infobulle, pour ne rien laisser en surbrillance.
+let debugEnabled = false;
+
 function renderDebugStatus(status) {
   const button = $("debug-toggle");
-  const link = $("debug-download");
-  if (!button || !link) return;
+  if (!button) return;
 
-  const enabled = Boolean(status?.enabled);
-  button.setAttribute("aria-pressed", enabled ? "true" : "false");
-  button.title = enabled
-    ? "Ouvrir le journal (fichier + dossier). Maj+clic : désactiver le journal."
-    : "Ouvrir le journal (fichier + dossier) et l'activer.";
-  link.hidden = !enabled;
-  if (status?.path) {
-    link.title = `Télécharger le journal : ${status.path}`;
-  }
+  debugEnabled = Boolean(status?.enabled);
+  button.title = debugEnabled
+    ? "Télécharger le journal (logs/debug.log). Maj+clic : désactiver le journal."
+    : "Activer le journal de débogage et le télécharger.";
 }
 
 async function loadDebugStatus() {
@@ -218,18 +255,26 @@ async function saveDebugStatus(enabled) {
   }
 }
 
-async function openDebugJournal() {
+function triggerDebugDownload() {
+  // Lien temporaire : le serveur envoie le fichier en pièce jointe, la page
+  // reste ouverte.
+  const link = document.createElement("a");
+  link.href = "/debug.log";
+  link.download = "galliJobs-debug.log";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function downloadDebugJournal() {
   const button = $("debug-toggle");
   if (button) button.disabled = true;
   try {
-    // Le journal doit exister : on l'active si nécessaire avant de l'ouvrir.
-    if (!button || button.getAttribute("aria-pressed") !== "true") {
+    // Le journal doit exister : on l'active une première fois si nécessaire.
+    if (!debugEnabled) {
       await saveDebugStatus(true);
     }
-    await api("/api/debug/open", {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
+    triggerDebugDownload();
   } catch (error) {
     toast(error.message, "error");
   } finally {
@@ -1447,26 +1492,134 @@ function profileFileSlug(name) {
   return slug || "profil";
 }
 
-async function exportProfile() {
-  const name = profilesState.current;
-  if (!name) return;
-  const button = $("profile-export");
+// ---------------------------------------------------------------------------
+// Export : sélection des profils dans un tableau (une ou plusieurs lignes).
+// ---------------------------------------------------------------------------
+function exportCheckboxes() {
+  return Array.from(
+    document.querySelectorAll("#export-rows input[type=checkbox]")
+  );
+}
+
+function updateExportSelection() {
+  const boxes = exportCheckboxes();
+  const checked = boxes.filter((box) => box.checked);
+  const all = $("export-all");
+  if (all) {
+    all.checked = boxes.length > 0 && checked.length === boxes.length;
+    all.indeterminate = checked.length > 0 && checked.length < boxes.length;
+  }
+  const summary = $("export-summary");
+  if (summary) {
+    summary.textContent = checked.length
+      ? `${checked.length} profil(s) sélectionné(s).`
+      : "Aucun profil sélectionné.";
+  }
+  const confirm = $("export-confirm");
+  if (confirm) confirm.disabled = checked.length === 0;
+}
+
+function openExportDialog() {
+  const dialog = $("export-dialog");
+  if (!dialog) return;
+  const rows = $("export-rows");
+  rows.innerHTML = "";
+  const names = profilesState.profiles || [];
+  const favorites = profilesState.favorites || [];
+  names.forEach((name) => {
+    const row = document.createElement("tr");
+
+    const checkCell = document.createElement("td");
+    checkCell.className = "dialog-check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = name;
+    // Le profil courant est coché d'avance : c'est le cas le plus fréquent.
+    checkbox.checked = name === profilesState.current;
+    checkbox.setAttribute("aria-label", `Exporter le profil ${name}`);
+    checkbox.addEventListener("change", updateExportSelection);
+    checkCell.appendChild(checkbox);
+
+    const nameCell = document.createElement("td");
+    nameCell.textContent = favorites.includes(name) ? `★ ${name}` : name;
+
+    const stateCell = document.createElement("td");
+    stateCell.textContent = profileEnabled(name) ? "actif" : "inactif";
+
+    row.append(checkCell, nameCell, stateCell);
+    rows.appendChild(row);
+  });
+  dialog.hidden = false;
+  updateExportSelection();
+  $("export-confirm").focus();
+}
+
+function closeExportDialog() {
+  const dialog = $("export-dialog");
+  if (dialog) dialog.hidden = true;
+}
+
+function exportStamp() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return (
+    `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+    `-${pad(now.getHours())}${pad(now.getMinutes())}`
+  );
+}
+
+async function confirmExport() {
+  const names = exportCheckboxes()
+    .filter((box) => box.checked)
+    .map((box) => box.value);
+  if (!names.length) return;
+  const button = $("export-confirm");
   button.disabled = true;
   try {
-    const bundle = await api(
-      `/api/profiles/export?name=${encodeURIComponent(name)}`
+    const payload = await api(
+      `/api/profiles/export?names=${encodeURIComponent(names.join(","))}`
     );
-    downloadProfileFile(
-      `gallijobs-${profileFileSlug(bundle.profile || name)}.json`,
-      JSON.stringify(bundle, null, 2)
-    );
-    toast(`Profil « ${name} » exporté.`);
+    const bundles = Array.isArray(payload.profiles) ? payload.profiles : [];
+    if (bundles.length === 1) {
+      // Un seul profil : même fichier que l'export simple d'avant.
+      const bundle = bundles[0];
+      const slug = profileFileSlug(bundle.profile || names[0]);
+      downloadProfileFile(
+        `gallijobs-${slug}.json`,
+        JSON.stringify(bundle, null, 2)
+      );
+      toast(`Profil « ${bundle.profile || names[0]} » exporté.`);
+    } else {
+      downloadProfileFile(
+        `gallijobs-profils-${exportStamp()}.json`,
+        JSON.stringify(payload, null, 2)
+      );
+      toast(`${bundles.length} profils exportés.`);
+    }
+    closeExportDialog();
   } catch (error) {
     toast(error.message, "error");
   } finally {
     button.disabled = false;
   }
 }
+
+$("export-all").addEventListener("change", (event) => {
+  exportCheckboxes().forEach((box) => {
+    box.checked = event.target.checked;
+  });
+  updateExportSelection();
+});
+$("export-cancel").addEventListener("click", closeExportDialog);
+$("export-confirm").addEventListener("click", confirmExport);
+$("export-dialog").addEventListener("click", (event) => {
+  // Clic sur le fond assombri : ferme la boîte.
+  if (event.target === $("export-dialog")) closeExportDialog();
+});
+document.addEventListener("keydown", (event) => {
+  const dialog = $("export-dialog");
+  if (event.key === "Escape" && dialog && !dialog.hidden) closeExportDialog();
+});
 
 async function importProfileFile() {
   const input = $("profile-import-file");
@@ -1497,7 +1650,7 @@ async function importProfileFile() {
   }
 }
 
-$("profile-export").addEventListener("click", exportProfile);
+$("profile-export").addEventListener("click", openExportDialog);
 $("profile-import").addEventListener("click", () =>
   $("profile-import-file").click()
 );
@@ -2691,12 +2844,12 @@ $("reset-seen-all").addEventListener("click", async () => {
 });
 
 $("debug-toggle").addEventListener("click", (event) => {
-  // Clic : ouvrir le journal (fichier + dossier). Maj+clic : le désactiver.
+  // Clic : télécharger le journal (activé au besoin). Maj+clic : le désactiver.
   if (event.shiftKey) {
     saveDebugStatus(false);
     return;
   }
-  openDebugJournal();
+  downloadDebugJournal();
 });
 
 $("activity-refresh").addEventListener("click", () => {
@@ -2807,6 +2960,39 @@ function applyCartoucheState(cartouche, open, closed) {
   writeClosedCartouches(closed);
 }
 
+// ---------------------------------------------------------------------------
+// Parallaxe : la lueur d'arrière-plan (body::before) remonte doucement quand la
+// page défile. La position est publiée dans --page-glow-scroll (0 → 1), le CSS
+// se charge du déplacement ; le tout passe par requestAnimationFrame pour ne
+// calculer qu'une fois par image.
+// ---------------------------------------------------------------------------
+const GLOW_PARALLAX_SPAN = 1; // hauteur d'écran pour atteindre l'amplitude max
+
+let glowScrollFrame = 0;
+
+function applyGlowParallax() {
+  glowScrollFrame = 0;
+  const limit = window.innerHeight * GLOW_PARALLAX_SPAN;
+  const progress = limit > 0 ? Math.min(1, window.scrollY / limit) : 0;
+  document.documentElement.style.setProperty(
+    "--page-glow-scroll",
+    progress.toFixed(4)
+  );
+}
+
+function requestGlowParallax() {
+  if (glowScrollFrame) return;
+  glowScrollFrame = window.requestAnimationFrame(applyGlowParallax);
+}
+
+function initGlowParallax() {
+  // Moins d'animations demandé par le système : la lueur reste fixe.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  window.addEventListener("scroll", requestGlowParallax, { passive: true });
+  window.addEventListener("resize", requestGlowParallax);
+  applyGlowParallax();
+}
+
 function initCartouches() {
   const closed = readClosedCartouches();
   document.querySelectorAll(".cartouche").forEach((cartouche) => {
@@ -2828,6 +3014,7 @@ function initCartouches() {
   });
 }
 
+initGlowParallax();
 initCartouches();
 initTheme();
 applyUiTheme();

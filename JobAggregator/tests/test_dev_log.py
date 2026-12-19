@@ -8,14 +8,19 @@ from __future__ import annotations
 import logging
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config
+import debug_log
 import dev_log
+import webapp
 
 
 class DevLogTests(unittest.TestCase):
@@ -81,6 +86,39 @@ class DevLogTests(unittest.TestCase):
                     resolved = dev_log.path()
         self.assertEqual(resolved, fallback / "dev" / "gallijobs.log")
         self.assertIn("repli", (fallback / "dev" / "gallijobs.log").read_text(encoding="utf-8"))
+
+
+class DebugLogDownloadTests(unittest.TestCase):
+    """La pastille du header télécharge le journal, même s'il n'existe pas."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.log_file = Path(self.temp.name) / "logs" / "debug.log"
+        patcher = mock.patch.object(debug_log, "LOG_FILE", self.log_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), webapp.SettingsHandler)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        host, port = self.server.server_address[:2]
+        self.url = f"http://{host}:{port}/debug.log"
+
+    def test_download_creates_the_missing_log(self) -> None:
+        # Journal jamais activé : le fichier n'existe pas encore.
+        self.assertFalse(self.log_file.exists())
+
+        with urllib.request.urlopen(self.url, timeout=5) as response:
+            disposition = response.headers.get("Content-Disposition") or ""
+            body = response.read().decode("utf-8")
+
+        self.assertIn("attachment", disposition)
+        self.assertIn("galliJobs-debug.log", disposition)
+        self.assertIn("Journal de débogage", body)
+        self.assertTrue(self.log_file.is_file())
 
 
 if __name__ == "__main__":

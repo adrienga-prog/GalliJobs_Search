@@ -46,6 +46,7 @@ try:  # curl_cffi vient avec python-jobspy ; secours requests s'il manque.
 except ImportError:  # pragma: no cover - dépend de l'installation
     curl_requests = None
 
+import browser_choice
 import config
 from dedup import normalize_text
 
@@ -1144,8 +1145,16 @@ def _browser_silent_mode(prefix: str) -> bool:
     return bool(getattr(config, f"{prefix}_BROWSER_SILENT", True))
 
 
-def _browser_launch_args(headless: bool, silent: bool) -> list[str]:
-    """Arguments Chromium communs, fenêtre déjà hors écran si silencieux."""
+def _browser_launch_args(
+    headless: bool, silent: bool, engine: str = "chromium"
+) -> list[str]:
+    """Arguments du navigateur, fenêtre déjà hors écran si silencieux.
+
+    Firefox ne connaît pas les drapeaux Chromium : il n'en reçoit aucun (le
+    masquage de la fenêtre se fait ensuite via Win32).
+    """
+    if engine != "chromium":
+        return []
     args = [
         "--disable-blink-features=AutomationControlled",
         "--no-first-run",
@@ -1211,13 +1220,26 @@ BROWSER_HIDE_ATTEMPTS = 15
 BROWSER_HIDE_INTERVAL = 0.1
 
 
-def _browser_profile_pids(profile: Path) -> list[int]:
-    """PID des processus Edge lancés sur ce profil (Windows uniquement)."""
+def _browser_profile_pids(
+    profile: Path, process_name: str | None = None
+) -> list[int]:
+    """PID des navigateurs lancés sur ce profil (Windows uniquement).
+
+    ``process_name`` filtre un seul exécutable (masquage juste après le
+    lancement) ; sans nom, tous les navigateurs connus sont regardés, pour
+    couvrir un changement de navigateur d'une collecte à l'autre.
+    """
     if not sys.platform.startswith("win"):
         return []
+    names = (
+        [process_name]
+        if process_name
+        else sorted(set(browser_choice.PROCESS_NAMES.values()))
+    )
     needle = str(profile).replace("'", "''")
+    filter_value = " OR ".join(f"Name='{name}'" for name in names)
     command = (
-        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+        f"Get-CimInstance Win32_Process -Filter \"{filter_value}\" | "
         f"Where-Object {{ $_.CommandLine -like '*{needle}*' }} | "
         "Select-Object -ExpandProperty ProcessId"
     )
@@ -1235,7 +1257,7 @@ def _browser_profile_pids(profile: Path) -> list[int]:
 
 
 def _close_profile_browsers(profile: Path) -> None:
-    """Ferme les Edge restés ouverts sur ce profil (processus orphelins)."""
+    """Ferme les navigateurs restés ouverts sur ce profil (processus orphelins)."""
     pids = _browser_profile_pids(profile)
     if not pids:
         return
@@ -1284,23 +1306,107 @@ def _hide_windows_for_pids(pids: set[int]) -> int:
     return hidden
 
 
-def _hide_browser_window(profile: Path) -> bool:
-    """Masque la fenêtre Edge du profil : aucune fenêtre visible.
+def _hide_browser_window(profile: Path, process_name: str | None = None) -> bool:
+    """Masque la fenêtre du navigateur du profil : aucune fenêtre visible.
 
     Une fenêtre minimisée ou placée hors écran reste dans la barre des tâches
-    et peut réapparaître quand Edge restaure la session du profil. Le masquage
-    Win32 (``SW_HIDE``) rend le navigateur totalement invisible, tout en le
-    laissant fonctionner (les drapeaux anti-throttling sont passés au
+    et peut réapparaître quand le navigateur restaure la session du profil. Le
+    masquage Win32 (``SW_HIDE``) rend le navigateur totalement invisible, tout
+    en le laissant fonctionner (les drapeaux anti-throttling sont passés au
     lancement). Renvoie True si une fenêtre a été masquée.
     """
     if not sys.platform.startswith("win"):
         return False
     for _ in range(BROWSER_HIDE_ATTEMPTS):
-        pids = set(_browser_profile_pids(profile))
+        pids = set(_browser_profile_pids(profile, process_name))
         if pids and _hide_windows_for_pids(pids):
             return True
         time.sleep(BROWSER_HIDE_INTERVAL)
     return False
+
+
+def _browser_channel_preference(prefix: str) -> str:
+    """Navigateur préféré : « auto » par défaut, surchargeable par env."""
+    raw = os.environ.get(f"{prefix}_BROWSER_CHANNEL", "").strip().lower()
+    if raw:
+        return raw
+    value = getattr(config, f"{prefix}_BROWSER_CHANNEL", "auto") or "auto"
+    return str(value).strip().lower()
+
+
+def _launch_persistent_browser(
+    playwright: Any, prefix: str, profile: Path, headless: bool, silent: bool
+) -> tuple[Any, Any, browser_choice.BrowserChoice]:
+    """Ouvre le premier navigateur disponible, avec le profil persistant.
+
+    Edge, Chrome, Opera, Chromium puis Firefox sont essayés dans cet ordre (la
+    préférence éventuelle passe devant) : un navigateur absent ou refusant de
+    démarrer cède la place au suivant. Renvoie (contexte, page, choix) et lève
+    une erreur listant les échecs si aucun ne démarre.
+    """
+    preference = _browser_channel_preference(prefix)
+    choices = browser_choice.available(playwright, preference)
+    if not choices:
+        raise RuntimeError(browser_choice.missing_hint())
+
+    failures: list[str] = []
+    for choice in choices:
+        try:
+            context = getattr(playwright, choice.engine).launch_persistent_context(
+                user_data_dir=str(profile),
+                headless=headless,
+                locale="fr-FR",
+                timezone_id="Europe/Paris",
+                args=_browser_launch_args(headless, silent, choice.engine),
+                **choice.launch_options(),
+            )
+        except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
+            failures.append(f"{choice.label} : {exc}")
+            logger.info(
+                "%s : %s indisponible (%s), essai du navigateur suivant.",
+                prefix,
+                choice.label,
+                exc,
+            )
+            continue
+
+        try:
+            context.add_init_script(
+                "Object.defineProperty(navigator, 'webdriver', "
+                "{get: () => undefined});"
+            )
+            page = context.pages[0] if context.pages else context.new_page()
+            if not headless and silent:
+                # Masquage Win32 (tous les moteurs) ; repli hors écran par CDP
+                # pour les navigateurs Chromium seulement (pas de CDP Firefox).
+                if not _hide_browser_window(profile, choice.process_name):
+                    if choice.engine == "chromium":
+                        _move_browser_window_offscreen(context, page)
+            logger.info(
+                "%s : navigateur %s prêt (profil %s%s).",
+                prefix,
+                choice.label,
+                profile,
+                ", fenêtre masquée" if silent and not headless else "",
+            )
+            default_label = browser_choice.default_browser_label()
+            if default_label and default_label != choice.label:
+                logger.info(
+                    "%s : navigateur par défaut du système = %s, non utilisable "
+                    "ici ; repli sur %s.",
+                    prefix,
+                    default_label,
+                    choice.label,
+                )
+            return context, page, choice
+        except Exception as exc:  # noqa: BLE001 - contexte inutilisable
+            failures.append(f"{choice.label} : {exc}")
+            try:
+                context.close()
+            except Exception:  # noqa: BLE001 - fermeture au mieux
+                pass
+
+    raise RuntimeError(" | ".join(failures) or browser_choice.missing_hint())
 
 
 def _apec_browser_enabled() -> bool:
@@ -1373,48 +1479,28 @@ def _apec_browser_start_locked() -> Any:
             config.DATA_DIR / "apec_browser_profile",
         )
     )
-    context = None
     headless = bool(getattr(config, "APEC_BROWSER_HEADLESS", False))
     silent = _browser_silent_mode("APEC")
     try:
         profile.mkdir(parents=True, exist_ok=True)
-        context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(profile),
-            channel=str(getattr(config, "APEC_BROWSER_CHANNEL", "msedge")),
-            headless=headless,
-            locale="fr-FR",
-            timezone_id="Europe/Paris",
-            args=_browser_launch_args(headless, silent),
+        context, page, choice = _launch_persistent_browser(
+            playwright, "APEC", profile, headless, silent
         )
-        context.add_init_script(
-            "Object.defineProperty(navigator, 'webdriver', "
-            "{get: () => undefined});"
-        )
-        page = context.pages[0] if context.pages else context.new_page()
-        if not headless and silent and not _hide_browser_window(profile):
-            # Repli si le masquage Windows est indisponible : hors écran.
-            _move_browser_window_offscreen(context, page)
         timeout = max(int(getattr(config, "APEC_BROWSER_TIMEOUT", 60)), 15)
         page.set_default_timeout(timeout * 1000)
         _APEC_BROWSER_STATE.update(
-            playwright=playwright, context=context, page=page, ready=False
-        )
-        logger.info(
-            "APEC : navigateur Edge prêt (profil %s%s).",
-            profile,
-            ", fenêtre masquée" if silent and not headless else "",
+            playwright=playwright,
+            context=context,
+            page=page,
+            ready=False,
+            browser=choice.label,
         )
         _APEC_BROWSER_RETRIED = False
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
-        if context is not None:
-            try:
-                context.close()
-            except Exception:  # noqa: BLE001
-                pass
         if not _APEC_BROWSER_RETRIED and sys.platform.startswith("win"):
-            # Un Edge resté ouvert sur le profil verrouille le lancement :
-            # on ferme ces processus et on réessaie une fois.
+            # Un navigateur resté ouvert sur le profil verrouille le lancement :
+            # on ferme ses processus et on réessaie une fois.
             _APEC_BROWSER_RETRIED = True
             _close_profile_browsers(profile)
             time.sleep(2.0)
@@ -1423,10 +1509,10 @@ def _apec_browser_start_locked() -> Any:
                 return page
         if not _APEC_BROWSER_WARNED:
             logger.warning(
-                "APEC : impossible de démarrer Edge (%s). Vérifiez que "
-                "Microsoft Edge est installé, ou utilisez le cookie APEC en "
-                "mode HTTP. Repli HTTP.",
+                "APEC : impossible de démarrer un navigateur (%s). %s "
+                "Repli HTTP possible avec APEC_USE_BROWSER=0 (cookie APEC).",
                 exc,
+                browser_choice.missing_hint(),
             )
             _APEC_BROWSER_WARNED = True
         _APEC_BROWSER_UNAVAILABLE = True
@@ -1821,48 +1907,27 @@ def _jooble_browser_start_locked() -> Any:
             config.DATA_DIR / "jooble_browser_profile",
         )
     )
-    context = None
     headless = bool(getattr(config, "JOOBLE_BROWSER_HEADLESS", False))
     silent = _browser_silent_mode("JOOBLE")
     try:
         profile.mkdir(parents=True, exist_ok=True)
-        context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(profile),
-            channel=str(getattr(config, "JOOBLE_BROWSER_CHANNEL", "msedge")),
-            headless=headless,
-            locale="fr-FR",
-            timezone_id="Europe/Paris",
-            args=_browser_launch_args(headless, silent),
+        context, page, choice = _launch_persistent_browser(
+            playwright, "JOOBLE", profile, headless, silent
         )
-        context.add_init_script(
-            "Object.defineProperty(navigator, 'webdriver', "
-            "{get: () => undefined});"
-        )
-        page = context.pages[0] if context.pages else context.new_page()
-        if not headless and silent and not _hide_browser_window(profile):
-            # Repli si le masquage Windows est indisponible : hors écran.
-            _move_browser_window_offscreen(context, page)
         timeout = max(int(getattr(config, "JOOBLE_BROWSER_TIMEOUT", 60)), 15)
         page.set_default_timeout(timeout * 1000)
         _JOOBLE_BROWSER_STATE.update(
-            playwright=playwright, context=context, page=page
-        )
-        logger.info(
-            "Jooble : navigateur Edge prêt (profil %s%s).",
-            profile,
-            ", fenêtre masquée" if silent and not headless else "",
+            playwright=playwright,
+            context=context,
+            page=page,
+            browser=choice.label,
         )
         _JOOBLE_BROWSER_RETRIED = False
         return page
     except Exception as exc:  # noqa: BLE001 - dépend du navigateur installé
-        if context is not None:
-            try:
-                context.close()
-            except Exception:  # noqa: BLE001
-                pass
         if not _JOOBLE_BROWSER_RETRIED and sys.platform.startswith("win"):
-            # Un Edge resté ouvert sur le profil verrouille le lancement :
-            # on ferme ces processus et on réessaie une fois.
+            # Un navigateur resté ouvert sur le profil verrouille le lancement :
+            # on ferme ses processus et on réessaie une fois.
             _JOOBLE_BROWSER_RETRIED = True
             _close_profile_browsers(profile)
             time.sleep(2.0)
@@ -1871,9 +1936,9 @@ def _jooble_browser_start_locked() -> Any:
                 return page
         if not _JOOBLE_BROWSER_WARNED:
             logger.warning(
-                "Jooble : impossible de démarrer Edge (%s). Vérifiez que "
-                "Microsoft Edge est installé.",
+                "Jooble : impossible de démarrer un navigateur (%s). %s",
                 exc,
+                browser_choice.missing_hint(),
             )
             _JOOBLE_BROWSER_WARNED = True
         _JOOBLE_BROWSER_UNAVAILABLE = True

@@ -24,12 +24,32 @@
   --page-glow-position: 10% -10%;
   --page-glow-stop: 55%;
   /* Lueur elliptique d'arrière-plan (même effet que le header du manuel) :
-     hauteur de l'ellipse et décalage vers le haut, en pixels. La couleur est
-     un jeton à part pour rester discrète en thème clair. */
-  --page-glow-ellipse-height: 520px;
-  --page-glow-ellipse-offset: 260px;
+     très grande, déportée sur la gauche, et animée avec une amplitude bien
+     visible. La couleur est un jeton à part pour rester discrète en thème
+     clair. */
+  --page-glow-ellipse-height: 1200px;
+  --page-glow-ellipse-offset: 620px;
+  --page-glow-ellipse-left: 22%;
+  --page-glow-ellipse-width: 200%;
+  --page-glow-ellipse-drift: 320px;
+  --page-glow-ellipse-drift-y: 90px;
+  --page-glow-ellipse-scale: 1.12;
+  --page-glow-ellipse-duration: 34s;
+  --page-glow-ellipse-stop: 62%;
   --page-glow-ellipse: var(--focus-ring);
-  --topbar-blur: 8px;
+  /* Parallaxe : la lueur remonte de --page-glow-parallax quand la page a
+     défilé d'une hauteur d'écran (--page-glow-scroll : 0 → 1). Mesuré : au-delà
+     de ~140px, elle sort trop du haut de l'écran et s'éteint au lieu de glisser. */
+  --page-glow-parallax: 120px;
+  --page-glow-scroll: 0;
+  --topbar-blur: 26px;
+  --topbar-saturate: 1.4;
+  /* Part de la teinte du header qui reste opaque : le reste laisse voir (flou)
+     ce qui défile derrière. Surchargé en thème clair, plus contrasté. */
+  --topbar-bg-alpha: 58%;
+  /* Dégradé de la barre : vide par défaut (teinte unie du thème). Le thème
+     clair le renseigne pour fondre la barre dans l'arrière-plan. */
+  --topbar-bg-image: none;
   --topbar-gap: 16px;
   /* Header calé sur la hauteur du logo : pas d'espace vertical autour. */
   --topbar-padding-y: 0;
@@ -121,12 +141,47 @@
   --ok: #2fbf71;
   --page-glow: #1a2233;
   --topbar-bg: #32374c;
+  /* Cartouches d'information (ⓘ) : fond et filet réglables séparément dans le
+     backoffice. Valeurs figées (équivalent du color-mix accent/panel utilisé
+     auparavant) pour que la couleur reste pilotable telle quelle. */
+  --info-bg: #1a2334;
+  --info-border: #334b77;
   --profilebar-bg: rgba(22, 26, 34, 0.8);
   --input-bg: #0d1016;
   --field-text: #e7ebf3;
   --button-bg: #222834;
   --button-text: #e7ebf3;
   --button-hover-border: #3a4353;
+  /* Pastilles du bandeau (Aide, Backoffice, Journal, Thème, Mise à jour) :
+     indépendantes des boutons, même quand la teinte est identique. */
+  --pill-bg: #232836;
+  --pill-text: #4f8cff;
+  --pill-border: #262c37;
+  --pill-bg-hover: #4f8cff;
+  /* Puces de mots-clés : petites pastilles de contenu, distinctes des boutons.
+     Teintes volontairement décalées d'un cran de --button-bg / --muted : même
+     si l'analyse des règles échouait, elles ne seraient jamais confondues. */
+  --chip-bg: #202632;
+  --chip-text: #99a3b4;
+  /* Bouton « Activité » : mêmes teintes dans les deux thèmes (le bleu de
+     l'état ouvert ne dépend ni de --accent ni du thème clair). */
+  --activity-bg: #8997b9;
+  --activity-bg-hover: #7787ad;
+  --activity-bg-active: #4f8cff;
+  --activity-bg-active-hover: #2f6fed;
+  --activity-text: #ffffff;
+  /* Pictos des blocs (titres de cartes) : présentation texte, une seule
+     couleur par thème (blanc dans les deux thèmes). */
+  --card-icon: #ffffff;
+  /* Texte du lien « Voir le dépôt » (le fond reste inchangé). */
+  --credit-link-text: #ffffff;
+  /* Filet du profil favori sélectionné : indépendant de --accent et du
+     bouton « Ajouter ». */
+  --favorite-ring: #ffffff;
+  /* Bouton « Relancer » : ses propres teintes (le bouton Favoris garde
+     --warning, les deux ne sont plus liés). */
+  --restart-bg: #7d6f56;
+  --restart-bg-hover: #6f614a;
   --log-bg: #0f131a;
   --toast-bg: #1b2230;
 
@@ -178,6 +233,7 @@
   --toast-max-width: 420px;
   --toast-offset: 24px;
   --z-topbar: 10;
+  --z-dialog: 40;
   --z-toast: 50;
   --sites-border: #586881;
 
@@ -207,12 +263,53 @@
   --ok: #1e8e57;
   --page-glow: #a2a7b0;
   --topbar-bg: rgba(186, 189, 219, 0.9);
+  --info-bg: #354664;
+  --info-border: #a2bbeb;
+  /* Thème clair : un peu plus opaque, le contraste du fond est plus fort. */
+  --topbar-bg-alpha: 74%;
+  /* Dégradé vertical très proche du fond de page (#586881) : la barre se fond
+     dans l'arrière-plan, un peu plus claire en haut, un peu plus sombre en bas.
+     Les teintes restent translucides pour laisser jouer le flou. */
+  --topbar-bg-top: #62718a;
+  --topbar-bg-bottom: #4f5c72;
+  --topbar-bg-image: linear-gradient(
+    180deg,
+    color-mix(
+      in srgb,
+      var(--topbar-bg-top) var(--topbar-bg-alpha),
+      transparent
+    ),
+    color-mix(
+      in srgb,
+      var(--topbar-bg-bottom) var(--topbar-bg-alpha),
+      transparent
+    )
+  );
   --profilebar-bg: rgba(255, 255, 255, 0.82);
   --input-bg: #afbdd2;
   --field-text: #364359;
   --button-bg: #8494ac;
   --button-text: #364359;
   --button-hover-border: #b8c4d4;
+  --pill-bg: #8595ad;
+  --pill-text: #34354a;
+  --pill-border: #34354a;
+  --pill-bg-hover: #2f6fed;
+  --chip-bg: #8393ab;
+  --chip-text: #fdfdfe;
+  /* Identiques au thème sombre : le bouton « Activité » ne change pas de
+     couleur en basculant le thème. */
+  --activity-bg: #8997b9;
+  --activity-bg-hover: #7787ad;
+  --activity-bg-active: #4f8cff;
+  --activity-bg-active-hover: #2f6fed;
+  --activity-text: #ffffff;
+  --card-icon: #ffffff;
+  --credit-link-text: #ffffff;
+  --favorite-ring: #ffffff;
+  /* Identiques au thème sombre. */
+  --restart-bg: #7d6f56;
+  --restart-bg-hover: #6f614a;
   --log-bg: #586780;
   --toast-bg: #ffffff;
   --banner-text: #7a4a00;
@@ -234,6 +331,11 @@
 
 * { box-sizing: border-box; }
 
+/* La lueur d'arrière-plan déborde volontairement sur les côtés : `clip`
+   empêche une barre de défilement horizontale sans créer de conteneur de
+   défilement (le header collant reste collé). */
+html { overflow-x: clip; }
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -244,27 +346,65 @@ body {
 
 /* Lueur du header du manuel (ellipse très large), posée sur l'arrière-plan de
    la page : couche fixe, derrière le contenu (z-index négatif), sans capture
-   de clic. Les couleurs suivent le thème via --focus-ring. */
+   de clic. Déportée sur la gauche et animée très lentement (dérive + léger
+   agrandissement), coupée si le système demande moins d'animations. */
 body::before {
   content: "";
   position: fixed;
   top: calc(-1 * var(--page-glow-ellipse-offset));
-  left: 50%;
-  width: 100%;
+  left: var(--page-glow-ellipse-left);
+  width: var(--page-glow-ellipse-width);
   height: var(--page-glow-ellipse-height);
   transform: translateX(-50%);
+  /* Parallaxe : `translate` se compose avec le `transform` animé (les deux
+     propriétés s'additionnent au lieu de s'écraser). */
+  translate: 0 calc(var(--page-glow-scroll) * var(--page-glow-parallax) * -1);
   border-radius: 50%;
-  background: radial-gradient(closest-side, var(--page-glow-ellipse), transparent 72%);
+  background: radial-gradient(
+    closest-side,
+    var(--page-glow-ellipse),
+    transparent var(--page-glow-ellipse-stop)
+  );
   pointer-events: none;
   z-index: -1;
+  will-change: transform;
+  animation: page-glow-drift var(--page-glow-ellipse-duration) ease-in-out infinite;
+}
+
+@keyframes page-glow-drift {
+  0%,
+  100% {
+    transform: translateX(-50%) translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translateX(-50%)
+      translate3d(var(--page-glow-ellipse-drift), var(--page-glow-ellipse-drift-y), 0)
+      scale(var(--page-glow-ellipse-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+    translate: 0;
+  }
 }
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
-  background: var(--topbar-bg);
-  backdrop-filter: blur(var(--topbar-blur));
+  /* Verre dépoli : la teinte du header (personnalisable dans le backoffice)
+     devient translucide, et tout ce qui passe dessous est fortement flouté.
+     `background-image` est posé après le raccourci de couleur : le dégradé
+     d'un thème reste ainsi superposé à la teinte. */
+  background-color: color-mix(
+    in srgb,
+    var(--topbar-bg) var(--topbar-bg-alpha),
+    transparent
+  );
+  background-image: var(--topbar-bg-image);
+  backdrop-filter: blur(var(--topbar-blur)) saturate(var(--topbar-saturate));
   border-bottom: var(--border-width) solid var(--border);
 }
 .topbar-inner {
@@ -293,8 +433,6 @@ body::before {
   flex: 0 0 auto;
 }
 .brand-logo-light { display: none; }
-:root[data-theme="light"] .brand-logo-dark { display: none; }
-:root[data-theme="light"] .brand-logo-light { display: block; }
 .brand-text {
   position: relative;
   display: flex;
@@ -316,9 +454,10 @@ body::before {
 .brand-title span { display: block; }
 .brand-title .brand-name { font-size: var(--font-brand-name); }
 .brand-title .brand-search { font-weight: 700; }
-/* Thème clair : titre de marque en bleu ardoise foncé, lisible sur la barre
-   du haut, qui reste claire. */
-:root[data-theme="light"] .brand-title { color: #34354a; }
+/* Thème clair : la barre du haut est désormais proche du fond (dégradé bleu
+   ardoise), donc le titre de marque passe en blanc pour rester lisible
+   (contraste ≥ 4,5 sur les deux extrémités du dégradé). */
+:root[data-theme="light"] .brand-title { color: #ffffff; }
 /* Pastilles du header : « Aide » au centre, « Journal de débogage » à sa
    gauche et le bouton de thème à sa droite, posées à cheval sur le bas du
    header (moitié dans le header, moitié dans l'espace du contenu). */
@@ -349,11 +488,12 @@ body::before {
   width: max-content;
   padding: 4px calc(var(--space-label) * 1.5);
   border-radius: var(--radius-pill);
-  background: var(--button-bg);
-  color: var(--accent);
+  /* Pastilles du bandeau : couleurs propres, indépendantes des boutons. */
+  background: var(--pill-bg);
+  color: var(--pill-text);
   font-size: var(--font-small);
   text-decoration: none;
-  box-shadow: 0 0 0 var(--border-width) var(--border);
+  box-shadow: 0 0 0 var(--border-width) var(--pill-border);
   white-space: nowrap;
 }
 .topbar-pill {
@@ -361,29 +501,22 @@ body::before {
   font-size: var(--font-small);
   cursor: pointer;
 }
-/* Thème clair : pastilles du bandeau (Journal de débogage, Backoffice, Aide,
-   Thème), texte et contour en bleu ardoise foncé, comme le titre de marque.
-   L'état survolé et l'état actif gardent leur fond accentué. */
+/* Thème clair : texte et contour des pastilles (avant survol), comme le titre
+   de marque. Le survol garde son fond accentué. */
 :root[data-theme="light"] .help-link:not(:hover),
 :root[data-theme="light"] .topbar-pill:not(:hover) {
-  color: #34354a;
-  box-shadow: 0 0 0 var(--border-width) #34354a;
+  color: var(--pill-text);
+  box-shadow: 0 0 0 var(--border-width) var(--pill-border);
 }
-/* Le lien « Télécharger » utilise `hidden` : sans cette règle, le display
+/* Le bouton « Mise à jour » utilise `hidden` : sans cette règle, le display
    inline-flex des pastilles annulerait l'attribut. */
 .topbar-toggles [hidden] { display: none; }
 .help-link:hover,
 .topbar-pill:hover {
-  background: var(--accent);
+  background: var(--pill-bg-hover);
   color: var(--text-on-primary);
   text-decoration: none;
-  box-shadow: 0 0 0 var(--border-width) var(--accent);
-}
-/* Journal de débogage actif : pastille pleine. */
-#debug-toggle[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--text-on-primary);
-  box-shadow: 0 0 0 var(--border-width) var(--accent);
+  box-shadow: 0 0 0 var(--border-width) var(--pill-bg-hover);
 }
 
 .top-actions {
@@ -453,26 +586,28 @@ body::before {
   gap: var(--space-inline);
 }
 /* Bouton « Activité » : bleu ardoise quand le journal est fermé (état
-   inactif, texte blanc en graisse normale), bleu accent quand il est ouvert. */
+   inactif, texte blanc en graisse normale), bleu accent quand il est ouvert.
+   Couleurs dédiées : elles ne suivent pas `--accent`, pour rester identiques
+   dans les deux thèmes et indépendantes des autres réglages. */
 button.activity {
-  background: #8997b9;
-  border-color: #8997b9;
-  color: var(--text-on-primary);
+  background: var(--activity-bg);
+  border-color: var(--activity-bg);
+  color: var(--activity-text);
   font-weight: 400;
 }
 button.activity:hover {
-  background: #7787ad;
-  border-color: #7787ad;
+  background: var(--activity-bg-hover);
+  border-color: var(--activity-bg-hover);
 }
 button.activity[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-primary);
+  background: var(--activity-bg-active);
+  border-color: var(--activity-bg-active);
+  color: var(--activity-text);
   font-weight: 600;
 }
 button.activity[aria-pressed="true"]:hover {
-  background: var(--accent-2);
-  border-color: var(--accent-2);
+  background: var(--activity-bg-active-hover);
+  border-color: var(--activity-bg-active-hover);
 }
 button.activity:disabled,
 button.activity:disabled:hover {
@@ -775,6 +910,13 @@ form { display: grid; gap: var(--space-card); }
   padding: var(--card-padding);
 }
 .card h2 { margin: 0 0 var(--space-title); font-size: var(--font-h2); letter-spacing: var(--title-letter-spacing); }
+/* Pictos des blocs : même glyphe qu'un emoji, mais rendu « texte » (monochrome)
+   et coloré par --card-icon (blanc en thème clair, noir en thème sombre). */
+.card-icon {
+  color: var(--card-icon);
+  font-variant-emoji: text;
+  font-style: normal;
+}
 .card-head {
   display: flex;
   align-items: center;
@@ -799,8 +941,8 @@ form { display: grid; gap: var(--space-card); }
   gap: var(--cartouche-gap);
   margin: 0 0 var(--space-group);
   padding: var(--cartouche-padding);
-  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
-  border: var(--border-width) solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: var(--info-bg);
+  border: var(--border-width) solid var(--info-border);
   border-radius: var(--radius-sm);
   color: var(--text);
   font-size: var(--font-label);
@@ -973,11 +1115,12 @@ form { display: grid; gap: var(--space-card); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Profil favori courant : un simple filet accentué signale la sélection ;
-   le fond reste celui des autres boutons (survol et clic compris). La bordure
-   est complète et `!important` car le reset global force `border: 0`. */
+/* Profil favori courant : un simple filet signale la sélection ; le fond reste
+   celui des autres boutons (survol et clic compris). La bordure est complète et
+   `!important` car le reset global force `border: 0`. Le filet a sa propre
+   variable : modifier le bouton « Ajouter » ne le change pas. */
 .favorite-profiles button.current {
-  border: var(--border-width) solid var(--accent) !important;
+  border: var(--border-width) solid var(--favorite-ring) !important;
   font-weight: 600;
 }
 .favorite-profiles button.empty {
@@ -1187,8 +1330,8 @@ fieldset.field legend { padding: var(--legend-padding); color: var(--muted); fon
 }
 .keyword-tags[hidden] { display: none; }
 .keyword-tag {
-  color: var(--muted);
-  background: var(--button-bg);
+  color: var(--chip-text);
+  background: var(--chip-bg);
   border-radius: var(--radius-pill);
   padding: 3px 9px;
   font-size: var(--font-small);
@@ -1219,8 +1362,8 @@ fieldset.field legend { padding: var(--legend-padding); color: var(--muted); fon
 .keyword-group .keyword-tags { margin-bottom: 0; }
 .keyword-toggle {
   border: var(--border-width) dashed var(--border);
-  background: var(--button-bg);
-  color: var(--muted);
+  background: var(--chip-bg);
+  color: var(--chip-text);
   font: inherit;
   font-size: var(--font-small);
   border-radius: var(--radius-pill);
@@ -1339,16 +1482,17 @@ button.warning:hover {
   border-color: var(--warning-hover);
 }
 button.warning:disabled { opacity: 0.6; cursor: wait; }
-/* Couleur dédiée au bouton « Relancer le serveur ». */
+/* Bouton « Relancer le serveur » : variables dédiées, indépendantes de
+   --warning (utilisé par le bouton Favoris et les avertissements). */
 #restart-server.warning {
-  background: #7d6f56;
-  border-color: #7d6f56;
+  background: var(--restart-bg);
+  border-color: var(--restart-bg);
   color: var(--text-on-primary);
   font-weight: 400;
 }
 #restart-server.warning:hover {
-  background: #6f614a;
-  border-color: #6f614a;
+  background: var(--restart-bg-hover);
+  border-color: var(--restart-bg-hover);
 }
 button.danger {
   background: var(--danger-button-bg);
@@ -1836,7 +1980,7 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--button-bg);
-  color: var(--accent);
+  color: var(--credit-link-text);
   font-size: var(--font-small);
   font-weight: 600;
   text-decoration: none;
@@ -1898,3 +2042,73 @@ body.save-bar-visible .toast { bottom: calc(var(--toast-offset) + 64px); }
 fieldset.sites-fieldset {
   border: var(--border-width) solid var(--sites-border) !important;
 }
+
+/* --------------------------------------------------------------------------
+   Boîte de dialogue (sélection des profils à exporter)
+   -------------------------------------------------------------------------- */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--space-stack) * 1.5);
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(2px);
+}
+.dialog[hidden] { display: none; }
+.dialog-card {
+  width: min(560px, 100%);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  padding: var(--card-padding);
+  border-radius: var(--radius-card);
+  border: var(--border-width) solid var(--border);
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.dialog-card h2 { margin: 0; font-size: var(--font-h2); }
+.dialog-table-wrap {
+  overflow: auto;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.dialog-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-label);
+}
+.dialog-table th,
+.dialog-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: var(--border-width) solid var(--border);
+}
+.dialog-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--font-small);
+  font-weight: 600;
+  letter-spacing: var(--title-letter-spacing);
+  text-transform: uppercase;
+}
+.dialog-table tbody tr:last-child td { border-bottom: 0; }
+.dialog-table tbody tr:hover { background: var(--panel-2); }
+.dialog-check { width: 42px; }
+.dialog-table input[type="checkbox"] {
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+}
+

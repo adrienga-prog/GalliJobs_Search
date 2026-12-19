@@ -6,18 +6,21 @@ sont enregistrées dans un fichier commun à tous les profils, jamais versionné
 
     data/ui_theme.json
     {
-      "colors": {"--accent": "#ff7a00"},
-      "texts":  {"#run-now": "Lancer une collecte"}
+      "colors":       {"--bg": "#0b0c10"},   // thème sombre
+      "colors_light": {"--bg": "#586881"},   // thème clair
+      "texts":        {"#run-now": "Lancer une collecte"}
     }
 
-- colors : uniquement des variables CSS de web/style.css. Les valeurs par
-  défaut ne sont jamais enregistrées : la feuille de style reste la référence,
-  et « réinitialiser » suffit à revenir au thème d'origine ;
-- texts  : sélecteur CSS -> texte de remplacement (appliqué via textContent,
-  donc jamais interprété comme du HTML).
+- colors       : variables CSS du thème **sombre** (``:root`` de style.css) ;
+- colors_light : variables CSS du thème **clair**
+  (``:root[data-theme="light"]``), indépendantes des précédentes ;
+- texts        : sélecteur CSS -> texte de remplacement (appliqué via
+  textContent, donc jamais interprété comme du HTML).
 
-Une couleur ou un sélecteur invalide est refusé (ValueError) pour que le
-fichier enregistré reste toujours applicable par le navigateur.
+Les valeurs par défaut ne sont jamais enregistrées : la feuille de style reste
+la référence pour chaque thème, et « réinitialiser » suffit à revenir au thème
+d'origine. Une couleur ou un sélecteur invalide est refusé (ValueError) pour
+que le fichier enregistré reste toujours applicable par le navigateur.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ import config
 
 UI_THEME_FILE_NAME = "ui_theme.json"
 
+# Thèmes éditables séparément (clé de stockage, sélecteur CSS dans style.css).
+THEMES = ("dark", "light")
+
 # Variables proposées dans le backoffice : (nom CSS, libellé, groupe).
 COLOR_VARIABLES: tuple[tuple[str, str, str], ...] = (
     ("--bg", "Fond de page", "Surfaces"),
@@ -38,8 +44,14 @@ COLOR_VARIABLES: tuple[tuple[str, str, str], ...] = (
     ("--panel-2", "Cartes secondaires", "Surfaces"),
     ("--topbar-bg", "Barre du haut", "Surfaces"),
     ("--profilebar-bg", "Barre de profil", "Surfaces"),
+    ("--info-bg", "Cartouches d'info (ⓘ)", "Surfaces"),
     ("--input-bg", "Champs de saisie", "Surfaces"),
+    ("--pill-bg", "Pastilles du bandeau", "Surfaces"),
+    ("--chip-bg", "Puces de mots-clés", "Surfaces"),
     ("--button-bg", "Boutons", "Surfaces"),
+    ("--danger-button-bg", "Bouton rouge (Arrêter)", "Surfaces"),
+    ("--activity-bg", "Bouton Activité", "Surfaces"),
+    ("--restart-bg", "Bouton Relancer", "Surfaces"),
     ("--log-bg", "Journal", "Surfaces"),
     ("--toast-bg", "Notifications", "Surfaces"),
     ("--page-glow", "Halo de fond", "Surfaces"),
@@ -48,7 +60,22 @@ COLOR_VARIABLES: tuple[tuple[str, str, str], ...] = (
     ("--accent", "Accent (liens, focus)", "Textes"),
     ("--accent-2", "Accent foncé", "Textes"),
     ("--text-on-primary", "Texte sur fond accentué", "Textes"),
+    ("--pill-text", "Texte des pastilles", "Textes"),
+    ("--chip-text", "Texte des puces", "Textes"),
+    ("--activity-text", "Texte du bouton Activité", "Textes"),
+    ("--card-icon", "Pictos des blocs", "Textes"),
+    ("--credit-link-text", "Texte du lien « Voir le dépôt »", "Textes"),
+    ("--danger-button-text", "Texte du bouton rouge", "Textes"),
     ("--border", "Bordures", "Bordures"),
+    ("--pill-border", "Bordure des pastilles", "Bordures"),
+    ("--danger-button-border", "Bordure du bouton rouge", "Bordures"),
+    ("--pill-bg-hover", "Pastilles au survol", "États"),
+    ("--activity-bg-hover", "Bouton Activité au survol", "États"),
+    ("--restart-bg-hover", "Bouton Relancer au survol", "États"),
+    ("--activity-bg-active", "Bouton Activité ouvert", "États"),
+    ("--activity-bg-active-hover", "Bouton Activité ouvert, survol", "États"),
+    ("--favorite-ring", "Filet du profil favori", "Bordures"),
+    ("--danger-button-hover", "Bouton rouge au survol", "États"),
     ("--button-hover-border", "Bordure au survol", "Bordures"),
     ("--checkbox-border", "Bordure des cases", "Bordures"),
     ("--focus-ring", "Anneau de focus", "Bordures"),
@@ -80,6 +107,9 @@ MAX_SELECTOR_LENGTH = 200
 MAX_TEXT_LENGTH = 400
 
 _ROOT_BLOCK = re.compile(r"^:root\s*\{(?P<body>.*?)^\}", re.S | re.M)
+_LIGHT_BLOCK = re.compile(
+    r'^:root\[data-theme="light"\]\s*\{(?P<body>.*?)^\}', re.S | re.M
+)
 _DECLARATION = re.compile(r"^\s*(--[a-z0-9-]+)\s*:\s*(.+?);\s*$", re.M)
 
 FALLBACK_COLOR = "#000000"
@@ -105,25 +135,91 @@ def _css_root_block() -> str:
     return match.group("body") if match else ""
 
 
-def default_colors() -> dict[str, str]:
-    """Couleurs du thème sombre, lues dans la feuille de style."""
-    declarations = {
-        name: value.strip() for name, value in _DECLARATION.findall(_css_root_block())
-    }
-    return {name: declarations.get(name, FALLBACK_COLOR) for name in COLOR_NAMES}
+def _css_light_block() -> str:
+    """Contenu du bloc « :root[data-theme="light"] { … } » (vide si absent)."""
+    path = config.BASE_DIR / "web" / "style.css"
+    try:
+        css = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = _LIGHT_BLOCK.search(css)
+    return match.group("body") if match else ""
+
+
+def _declarations(block: str) -> dict[str, str]:
+    return {name: value.strip() for name, value in _DECLARATION.findall(block)}
+
+
+def default_colors(theme: str = "dark") -> dict[str, str]:
+    """Couleurs d'origine d'un thème, lues dans la feuille de style.
+
+    Le thème clair hérite du bloc « :root » pour les variables qu'il ne
+    redéfinit pas : sa valeur d'origine est donc celle du sombre.
+    """
+    dark = _declarations(_css_root_block())
+    values = dict(dark)
+    if theme == "light":
+        values.update(_declarations(_css_light_block()))
+    return {name: values.get(name, FALLBACK_COLOR) for name in COLOR_NAMES}
+
+
+def css_color_names() -> frozenset[str]:
+    """Variables de couleur déclarées dans style.css (thèmes sombre et clair).
+
+    Elles sont acceptées même si le backoffice ne les liste pas encore : une
+    variable ajoutée à la feuille de style est donc modifiable tout de suite,
+    sans redémarrer le serveur.
+    """
+    values = dict(_declarations(_css_root_block()))
+    for name, value in _declarations(_css_light_block()).items():
+        values.setdefault(name, value)
+    return frozenset(
+        name
+        for name, value in values.items()
+        if name.startswith("--")
+        and (valid_color(value) or value.strip().startswith("color-mix("))
+    )
+
+
+def known_color_names() -> frozenset[str]:
+    """Variables acceptées par l'enregistrement (interface + feuille de style)."""
+    return COLOR_NAMES_SET | css_color_names()
 
 
 def variables_payload() -> list[dict[str, str]]:
-    """Variables modifiables, avec leur valeur d'origine (pour le backoffice)."""
-    defaults = default_colors()
+    """Variables modifiables, avec leurs valeurs d'origine (pour le backoffice)."""
+    dark = default_colors("dark")
+    light = default_colors("light")
     return [
-        {"name": name, "label": label, "group": group, "default": defaults[name]}
+        {
+            "name": name,
+            "label": label,
+            "group": group,
+            "default": dark[name],
+            "default_light": light[name],
+        }
         for name, label, group in COLOR_VARIABLES
     ]
 
 
+def _filter_colors(
+    stored: object, allowed: frozenset[str] | None = None
+) -> dict[str, str]:
+    """Couleurs valides d'un jeu enregistré (nom connu et valeur acceptée)."""
+    colors: dict[str, str] = {}
+    if not isinstance(stored, dict):
+        return colors
+    names = allowed if allowed is not None else known_color_names()
+    for name, value in stored.items():
+        name = str(name).strip()
+        value = str(value).strip()
+        if name in names and valid_color(value):
+            colors[name] = value
+    return colors
+
+
 def load() -> dict[str, Any]:
-    """Personnalisation enregistrée, toujours sous la forme {colors, texts}."""
+    """Personnalisation enregistrée : {colors, colors_light, texts}."""
     raw: Any = None
     path = theme_path()
     if path.exists():
@@ -133,14 +229,9 @@ def load() -> dict[str, Any]:
             raw = None
     data = raw if isinstance(raw, dict) else {}
 
-    colors: dict[str, str] = {}
-    stored_colors = data.get("colors")
-    if isinstance(stored_colors, dict):
-        for name, value in stored_colors.items():
-            name = str(name).strip()
-            value = str(value).strip()
-            if name in COLOR_NAMES_SET and valid_color(value):
-                colors[name] = value
+    allowed = known_color_names()
+    colors = _filter_colors(data.get("colors"), allowed)
+    colors_light = _filter_colors(data.get("colors_light"), allowed)
 
     texts: dict[str, str] = {}
     stored_texts = data.get("texts")
@@ -151,7 +242,7 @@ def load() -> dict[str, Any]:
             if valid_selector(selector) and value and len(value) <= MAX_TEXT_LENGTH:
                 texts[selector] = value
 
-    return {"colors": colors, "texts": texts}
+    return {"colors": colors, "colors_light": colors_light, "texts": texts}
 
 
 def _write_json(path: Path, data: dict[str, Any]) -> None:
@@ -181,10 +272,13 @@ def valid_color(value: object) -> bool:
     return len(COLOR_NUMBER.findall(text)) >= MIN_COLOR_CHANNELS
 
 
-def clean_color(name: object, value: object) -> tuple[str, str]:
+def clean_color(
+    name: object, value: object, allowed: frozenset[str] | None = None
+) -> tuple[str, str]:
     """Valide une couleur et renvoie (nom, valeur) normalisés."""
     key = str(name).strip()
-    if key not in COLOR_NAMES_SET:
+    names = allowed if allowed is not None else known_color_names()
+    if key not in names:
         raise UIThemeError(f"Couleur non modifiable : {key or '(vide)'}.")
     color = str(value).strip()
     if not valid_color(color):
@@ -195,29 +289,45 @@ def clean_color(name: object, value: object) -> tuple[str, str]:
     return key, color
 
 
-def save(colors: object = None, texts: object = None) -> dict[str, Any]:
+def _clean_color_set(colors: object, theme: str) -> dict[str, str]:
+    """Jeu de couleurs validé, sans les valeurs égales au thème d'origine."""
+    if not isinstance(colors, dict):
+        raise UIThemeError("« colors » doit être un objet JSON.")
+    defaults = default_colors(theme)
+    allowed = known_color_names()
+    cleaned: dict[str, str] = {}
+    for name, value in colors.items():
+        key, color = clean_color(name, value, allowed)
+        # Une valeur identique au thème d'origine n'est pas stockée : la
+        # réinitialisation redevient un simple retrait de ligne.
+        if color.lower() == defaults.get(key, "").lower():
+            continue
+        cleaned[key] = color
+    return cleaned
+
+
+def save(
+    colors: object = None,
+    colors_light: object = None,
+    texts: object = None,
+) -> dict[str, Any]:
     """Enregistre la personnalisation et renvoie l'état public.
 
     Un paramètre à None laisse la partie correspondante inchangée ; un
-    dictionnaire vide l'efface. Lève UIThemeError (ValueError) si une valeur
-    est refusée : rien n'est alors écrit.
+    dictionnaire vide l'efface. « colors » concerne le thème sombre,
+    « colors_light » le thème clair : les deux jeux sont indépendants.
+    Lève UIThemeError (ValueError) si une valeur est refusée : rien n'est
+    alors écrit.
     """
     current = load()
     next_colors = dict(current["colors"])
+    next_light = dict(current["colors_light"])
     next_texts = dict(current["texts"])
 
     if colors is not None:
-        if not isinstance(colors, dict):
-            raise UIThemeError("« colors » doit être un objet JSON.")
-        defaults = default_colors()
-        next_colors = {}
-        for name, value in colors.items():
-            key, color = clean_color(name, value)
-            # Une valeur identique au thème d'origine n'est pas stockée : la
-            # réinitialisation redevient un simple retrait de ligne.
-            if color.lower() == defaults.get(key, "").lower():
-                continue
-            next_colors[key] = color
+        next_colors = _clean_color_set(colors, "dark")
+    if colors_light is not None:
+        next_light = _clean_color_set(colors_light, "light")
 
     if texts is not None:
         if not isinstance(texts, dict):
@@ -241,8 +351,8 @@ def save(colors: object = None, texts: object = None) -> dict[str, Any]:
                 )
             next_texts[key] = text
 
-    state = {"colors": next_colors, "texts": next_texts}
-    if next_colors or next_texts:
+    state = {"colors": next_colors, "colors_light": next_light, "texts": next_texts}
+    if next_colors or next_light or next_texts:
         _write_json(theme_path(), state)
     else:
         reset()
@@ -261,15 +371,18 @@ def reset() -> dict[str, Any]:
 def public_state() -> dict[str, Any]:
     """État destiné au backoffice et à la page des réglages.
 
-    « colors » et « texts » ne contiennent que les personnalisations : la page
-    peut donc les appliquer sans jamais geler les valeurs du thème.
+    « colors » (thème sombre) et « colors_light » (thème clair) ne contiennent
+    que les personnalisations : la page peut donc les appliquer sans jamais
+    geler les valeurs du thème.
     """
     saved = load()
     return {
         "colors": saved["colors"],
+        "colors_light": saved["colors_light"],
         "texts": saved["texts"],
-        "defaults": default_colors(),
+        "defaults": default_colors("dark"),
+        "defaults_light": default_colors("light"),
         "variables": variables_payload(),
-        "custom": bool(saved["colors"] or saved["texts"]),
+        "custom": bool(saved["colors"] or saved["colors_light"] or saved["texts"]),
         "file": str(theme_path()),
     }

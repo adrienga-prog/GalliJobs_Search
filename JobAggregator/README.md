@@ -70,6 +70,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.20` | console de mise à jour **réellement alimentée** (plus aucune redirection : le processus fils possède sa console) et notification **« Serveur démarré / redémarré »** avec la version au retour de la page |
 | `v1.3.21` | arrière-plan de la page principale : **lueur elliptique du header du manuel** (même dégradé, jeton `--page-glow-ellipse`, discret en thème clair), en couche fixe derrière le contenu |
 | `v1.3.22` | console de mise à jour garantie : le processus ouvre/réaffiche sa console et rebranche `stdout`/`stderr` sur `CONOUT$` ; pendant l'installation, la page affiche « Mise à jour X en cours » avec trois points qui clignotent à tour de rôle |
+| `v1.3.23` | backoffice repensé : couleurs **séparées sombre/clair**, clic sur une zone qui modifie la variable réelle (lue dans les règles CSS, états de survol inclus) et familles découplées (pastilles, puces de mots-clés, boutons, bouton rouge, Relancer, Activité, filet du favori) ; header en **verre dépoli** (flou 26 px) et dégradé discret en thème clair ; **export de plusieurs profils** par tableau de sélection ; parallaxe du halo d'arrière-plan ; pastille **Journal de débogage** unique qui télécharge le fichier ; **navigateur au choix** pour APEC/Jooble (navigateur par défaut, repli Edge/Chrome/Opera/Chromium/Firefox) avec étape facultative dans l'installateur ; pictos des blocs monochromes |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -163,8 +164,8 @@ JobAggregator/
 │
 ├── data/
 │   ├── geo_cache.json  # cache de géocodage partagé entre les profils
-│   ├── apec_browser_profile/ # profil Edge DataDome (créé à la 1re collecte)
-│   ├── jooble_browser_profile/ # profil Edge Jooble (Cloudflare)
+│   ├── apec_browser_profile/ # profil du navigateur APEC (DataDome)
+│   ├── jooble_browser_profile/ # profil du navigateur Jooble (Cloudflare)
 │   ├── apec_cookie.txt # cookie APEC du mode HTTP de secours (optionnel)
 │   ├── run_state.json # état de la dernière collecte (en cours, terminée, masquée)
 │   ├── run_summary.json # compteurs de la dernière collecte
@@ -214,9 +215,17 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
   Pour importer les données d'une installation
   existante, répondez **Oui** à la question d'import ou lancez l'installateur
   avec `-ImportData` (option `-NoData` pour forcer une installation propre).
+- **Navigateur pour APEC et Jooble** : à la fin de l'installation,
+  l'installateur vérifie qu'un navigateur est disponible (Edge, Chrome, Opera,
+  ou un build Playwright). S'il n'en trouve aucun, il propose d'installer
+  **Chromium pour Playwright** (environ 150 Mo, une seule fois ; réponse par
+  défaut Oui). Options : `-NoBrowser` pour ne jamais installer et
+  `-InstallBrowser` pour l'installer sans question (utile avec `-Silent`).
+  Un échec du téléchargement n'empêche pas l'installation : APEC et Jooble
+  sont simplement ignorés tant qu'aucun navigateur n'est présent.
 - **Installation détectée** : menu **Mettre à jour** / **Réparer** /
   **Désinstaller**. La désinstallation proposée par ce menu peut conserver une
-  sauvegarde des données (profils, historiques, webhook, profils Edge
+  sauvegarde des données (profils, historiques, webhook, profils de navigateur
   APEC/Jooble, cookie APEC) dans `Documents`.
 - **Désinstallation complète** : raccourci **Desinstaller GalliJobs Search**
   (icône rouge) sur le Bureau, menu Démarrer → **GalliJobs Search** →
@@ -244,10 +253,14 @@ Installation manuelle, dans VS Code avec un terminal positionné sur
 pip install -r requirements.txt
 ```
 
-Le mode APEC par défaut utilise **Playwright** avec **Microsoft Edge** (déjà
-installé sur Windows 10/11) : aucun téléchargement de navigateur
-supplémentaire n’est nécessaire. Si Edge est absent, installez-le ou passez
-APEC en mode HTTP avec `APEC_USE_BROWSER=0`.
+Le mode APEC par défaut utilise **Playwright** avec un **vrai navigateur** :
+en priorité le **navigateur par défaut de Windows** (celui qui ouvre
+l'interface), puis Edge, Chrome ou Opera s'ils sont installés (aucun
+téléchargement supplémentaire), sinon le Chromium ou le Firefox de Playwright
+(`playwright install chromium` ou `playwright install firefox`). Le choix est
+automatique (`browser_choice.py`) : si un navigateur ne démarre pas, le suivant
+est essayé. Sans aucun navigateur, passez APEC en mode HTTP avec
+`APEC_USE_BROWSER=0`.
 
 ## Tests
 
@@ -315,14 +328,15 @@ lisibles dans Excel.
 ## Journal de débogage
 
 Dans le **header de l’interface**, cliquez sur la pastille **Journal de
-débogage** (à gauche de **Aide**) : elle s’affiche en bleu et devient active.
-L’option est globale et persistante : elle s’applique au prochain lancement de
-la collecte (y compris les lancements planifiés).
+débogage** (à gauche de **Aide**) : elle télécharge le fichier tout de suite.
+Le journal est activé au besoin, et le fichier `galliJobs-debug.log` est créé
+s’il n’existe pas encore. L’option est globale et persistante : elle s’applique
+au prochain lancement de la collecte (y compris les lancements planifiés). La
+pastille ne reste plus allumée : seule l’infobulle rappelle l’état.
 
 - Les logs détaillés sont écrits dans `logs/debug.log`, en plus du journal
   habituel `logs/aggregator.log`.
-- Le bouton **Télécharger** du header permet de récupérer le fichier pour le
-  transmettre en cas de problème.
+- **Maj+clic** sur la pastille désactive le journal (diagnostic terminé).
 - Le mode debug active aussi les messages `DEBUG` des bibliothèques utilisées,
   notamment JobSpy. Il peut donc produire un fichier volumineux ; désactive-le
   après le diagnostic.
@@ -444,12 +458,18 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
 - `PROFILCULTURE_MAX_PAGES` : nombre maximum de pages de listes Profil
   Culture parcourues (la pagination s'arrête aussi à `HOURS_OLD`).
 - `APEC_API_URL` : endpoint de recherche APEC. Par défaut, APEC passe par
-  un **vrai Edge** piloté par Playwright (`APEC_USE_BROWSER`, activé) : le
+  un **vrai navigateur** piloté par Playwright (`APEC_USE_BROWSER`, activé) :
+  Edge, Chrome ou Opera installé, sinon Chromium ou Firefox de Playwright. Le
   cookie DataDome est lié à l'empreinte du navigateur, un cookie rejoué en
   HTTP est refusé. Le profil persistant `data/apec_browser_profile/` conserve
   le jeton entre les collectes ; supprimez-le pour repartir de zéro.
+  `APEC_BROWSER_CHANNEL` vaut `auto` : le navigateur **par défaut de Windows**
+  d'abord (celui qui ouvre l'interface), puis Edge, Chrome, Opera, Chromium et
+  Firefox. Forcez `msedge`, `chrome`, `opera`,
+  `chromium` ou `firefox` si besoin (ou la variable d'environnement du même
+  nom, prioritaire).
   `APEC_BROWSER_HEADLESS` doit rester `False` (DataDome bloque headless).
-  `APEC_BROWSER_SILENT` (activé) place la fenêtre Edge **hors de l'écran** :
+  `APEC_BROWSER_SILENT` (activé) **masque la fenêtre** du navigateur :
   la collecte reste silencieuse. Mettez-le à `False`, ou définissez
   `APEC_BROWSER_SILENT=0`, pour voir la fenêtre (captcha DataDome).
   `APEC_USE_BROWSER=0` (variable d'environnement) revient au mode HTTP avec
@@ -458,11 +478,12 @@ Valeurs **par défaut** : chaque profil peut les surcharger via
   `data/apec_cookie.txt` (commun à tous les profils) ou la variable
   d'environnement `APEC_COOKIE`, prioritaire sur le fichier.
 - `JOOBLE_BASE_URL`, `JOOBLE_BROWSER_PROFILE`, `JOOBLE_BROWSER_TIMEOUT` :
-  Jooble France via un vrai Edge et un profil persistant
-  (`data/jooble_browser_profile/`). La recherche utilise `REFERENCE_CITY`
-  comme lieu. `JOOBLE_BROWSER_HEADLESS`
+  Jooble France via un vrai navigateur et un profil persistant
+  (`data/jooble_browser_profile/`), choisi par `browser_choice.py`
+  (`JOOBLE_BROWSER_CHANNEL`, `auto` par défaut). La recherche utilise
+  `REFERENCE_CITY` comme lieu. `JOOBLE_BROWSER_HEADLESS`
   doit rester `False` (Cloudflare bloque headless). `JOOBLE_BROWSER_SILENT`
-  (activé) garde la fenêtre hors de l'écran ; `JOOBLE_BROWSER_SILENT=0`
+  (activé) masque la fenêtre ; `JOOBLE_BROWSER_SILENT=0`
   l'affiche (vérification Cloudflare).
 - `GALLIJOBS_BACKOFFICE_MAC` ou `data/backoffice_mac.txt` : adresse MAC de la
   machine autorisée pour le backoffice. Sans valeur, le backoffice est
@@ -580,9 +601,11 @@ Elle permet de régler :
   **vierge** (sans reprendre les termes, mots-clés ni le scoring du profil
   courant), le **renommer**, le supprimer (déplacé dans `data/profiles/.trash`)
   ou le marquer **Favoris**. Les boutons **Exporter** / **Importer**, en haut à
-  droite du bloc, enregistrent le profil courant (réglages et webhook Discord)
-  dans un fichier JSON, ou créent un profil depuis un tel fichier (nom suffixé
-  s'il existe déjà ; historique et CSV exclus). Un bouton **Actif/Inactif** permet de désactiver un
+  droite du bloc, permettent de choisir les profils à exporter dans un tableau
+  (une case par profil, « Tout sélectionner ») et d'enregistrer leurs réglages
+  et webhook Discord dans un fichier JSON (un fichier de profil seul, ou un
+  export groupé s'il y en a plusieurs), ou de créer les profils depuis un tel
+  fichier (nom suffixé s'il existe déjà ; historique et CSV exclus). Un bouton **Actif/Inactif** permet de désactiver un
   profil : il est alors exclu de « tous les profils » et sa tâche planifiée est
   supprimée ; son bouton passe en orange **Inactif**. Chaque profil garde ses
   propres réglages, son historique et son webhook ; les **quatre premiers
@@ -732,16 +755,30 @@ Deux boutons de la barre d'outils activent la sélection directe dans l'aperçu 
   panneau affiche les couleurs réellement appliquées — fond, dégradé, texte,
   bordure, contour — avec leur valeur (`#161a22`, `rgba(…)`) et la ou les
   **variables du thème** qui les produisent (`--panel`, `--panel-2`, `--text`…).
-  Le sélecteur de couleur et le champ texte modifient la variable choisie en
-  direct : l'aperçu et la liste **Couleurs** suivent immédiatement. Une couleur
-  codée en dur dans `style.css` est signalée comme telle (aucune variable).
+  Un seul champ par couleur suffit à la changer : la ou les variables qui la
+  portent sont mises à jour, donc **toutes leurs utilisations** suivent au même
+  moment (toutes les cartes, tous les boutons…), et pas seulement la zone
+  cliquée. Quand la teinte ne suffit pas à retrouver la variable (mélange,
+  arrondi, autre thème), elle est lue directement dans les règles CSS ; une
+  couleur vraiment fixe affiche un bouton **Recharger** (F5). Une variable de
+  couleur ajoutée à `style.css` est modifiable même si la liste ne la montre pas
+  encore.
 - **Couleurs** : la liste complète des variables (fond, cartes, textes,
-  accent, bordures, états…) reste disponible pour tout régler d'un coup ; `↺`
-  remet la valeur d'origine. Les couleurs choisies s'appliquent aux deux
-  thèmes (sombre et clair).
+  accent, bordures, états, cartouches d'info, pastilles du bandeau, boutons,
+  bouton rouge…) reste disponible pour tout régler d'un coup ; `↺` remet la
+  valeur d'origine. Chaque famille a ses propres variables : les pastilles du
+  bandeau (Aide, Backoffice…), les puces de mots-clés, les boutons, le bouton
+  « Activité », les pictos des blocs et le filet du profil favori ne sont pas
+  liés entre eux, ni au bouton « Arrêter », même lorsqu'ils partagent la même
+  teinte. Le menu **Thème** (Sombre /
+  Clair) de la barre d'outils choisit le thème affiché dans l'aperçu : c'est
+  aussi celui que la liste édite. Les deux thèmes ont ainsi des couleurs
+  **indépendantes** (le clair garde les siennes quand vous modifiez le sombre,
+  et réciproquement).
 - **Enregistrer** écrit `data/ui_theme.json` (commun à tous les profils, ignoré
-  par Git) puis recharge l'aperçu ; **Réinitialiser tout** efface le fichier et
-  retrouve le thème d'origine.
+  par Git) puis recharge l'aperçu : `colors` contient les couleurs du thème
+  sombre, `colors_light` celles du thème clair. **Réinitialiser tout** efface
+  le fichier et retrouve le thème d'origine.
 
 Rien n'est envoyé sur le réseau : l'API (`GET/POST /api/ui`,
 `POST /api/ui/reset`) reste locale. La page des réglages applique `/api/ui` au
@@ -1071,9 +1108,12 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   `/cms/webservices/rechercheOffre`, tri par date. Cette API est protégée par
   **DataDome** : le cookie `datadome` est lié à l'IP et à l'empreinte TLS/HTTP
   du navigateur, donc un cookie rejoué depuis `requests`/`curl_cffi` est
-  refusé (`403`). GalliJobs ouvre donc par défaut un **Edge silencieux**
-  via Playwright : la fenêtre est placée **hors de l'écran** (le navigateur
-  reste un vrai Edge, non détecté comme headless) et exécute la requête dans
+  refusé (`403`). GalliJobs ouvre donc par défaut un **navigateur silencieux**
+  via Playwright (le navigateur par défaut de Windows, sinon Edge, Chrome ou
+  Opera installé ; sinon Chromium ou Firefox
+  avec `playwright install chromium`/`firefox`) : la fenêtre est **masquée**
+  (le navigateur reste un vrai navigateur, non détecté comme headless) et
+  exécute la requête dans
   le contexte JavaScript de la page ; la recherche aboutit et le cookie
   DataDome est conservé dans `data/apec_browser_profile/`. Si un captcha
   apparaît, relancez avec `APEC_BROWSER_SILENT=0` pour afficher la fenêtre et
@@ -1081,13 +1121,14 @@ erreur 429 (limite Discord) est retentée une fois automatiquement.
   l'API est tronquée (environ 283 caractères) ; la fiche détaillée reste
   protégée par DataDome et n'est pas contournée. Le mode HTTP/cookie reste
   disponible avec `APEC_USE_BROWSER=0`.
-  Si Edge ne démarre pas parce qu'un processus du profil est resté ouvert,
-  GalliJobs ferme ces processus et **réessaie une fois** avant de basculer sur
-  le repli HTTP (même reprise pour Jooble).
+  Si le navigateur ne démarre pas parce qu'un processus du profil est resté
+  ouvert, GalliJobs ferme ces processus et **réessaie une fois** ; d'autres
+  navigateurs sont essayés avant de basculer sur le repli HTTP (même reprise
+  pour Jooble).
 - **Jooble (`jooble`)** : recherche sur `fr.jooble.org` en utilisant
   `REFERENCE_CITY` comme lieu. Le site est protégé par **Cloudflare** :
-  GalliJobs ouvre un **Edge silencieux** via Playwright (fenêtre hors écran)
-  et lit les
+  GalliJobs ouvre un **navigateur silencieux** via Playwright (fenêtre
+  masquée) et lit les
   cartes de résultats ; le profil `data/jooble_browser_profile/` conserve la
   validation Cloudflare. Les descriptions
   correspondent à l'extrait affiché par Jooble dans les résultats.
@@ -1104,10 +1145,12 @@ déduplication, filtres métier, filtre de distance, scoring, historique et
 Discord.
 
 ### Limites et pannes
-- **APEC / DataDome** : par défaut GalliJobs utilise Edge (Playwright) pour
-  obtenir un cookie DataDome valide et interroger l'API. La fenêtre Edge est
-  placée **hors de l'écran** (collecte silencieuse) ; ne fermez pas le
-  processus Edge pendant la collecte. Si APEC est bloqué :
+- **APEC / DataDome** : par défaut GalliJobs utilise un vrai navigateur
+  (le navigateur par défaut de Windows, sinon Edge, Chrome, Opera, Chromium ou
+  Firefox via Playwright) pour
+  obtenir un cookie DataDome valide et interroger l'API. La fenêtre est
+  **masquée** (collecte silencieuse) ; ne fermez pas le
+  processus du navigateur pendant la collecte. Si APEC est bloqué :
   1. relancez la collecte avec `APEC_BROWSER_SILENT=0` : la fenêtre s'affiche,
      validez le captcha si nécessaire, puis relancez normalement ;
   2. relancez la collecte : le profil `data/apec_browser_profile/` conserve
@@ -1119,15 +1162,16 @@ Discord.
   4. en dernier recours, décochez APEC : les autres sources continuent.
   Les échecs APEC sont aussi repris dans le **Journal d'activité** du profil
   (bas des réglages) avec le message complet et les actions utiles.
-  La collecte planifiée doit tourner dans une session Windows ouverte : Edge
-  ne peut pas démarrer dans une session déconnectée, APEC est alors ignoré.
+  La collecte planifiée doit tourner dans une session Windows ouverte : un
+  navigateur ne peut pas démarrer dans une session déconnectée, APEC est alors
+  ignoré.
   Le cookie manuel n'est jamais écrit dans `settings.json` ni affiché dans
   les logs.
 - **WTTJ** : les identifiants Algolia sont publics mais peuvent être
   renouvelés par le site ; en cas d'erreur 401/403, mettez à jour
   `WTTJ_ALGOLIA_APP_ID` / `WTTJ_ALGOLIA_API_KEY`.
 - **Jooble / Cloudflare** : Jooble est protégé par Cloudflare et nécessite
-  un vrai Edge (pas headless), affiché hors écran par défaut. Si la
+  un vrai navigateur (pas headless), masqué par défaut. Si la
   vérification de sécurité persiste, relancez avec
   `JOOBLE_BROWSER_SILENT=0`, validez-la, puis relancez ; supprimez
   `data/jooble_browser_profile/` pour repartir d'un profil vierge. La source
@@ -1293,7 +1337,8 @@ ne la relance pas. Chaque collecte envoie automatiquement sur Discord.
   d'activité regroupe les messages d'un même site en **une seule ligne** par
   passage, tout en conservant le détail brut de JobSpy. Réessayez plus tard
   ou configurez `PROXIES` si le blocage persiste.
-- APEC est protégé par DataDome : le mode navigateur Edge (par défaut) est
-  nécessaire. Si Edge/Playwright ne démarre pas, la source est ignorée pour
+- APEC est protégé par DataDome : le mode navigateur (par défaut) est
+  nécessaire, avec Edge, Chrome, Opera, Chromium ou Firefox. Si aucun
+  navigateur ne démarre, la source est ignorée pour
   le run et le log indique la cause ; les autres sources continuent. Voir
   « APEC / DataDome ».

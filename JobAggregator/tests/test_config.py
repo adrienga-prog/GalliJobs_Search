@@ -233,6 +233,14 @@ class GeoExclusionSettingsTests(unittest.TestCase):
         self.assertIn('id="theme-toggle"', html)
         self.assertNotIn('id="theme-select"', html)
         self.assertNotIn('id="debug-log"', html)
+        # Une seule pastille pour le journal : elle télécharge le fichier, la
+        # pastille « Télécharger » séparée n'existe plus.
+        self.assertNotIn('id="debug-download"', html)
+        self.assertNotIn(">Télécharger</a>", html)
+        # Plus d'état pressé : la pastille ne reste pas allumée après le clic.
+        start = html.index('id="debug-toggle"')
+        tag = html[html.rindex("<button", 0, start):html.index(">", start)]
+        self.assertNotIn("aria-pressed", tag)
         self.assertLess(
             html.index('id="debug-toggle"'), html.index('class="help-link"')
         )

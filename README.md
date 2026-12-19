@@ -129,10 +129,12 @@ adapter ou à supprimer.
 
 - **+ Nouveau** : crée un profil vierge.
 - **Favoris** : accès rapide depuis le haut de la page.
-- **Exporter / Importer** : enregistre le profil courant (réglages et webhook
-  Discord) dans un fichier JSON, ou crée un profil à partir d'un fichier
-  exporté (nom suffixé si le profil existe déjà). L'historique, les CSV et le
-  cookie APEC ne sont pas inclus.
+- **Exporter / Importer** : **Exporter** ouvre un tableau des profils (une case
+  à cocher par profil, avec « Tout sélectionner ») et enregistre dans un fichier
+  JSON les réglages et le webhook Discord des profils cochés (un seul profil =
+  un fichier de profil ; plusieurs = un export groupé, réimportable tel quel) ;
+  **Importer** crée les profils depuis un tel fichier (nom suffixé si le profil
+  existe déjà). L'historique, les CSV et le cookie APEC ne sont pas inclus.
 - **Supprimer** : déplace le profil dans `data/profiles/.trash` (il peut être
   récupéré).
 - **Actif / Inactif** : un profil inactif est exclu de « tous les profils » et
@@ -234,9 +236,11 @@ sans webhook, la collecte continue sans envoi.
 - **Journal d'activité** (en bas des réglages) : propre au profil, 500 dernières
   entrées (annonces, envois Discord, erreurs). Cliquez sur une ligne pour le
   détail ; **Supprimer (ce journal)** vide le profil courant.
-- **Journal de débogage** (pastille en haut) : un clic **ouvre le fichier et
-  son dossier** (fenêtres réutilisées, le fichier est rechargé s'il a changé) ;
-  **Maj+clic** désactive le journal. Messages détaillés dans `logs/debug.log`.
+- **Journal de débogage** (pastille en haut) : un clic **télécharge le fichier**
+  (`galliJobs-debug.log`) : le journal est activé au besoin et le fichier est
+  créé s'il n'existe pas encore. La pastille ne reste pas allumée, l'infobulle
+  rappelle l'état ; **Maj+clic** désactive le journal. Messages détaillés dans
+  `logs/debug.log`.
 
 ## Backoffice
 
@@ -247,8 +251,12 @@ l'édition à droite.
   texte, puis **Appliquer**.
 - **🎨 Couleur** : cliquez sur une zone pour voir les couleurs et les variables
   appliquées, puis changez-les en direct.
-- **Enregistrer** écrit `data/ui_theme.json` ; **Réinitialiser tout** retrouve
-  l'interface d'origine.
+- **Thème** : le menu **Sombre / Clair** choisit le thème affiché dans l'aperçu
+  **et** celui que vous éditez : les deux thèmes ont leurs propres couleurs,
+  indépendantes (par exemple un fond sombre et un fond clair très différents).
+- **Enregistrer** écrit `data/ui_theme.json` (`colors` pour le sombre,
+  `colors_light` pour le clair) ; **Réinitialiser tout** retrouve l'interface
+  d'origine.
 - **Accès réservé** : le backoffice et l'enregistrement du thème ne répondent
   qu'à l'appareil dont une carte réseau porte l'adresse MAC autorisée. Depuis
   toute autre machine, la pastille **Backoffice** n'apparaît pas dans le bandeau

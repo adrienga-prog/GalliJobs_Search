@@ -39,6 +39,30 @@
       });
     })();
   </script>
+  <script>
+    // Parallaxe du halo d'arrière-plan : mêmes jetons que la page des réglages
+    // (--page-glow-scroll est relu par style.css, aucun script partagé ici).
+    (() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      let frame = 0;
+      const apply = () => {
+        frame = 0;
+        const limit = window.innerHeight;
+        const progress = limit > 0 ? Math.min(1, window.scrollY / limit) : 0;
+        document.documentElement.style.setProperty(
+          "--page-glow-scroll",
+          progress.toFixed(4)
+        );
+      };
+      const request = () => {
+        if (frame) return;
+        frame = window.requestAnimationFrame(apply);
+      };
+      window.addEventListener("scroll", request, { passive: true });
+      window.addEventListener("resize", request);
+      apply();
+    })();
+  </script>
   <link rel="icon" type="image/png" sizes="64x64" href="../Img/Favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -144,7 +168,14 @@
       <ul>
         <li><strong>Windows 10 ou 11</strong> et une connexion Internet ;</li>
         <li><strong>Python 3.10 ou plus récent</strong> : s’il est absent, l’installateur propose de l’installer.</li>
+        <li><strong>Un navigateur</strong> pour les sources APEC et Jooble (protégées anti-robot) : c’est le navigateur par défaut de Windows qui sert en priorité, sinon Microsoft Edge, Google Chrome ou Opera déjà installé ; à défaut, Chromium ou Firefox s’ajoutent avec <code>playwright install chromium</code> (ou <code>playwright install firefox</code>). Le navigateur est choisi automatiquement, sa fenêtre reste masquée pendant la collecte.</li>
       </ul>
+      <p>
+        Si aucun navigateur n’est trouvé, l’installateur propose d’installer
+        <strong>Chromium pour Playwright</strong> (environ 150 Mo, une seule
+        fois) : répondez <strong>Oui</strong> pour qu’APEC et Jooble
+        fonctionnent dès la première collecte.
+      </p>
 
       <h3>Télécharger depuis GitHub</h3>
       <ol>
@@ -221,7 +252,7 @@
       </p>
       <ul>
         <li><strong>+ Nouveau</strong> : crée un profil vierge ; <strong>Favoris</strong> : accès rapide depuis le haut de la page.</li>
-        <li><strong>Exporter / Importer</strong> : fichier JSON du profil courant (réglages et webhook Discord) ; l’import crée un profil, suffixé si le nom existe déjà. L’historique et les CSV ne sont pas inclus.</li>
+        <li><strong>Exporter / Importer</strong> : l’export ouvre un tableau des profils (une case à cocher par profil, avec « Tout sélectionner ») et enregistre en JSON les réglages et le webhook Discord des profils cochés — un fichier de profil seul, ou un export groupé s’il y en a plusieurs ; l’import crée les profils depuis un tel fichier (suffixé si le nom existe déjà). L’historique et les CSV ne sont pas inclus.</li>
         <li><strong>Supprimer</strong> : déplace le profil dans <code>data/profiles/.trash</code> (il peut être récupéré).</li>
         <li><strong>Actif / Inactif</strong> : un profil inactif est exclu de « tous les profils » et sa tâche planifiée est supprimée.</li>
       </ul>
@@ -329,7 +360,7 @@
       <h2>Journaux</h2>
       <ul>
         <li><strong>Journal d’activité</strong> (en bas des réglages) : propre au profil, 500 dernières entrées (annonces, envois Discord, erreurs). Cliquez sur une ligne pour le détail ; <strong>Supprimer (ce journal)</strong> vide le profil courant.</li>
-        <li><strong>Journal de débogage</strong> (pastille en haut) : messages détaillés dans <code>logs/debug.log</code>, à désactiver après le diagnostic.</li>
+        <li><strong>Journal de débogage</strong> (pastille en haut) : le clic télécharge <code>logs/debug.log</code> (journal activé au besoin) ; Maj+clic le désactive après le diagnostic.</li>
       </ul>
     </section>
 

@@ -16,19 +16,35 @@
   </script>
   <script>
     // Applique les couleurs personnalisées (backoffice /admin) avant le premier
-    // rendu ; la liste complète est rafraîchie depuis /api/ui par app.js.
+    // rendu. Deux jeux indépendants : sombre (":root") et clair
+    // (":root[data-theme=light]") ; app.js rafraîchit depuis /api/ui.
     (() => {
       try {
         const stored = JSON.parse(
           localStorage.getItem("galliJobsUiTheme") || "null"
         );
-        const colors = (stored && stored.colors) || {};
-        Object.keys(colors).forEach((name) => {
-          const value = colors[name];
-          if (name.startsWith("--") && typeof value === "string" && value) {
-            document.documentElement.style.setProperty(name, value);
-          }
-        });
+        if (!stored) return;
+        const declaration = (colors) =>
+          Object.keys(colors || {})
+            .filter(
+              (name) =>
+                name.startsWith("--") &&
+                typeof colors[name] === "string" &&
+                colors[name].trim()
+            )
+            .map((name) => `  ${name}: ${colors[name].trim()};`)
+            .join("\n");
+        const blocks = [
+          [":root", declaration(stored.colors)],
+          [':root[data-theme="light"]', declaration(stored.colors_light)],
+        ].filter(([, body]) => body);
+        if (!blocks.length) return;
+        const style = document.createElement("style");
+        style.id = "ui-theme-colors";
+        style.textContent = blocks
+          .map(([selector, body]) => `${selector} {\n${body}\n}`)
+          .join("\n");
+        document.head.appendChild(style);
       } catch (error) {
         // Personnalisation illisible : thème d'origine.
       }
@@ -65,8 +81,7 @@
     </div>
     <div class="topbar-toggles">
       <div class="topbar-toggle-side">
-        <a id="debug-download" class="topbar-pill" href="/debug.log" download title="Télécharger le journal de débogage" hidden>Télécharger</a>
-        <button id="debug-toggle" class="topbar-pill" type="button" aria-pressed="false" title="Écrit un journal détaillé dans logs/debug.log">Journal de débogage</button>
+        <button id="debug-toggle" class="topbar-pill" type="button" title="Télécharger le journal de débogage (logs/debug.log). Maj+clic : désactiver le journal.">Journal de débogage</button>
         <a id="backoffice-link" class="topbar-pill" href="/admin" title="Backoffice : modifier les textes et les couleurs de cette page">Backoffice</a>
         <button id="update-check" class="topbar-pill" type="button" title="Vérifier les mises à jour">Mise à jour</button>
       </div>
@@ -94,7 +109,7 @@
     <div class="profile-schedule">
       <section class="card profile-card">
         <div class="card-head">
-          <h2>👤 Profil</h2>
+          <h2><span class="card-icon" aria-hidden="true">👤&#xFE0E;</span> Profil</h2>
           <div class="inline-actions">
             <button id="profile-export" type="button" title="Exporter ce profil (réglages et webhook Discord) dans un fichier JSON">Exporter</button>
             <button id="profile-import" type="button" title="Créer un profil à partir d'un fichier exporté">Importer</button>
@@ -121,7 +136,7 @@
       </section>
 
       <section id="schedule-card" class="card">
-        <h2>🗓️ Fréquence</h2>
+        <h2><span class="card-icon" aria-hidden="true">🗓&#xFE0E;</span> Fréquence</h2>
         <label class="field schedule-frequency-label" id="schedule-frequency-label" for="schedule-interval">
           <span>Fréquence de collecte (<span id="schedule-current-profile">—</span>) : <strong><span id="schedule-current-frequency">—</span></strong></span>
         </label>
@@ -141,7 +156,7 @@
 
     <section id="run-panel" class="card run-panel" hidden>
       <div class="run-head">
-        <h2>▶️ Activité serveur</h2>
+        <h2><span class="card-icon" aria-hidden="true">▶&#xFE0E;</span> Activité serveur</h2>
         <div
           id="run-spinner"
           class="run-spinner"
@@ -168,7 +183,7 @@
     <form id="settings" onsubmit="return false;">
       <section class="card">
         <div class="card-head">
-          <h2>🔎 Recherche</h2>
+          <h2><span class="card-icon" aria-hidden="true">🔎&#xFE0E;</span> Recherche</h2>
           <button type="button" class="cartouche-toggle" data-cartouche-toggle="recherche" aria-controls="cartouche-recherche" aria-expanded="false" aria-label="Afficher l'explication de la recherche" title="Afficher l'explication" hidden>ⓘ</button>
         </div>
         <aside class="cartouche" id="cartouche-recherche" data-cartouche="recherche" aria-label="Explication de la recherche">
@@ -269,7 +284,7 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>🧹 Filtre de pertinence</h2>
+          <h2><span class="card-icon" aria-hidden="true">✂&#xFE0E;</span> Filtre de pertinence</h2>
           <div class="inline-actions">
             <button type="button" id="generate-keywords">Générer les mots-clés</button>
             <button type="button" class="cartouche-toggle" data-cartouche-toggle="pertinence" aria-controls="cartouche-pertinence" aria-expanded="false" aria-label="Afficher l'explication du filtre de pertinence" title="Afficher l'explication" hidden>ⓘ</button>
@@ -315,7 +330,7 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>🎯 Scoring</h2>
+          <h2><span class="card-icon" aria-hidden="true">🎯&#xFE0E;</span> Scoring</h2>
           <div class="inline-actions">
             <button type="button" id="generate-scoring">Générer un scoring</button>
             <button type="button" class="cartouche-toggle" data-cartouche-toggle="scoring" aria-controls="cartouche-scoring" aria-expanded="false" aria-label="Afficher l'explication du scoring" title="Afficher l'explication" hidden>ⓘ</button>
@@ -364,7 +379,7 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>💬 Discord</h2>
+          <h2><span class="card-icon" aria-hidden="true">💬&#xFE0E;</span> Discord</h2>
           <button type="button" class="cartouche-toggle" data-cartouche-toggle="discord" aria-controls="cartouche-discord" aria-expanded="false" aria-label="Afficher l'explication de Discord" title="Afficher l'explication" hidden>ⓘ</button>
         </div>
         <aside class="cartouche" id="cartouche-discord" data-cartouche="discord" aria-label="Explication de Discord">
@@ -399,7 +414,7 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>🗂️ Historique</h2>
+          <h2><span class="card-icon" aria-hidden="true">🗂&#xFE0E;</span> Historique</h2>
           <div class="inline-actions">
             <button type="button" id="reset-seen" class="danger">Supprimer l'historique (profil actuel)</button>
             <button type="button" id="reset-seen-all" class="danger">Supprimer l'historique (tous les profils)</button>
@@ -443,7 +458,7 @@
       </section>
       <section class="card activity-card">
         <div class="card-head">
-          <h2>📋 Journal d'activité</h2>
+          <h2><span class="card-icon" aria-hidden="true">📋&#xFE0E;</span> Journal d'activité</h2>
           <div class="inline-actions">
             <span id="activity-count" class="badge">…</span>
             <button type="button" id="activity-refresh">Rafraîchir</button>
@@ -514,6 +529,30 @@
       <button type="button" id="activity-bubble-close" class="activity-bubble-close" aria-label="Fermer le détail">×</button>
     </div>
     <pre id="activity-bubble-details"></pre>
+  </div>
+
+  <div id="export-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-dialog-title" hidden>
+    <div class="dialog-card">
+      <h2 id="export-dialog-title">Exporter des profils</h2>
+      <p class="hint">Cochez les profils à inclure : réglages et webhook Discord (ni historique, ni CSV).</p>
+      <div class="dialog-table-wrap">
+        <table class="dialog-table">
+          <thead>
+            <tr>
+              <th class="dialog-check"><input id="export-all" type="checkbox" aria-label="Tout sélectionner"></th>
+              <th>Profil</th>
+              <th>État</th>
+            </tr>
+          </thead>
+          <tbody id="export-rows"></tbody>
+        </table>
+      </div>
+      <p id="export-summary" class="hint" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="export-cancel" type="button">Annuler</button>
+        <button id="export-confirm" class="primary" type="button">Exporter</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status"></div>

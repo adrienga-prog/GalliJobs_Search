@@ -164,21 +164,67 @@ class ProfileTransferTests(unittest.TestCase):
         self.assertEqual(exported["settings"], self.settings)
         self.assertEqual(exported["webhook_url"], WEBHOOK)
 
+    def test_import_profiles_accepts_a_group_file(self) -> None:
+        """Un fichier d'export groupé crée tous ses profils."""
+        first = self._bundle()
+        second = self._bundle()
+        second["profile"] = "exemple-3"
+
+        created, errors = webapp.import_profiles(
+            {
+                "format": "gallijobs-profiles",
+                "version": 1,
+                "profiles": [first, second],
+            }
+        )
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(created), 2)
+        self.assertNotEqual(created[0], created[1])
+        names = {path.name for path in config.PROFILES_DIR.iterdir()}
+        self.assertTrue(set(created).issubset(names))
+
+    def test_import_profiles_accepts_a_bare_list(self) -> None:
+        created, errors = webapp.import_profiles([self._bundle()])
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(created), 1)
+
+    def test_import_profiles_keeps_going_after_a_bad_bundle(self) -> None:
+        created, errors = webapp.import_profiles(
+            [self._bundle(), {"format": "autre", "version": 1, "settings": {}}]
+        )
+
+        self.assertEqual(len(created), 1)
+        self.assertTrue(errors)
+
 
 class ProfileTransferUiTests(unittest.TestCase):
-    """Les boutons Exporter/Importer sont présents et câblés."""
+    """Les boutons Exporter/Importer et la boîte de sélection sont câblés."""
 
     def test_buttons_are_wired(self) -> None:
         root = Path(__file__).resolve().parents[1]
         html = (root / "web" / "settings.html").read_text(encoding="utf-8")
         script = (root / "web" / "app.js").read_text(encoding="utf-8")
 
-        for element_id in ("profile-export", "profile-import"):
+        for element_id in (
+            "profile-export",
+            "profile-import",
+            "export-dialog",
+            "export-all",
+            "export-rows",
+            "export-summary",
+            "export-cancel",
+            "export-confirm",
+        ):
             self.assertIn(f'id="{element_id}"', html)
             self.assertIn(f'$("{element_id}")', script)
         self.assertIn('id="profile-import-file"', html)
         self.assertIn("/api/profiles/export", script)
         self.assertIn("/api/profiles/import", script)
+        # Export multiple : une requête, une ligne par profil sélectionné.
+        self.assertIn("openExportDialog", script)
+        self.assertIn("names=", script)
 
 
 if __name__ == "__main__":
