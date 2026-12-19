@@ -90,6 +90,24 @@ class InstallerLayoutTests(unittest.TestCase):
         )
         self.assertIn("$inPlace -and -not $isGitCheckout", wrapper)
 
+    def test_shortcuts_are_removed_everywhere(self) -> None:
+        """Bureau utilisateur, Bureau public, menus et barre des taches."""
+        installer = (INSTALLER_DIR / "GalliJobs_Search_INSTALL.ps1").read_text(
+            encoding="utf-8"
+        )
+        for location in (
+            'GetFolderPath("Desktop")',
+            'GetFolderPath("CommonDesktopDirectory")',
+            'GetFolderPath("Programs")',
+            'GetFolderPath("CommonPrograms")',
+            "User Pinned",
+        ):
+            self.assertIn(location, installer)
+        self.assertIn('"GalliJobs*.lnk"', installer)
+        self.assertIn('"Desinstaller GalliJobs*.lnk"', installer)
+        # Le bilan ne ment pas : ce qui reste est signale.
+        self.assertIn("Raccourci restant", installer)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $script:Product = "GalliJobs Search"
-$script:Version = "1.3.16"
+$script:Version = "1.3.17"
 # Les scripts de gestion vivent dans installer/ ; le projet (JobAggregator) est
 # dans le dossier parent. Un script place a la racine du projet reste accepte
 # (installations existantes, copies anciennes du depot).
@@ -803,16 +803,59 @@ function New-AppShortcuts {
 }
 
 function Remove-AppShortcuts {
-    $paths = Get-ShortcutPaths
-    foreach ($shortcut in @($paths.DesktopApp, $paths.DesktopUninstall)) {
-        if (Test-Path -LiteralPath $shortcut) {
-            Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
+    # Tous les emplacements possibles : profil courant, Bureau public, menus
+    # Demarrer utilisateur et commun, barre des taches epinglee. Une ancienne
+    # installation, un autre profil ou un Bureau redirige (OneDrive) peut avoir
+    # laisse ses raccourcis ailleurs.
+    $locations = @(
+        [Environment]::GetFolderPath("Desktop"),
+        [Environment]::GetFolderPath("CommonDesktopDirectory"),
+        [Environment]::GetFolderPath("Programs"),
+        [Environment]::GetFolderPath("CommonPrograms"),
+        (Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+
+    # Dossiers du menu Demarrer (raccourcis et manuel).
+    foreach ($root in @([Environment]::GetFolderPath("Programs"), [Environment]::GetFolderPath("CommonPrograms"))) {
+        if (-not $root) { continue }
+        $folder = Join-Path $root "GalliJobs Search"
+        if (Test-Path -LiteralPath $folder) {
+            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
-    if (Test-Path -LiteralPath $paths.StartFolder) {
-        Remove-Item -LiteralPath $paths.StartFolder -Recurse -Force -ErrorAction SilentlyContinue
+
+    # Fichiers .lnk du programme, ou qu'ils soient.
+    $targets = @()
+    foreach ($location in $locations) {
+        foreach ($pattern in @("GalliJobs*.lnk", "Desinstaller GalliJobs*.lnk")) {
+            $targets += @(Get-ChildItem -LiteralPath $location -Filter $pattern -File -ErrorAction SilentlyContinue)
+        }
     }
-    Write-Ok "Raccourcis supprimes."
+    foreach ($file in ($targets | Sort-Object -Property FullName -Unique)) {
+        for ($attempt = 0; $attempt -lt 3; $attempt++) {
+            if (-not (Test-Path -LiteralPath $file.FullName)) { break }
+            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path -LiteralPath $file.FullName)) { break }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+
+    # Verification : ce qui reste est signale, jamais annonce comme supprime.
+    $left = @()
+    foreach ($location in $locations) {
+        foreach ($pattern in @("GalliJobs*.lnk", "Desinstaller GalliJobs*.lnk")) {
+            $left += @(Get-ChildItem -LiteralPath $location -Filter $pattern -File -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.FullName })
+        }
+    }
+    if ($left.Count -eq 0) {
+        Write-Ok "Raccourcis supprimes (Bureau, menu Demarrer, barre des taches)."
+    } else {
+        foreach ($item in ($left | Select-Object -Unique)) {
+            Write-Warn ("Raccourci restant : " + $item)
+        }
+        Write-Warn "Supprimez ces raccourcis a la main (ils ne pointent plus vers le programme)."
+    }
 }
 
 function Remove-ScheduledTasks {
