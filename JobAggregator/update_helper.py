@@ -50,7 +50,8 @@ def say(message: str) -> None:
     """Ligne visible dans la console de mise à jour, et dans les journaux."""
     try:
         print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
-    except (OSError, ValueError):
+    except (AttributeError, OSError, ValueError):
+        # Aucune console exploitable (pythonw) : les journaux suffisent.
         pass
     log(message)
 

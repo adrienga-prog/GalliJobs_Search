@@ -67,6 +67,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.17` | désinstallation : raccourcis supprimés sur le **Bureau utilisateur et public**, dans les menus Démarrer utilisateur et commun et dans la barre des tâches épinglée (recherche par nom, reprises, restes signalés) |
 | `v1.3.18` | mise à jour : la **console affiche la progression** (la sortie n'est plus redirigée vers `NUL`), le marqueur d'installation est **effacé au démarrage** (plus de bandeau « en cours » bloqué) et la page annonce **« mise à jour X installée »** ; détection toutes les minutes avec rappels juste après le chargement |
 | `v1.3.19` | pastille **Journal de débogage** : un clic ouvre le fichier et son dossier (fenêtres réutilisées, fichier rechargé s'il a changé), Maj+clic le désactive ; bandeau **vert de réussite** avec le bouton *Ok, je suis content* |
+| `v1.3.20` | console de mise à jour **réellement alimentée** (plus aucune redirection : le processus fils possède sa console) et notification **« Serveur démarré / redémarré »** avec la version au retour de la page |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -91,6 +92,9 @@ affichée par Windows dans « Applications et fonctionnalités ».
 - **Fenêtre de mise à jour** : l'installation s'exécute dans une console visible
   (progression, commande de l'installateur, code de sortie) ; elle reste ouverte
   en cas d'échec pour lire les journaux indiqués.
+- **Notifications** : la page signale le lancement d'une collecte, le démarrage
+  ou le redémarrage du serveur (avec sa version), et la réussite d'une mise à
+  jour (bandeau vert).
 - `dev_log.py` alimente en permanence `logdev_temp/gallijobs.log` (racine de
   l'installation, rotation 2 Mo × 3) : tout le programme y écrit en DEBUG sans
   réglage, y compris les exceptions non rattrapées et le processus

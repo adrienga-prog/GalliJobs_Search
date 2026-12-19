@@ -89,6 +89,9 @@ CONTROL_SERVER: ThreadingHTTPServer | None = None
 # Évite que l'arrêt demandé depuis l'interface ferme aussi le contrôle local.
 CONTROL_KEEPALIVE = False
 UPDATE_THREAD: threading.Thread | None = None
+# Démarrage du serveur dans ce processus : la page s'en sert pour annoncer une
+# relance (ou un rallumage) au lieu de le deviner.
+SERVER_STARTED_AT = time.time()
 
 # Le backoffice est réservé à l'appareil dont une carte réseau porte une adresse
 # MAC donnée. Sans adresse configurée, il est désactivé (pastille absente,
@@ -1593,7 +1596,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
         elif path == "/api/debug":
             self._send_json(debug_log.status())
         elif path == "/api/update":
-            self._send_json(updater.status())
+            payload = updater.status()
+            payload["server_started"] = SERVER_STARTED_AT
+            payload["server_started_age"] = round(time.time() - SERVER_STARTED_AT, 1)
+            self._send_json(payload)
         elif path == "/api/ui":
             self._send_json(ui_theme.public_state())
         elif path == "/debug.log":
@@ -2469,6 +2475,8 @@ def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServ
     # tourne, donc aucun script ne s'exécute) : sans cela, une mise à jour
     # terminée resterait affichée « en cours ».
     updater.clear_apply()
+    global SERVER_STARTED_AT
+    SERVER_STARTED_AT = time.time()
     logger.info("Profil actif : %s", STATE["profile"])
     # Les erreurs de l'interface (lancement, réglages…) rejoignent le journal
     # du profil actif, comme celles du pipeline.

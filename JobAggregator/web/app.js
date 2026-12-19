@@ -1557,6 +1557,32 @@ function acknowledgeUpdate() {
 
 $("update-success-ok").addEventListener("click", acknowledgeUpdate);
 
+function announceServerStart(data) {
+  // Le serveur expose l'horodatage de son démarrage : la page annonce une
+  // relance ou un rallumage, sans le deviner (et sans bruit à chaque
+  // rechargement d'une même session de serveur).
+  const started = data && data.server_started;
+  if (!started) return;
+  const key = "galliJobsServerBoot";
+  let previous = "";
+  try {
+    previous = window.sessionStorage.getItem(key) || "";
+  } catch (error) {
+    // Stockage indisponible : on n'annonce que les démarrages récents.
+  }
+  try {
+    window.sessionStorage.setItem(key, String(started));
+  } catch (error) {
+    // Sans stockage, l'annonce se limite au cas « serveur récent ».
+  }
+  if (previous === String(started)) return;
+  const age = Number(data.server_started_age);
+  // Première visite sur un serveur déjà ancien : ce n'est pas un démarrage.
+  if (!previous && Number.isFinite(age) && age > 120) return;
+  const version = data.current ? ` (version ${data.current})` : "";
+  toast(previous ? `Serveur redémarré${version}.` : `Serveur démarré${version}.`);
+}
+
 function updateBannerMessage(data) {
   const version = data.remote || data.current || "";
   if (data.applying) {
@@ -1595,6 +1621,7 @@ async function refreshUpdate(force = false) {
     renderUpdateBanner(data);
     renderUpdatePill(data);
     announceUpdate(data);
+    announceServerStart(data);
   } catch (error) {
     // Serveur indisponible (mise à jour en cours) : nouvel essai au cycle suivant.
   }

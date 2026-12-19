@@ -473,7 +473,7 @@ def _status_of(state: dict) -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.19
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.20
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -834,11 +834,9 @@ def _apply_locked(source: str) -> dict:
         process = subprocess.Popen(
             command,
             cwd=str(LAUNCHER_FILE.parent),
-            # Pas de redirection : la console dédiée doit afficher la
-            # progression (sinon la fenêtre reste vide).
-            stdin=subprocess.DEVNULL,
-            # Fenêtre de console dédiée : la mise à jour reste visible, et le
-            # processus survit à l'arrêt de l'interface.
+            # Aucune redirection : une seule redirection suffirait à faire
+            # hériter les descripteurs du parent (pythonw : invalides) et la
+            # console resterait vide. Le processus fils possède sa console.
             creationflags=_CREATE_NEW_CONSOLE,
         )
     except OSError as exc:

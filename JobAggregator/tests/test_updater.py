@@ -571,6 +571,7 @@ class WebWiringTests(unittest.TestCase):
         self.assertIn("waitForUpdate", script)
         self.assertIn("renderUpdatePill", script)
         self.assertIn("announceUpdate", script)
+        self.assertIn("announceServerStart", script)
         self.assertIn("just_updated", script)
         self.assertNotIn("toggleUpdateMode", script)
 
