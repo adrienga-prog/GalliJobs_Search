@@ -112,6 +112,7 @@ class UpdaterStateTests(unittest.TestCase):
             ("APPLY_FILE", state_dir / "update_apply.json"),
             ("LAUNCHER_FILE", state_dir / "GalliJobsUpdate.ps1"),
             ("LOG_FILE", state_dir / "update.log"),
+            ("DONE_FILE", state_dir / "update_done.json"),
         ):
             patcher = mock.patch.object(updater, name, value)
             patcher.start()
@@ -190,6 +191,21 @@ class UpdaterStateTests(unittest.TestCase):
         self.assertTrue(updater.snooze()["snoozed"])
         self.assertTrue(updater.status()["snoozed"])
 
+    def test_clear_apply_forgets_a_stale_marker(self) -> None:
+        updater._write_json(updater.APPLY_FILE, {"pid": 1, "started_at": 0})
+        updater.clear_apply()
+        self.assertFalse(updater.APPLY_FILE.exists())
+        self.assertFalse(updater.apply_in_progress())
+
+    def test_recent_update_is_reported_once_installed(self) -> None:
+        self.assertIsNone(updater.status()["just_updated"])
+        updater.mark_done("9.9.9")
+        reported = updater.status()["just_updated"]
+        self.assertIsNotNone(reported)
+        self.assertEqual(reported["version"], "9.9.9")
+        # Passé le délai, la page ne l'annonce plus.
+        self.assertIsNone(updater.recent_update(max_age=0))
+
     def test_blocked_reason_reports_a_running_collection(self) -> None:
         with mock.patch.object(
             updater.run_state,
@@ -218,6 +234,11 @@ class UpdateHelperTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.log_file = Path(self.temp.name) / "logs" / "update.log"
         patcher = mock.patch.object(updater, "LOG_FILE", self.log_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(
+            updater, "DONE_FILE", Path(self.temp.name) / "update_done.json"
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -292,6 +313,10 @@ class UpdateHelperTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, ["stop", "install", "relaunch"])
         self.assertIn("a l'ecoute", self._log())
+        # La page annoncera la réussite au redémarrage.
+        reported = updater.recent_update()
+        self.assertIsNotNone(reported)
+        self.assertEqual(reported["version"], "9.9.9")
 
     def test_run_cancels_when_the_environment_is_not_ready(self) -> None:
         """Sans installateur ni pythonw, l'interface n'est pas arrêtée."""
@@ -401,6 +426,7 @@ class TempInstallMixin:
             ("APPLY_FILE", state_dir / "update_apply.json"),
             ("LAUNCHER_FILE", state_dir / "GalliJobsUpdate.ps1"),
             ("LOG_FILE", state_dir / "update.log"),
+            ("DONE_FILE", state_dir / "update_done.json"),
         ):
             patcher = mock.patch.object(updater, name, value)
             patcher.start()
@@ -542,6 +568,8 @@ class WebWiringTests(unittest.TestCase):
         self.assertIn('"/api/update"', script)
         self.assertIn("waitForUpdate", script)
         self.assertIn("renderUpdatePill", script)
+        self.assertIn("announceUpdate", script)
+        self.assertIn("just_updated", script)
         self.assertNotIn("toggleUpdateMode", script)
 
     def test_installer_reads_the_shared_version_file(self) -> None:

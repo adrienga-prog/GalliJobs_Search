@@ -213,7 +213,7 @@ def pause(keep_open: bool = False) -> None:
         if keep_open:
             input("Appuyez sur Entree pour fermer cette fenetre...")
         else:
-            time.sleep(3)
+            time.sleep(5)
     except (EOFError, OSError, KeyboardInterrupt):
         time.sleep(1)
 
@@ -311,6 +311,10 @@ def run(
             installer_file.unlink(missing_ok=True)
         except OSError:
             pass
+    if code == 0:
+        # La page lira ce drapeau au redemarrage et annoncera la reussite.
+        updater.mark_done(version)
+        say(f"Mise a jour {version} installee.")
     relaunched = relaunch()
     listening = relaunched and wait_listening()
     if listening:

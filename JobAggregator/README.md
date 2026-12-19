@@ -65,6 +65,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.15` | désinstallation : une installation issue d'une archive (sans `.git`) est supprimée **entièrement**, `logdev_temp` est nettoyé, la suppression est réessayée puis le reste est détaillé ; rien ne dépend du nom ni de l'emplacement du dossier |
 | `v1.3.16` | mise à jour dans une **fenêtre de console visible** (progression + sortie de l'installateur, ouverte en cas d'échec) ; `taskkill` sans `/T` (le processus de mise à jour ne se tue plus), installateur **publié** téléchargé à chaque fois, et l'installateur ne tue plus `update_helper.py` |
 | `v1.3.17` | désinstallation : raccourcis supprimés sur le **Bureau utilisateur et public**, dans les menus Démarrer utilisateur et commun et dans la barre des tâches épinglée (recherche par nom, reprises, restes signalés) |
+| `v1.3.18` | mise à jour : la **console affiche la progression** (la sortie n'est plus redirigée vers `NUL`), le marqueur d'installation est **effacé au démarrage** (plus de bandeau « en cours » bloqué) et la page annonce **« mise à jour X installée »** ; détection toutes les minutes avec rappels juste après le chargement |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans

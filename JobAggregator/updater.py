@@ -55,6 +55,9 @@ LOCAL_VERSION_FILE = INSTALL_DIR / "VERSION"
 STATE_DIR = config.DATA_DIR / "update"
 STATE_FILE = STATE_DIR / "update_state.json"
 APPLY_FILE = STATE_DIR / "update_apply.json"
+# Mise à jour qui vient de s'installer : la page l'annonce une fois l'interface
+# relancée (« mise à jour X installée »).
+DONE_FILE = STATE_DIR / "update_done.json"
 LAUNCHER_FILE = STATE_DIR / "GalliJobsUpdate.ps1"
 # Journal de l'installation : à côté des autres journaux du programme, pour
 # qu'il se trouve avec interface.log et debug.log.
@@ -360,6 +363,34 @@ def _forget_apply() -> None:
         pass
 
 
+def clear_apply() -> None:
+    """Efface le marqueur d'installation : aucun script ne tourne au démarrage.
+
+    Si une mise à jour tournait encore, l'interface ne serait pas là ; un
+    marqueur présent au démarrage est donc périmé (et son PID peut avoir été
+    recyclé, ce qui afficherait « mise à jour en cours » indéfiniment).
+    """
+    _forget_apply()
+
+
+def mark_done(version: str) -> None:
+    """Mémorise la mise à jour qui vient de s'installer (pour la page)."""
+    try:
+        _write_json(DONE_FILE, {"version": version, "at": time.time()})
+    except OSError:
+        pass
+
+
+def recent_update(max_age: float = 600.0) -> dict | None:
+    """Mise à jour installée il y a moins de dix minutes, sinon ``None``."""
+    data = _read_json(DONE_FILE)
+    version = str(data.get("version") or "")
+    at = float(data.get("at") or 0)
+    if not version or time.time() - at > max_age:
+        return None
+    return {"version": version, "at": _display(at)}
+
+
 def _log_size() -> int:
     """Taille du journal d'installation (0 s'il n'existe pas encore)."""
     try:
@@ -429,6 +460,7 @@ def _status_of(state: dict) -> dict:
         "repo_url": REPO_URL,
         "log_path": str(LOG_FILE),
         "dev_log": str(dev_log.path()),
+        "just_updated": recent_update(),
     }
 
 
@@ -441,7 +473,7 @@ def _status_of(state: dict) -> dict:
 _LAUNCHER_TEMPLATE = r"""# GalliJobs Search - installation d'une mise a jour.
 # Genere par JobAggregator/updater.py.
 # Usage : powershell -NoProfile -ExecutionPolicy Bypass -File GalliJobsUpdate.ps1 `
-#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.17
+#             -InstallDir "C:\GalliJobs_Search" -Version 1.3.18
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Version = "@@VERSION@@",
@@ -802,9 +834,9 @@ def _apply_locked(source: str) -> dict:
         process = subprocess.Popen(
             command,
             cwd=str(LAUNCHER_FILE.parent),
+            # Pas de redirection : la console dédiée doit afficher la
+            # progression (sinon la fenêtre reste vide).
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
             # Fenêtre de console dédiée : la mise à jour reste visible, et le
             # processus survit à l'arrêt de l'interface.
             creationflags=_CREATE_NEW_CONSOLE,

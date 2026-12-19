@@ -1495,8 +1495,23 @@ function showBanner(message) {
 // ---------------------------------------------------------------------------
 // Mises à jour : le serveur compare sa version à celle du dépôt GitHub.
 // ---------------------------------------------------------------------------
-const UPDATE_POLL_MS = 15 * 60_000;
+const UPDATE_POLL_MS = 60_000;
 let updateState = null;
+
+function announceUpdate(data) {
+  // Message de victoire : la mise à jour vient de s'installer (drapeau écrit
+  // par le processus d'installation, lisible dix minutes).
+  if (!data || !data.just_updated) return;
+  const version = data.just_updated.version || "";
+  const key = `galliJobsUpdateSeen:${version}`;
+  try {
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, "1");
+  } catch (error) {
+    // Stockage indisponible : le message s'affichera à chaque chargement.
+  }
+  toast(`Mise à jour ${version} installée : interface relancée.`);
+}
 
 function updateBannerMessage(data) {
   const version = data.remote || data.current || "";
@@ -1535,6 +1550,7 @@ async function refreshUpdate(force = false) {
     updateState = data;
     renderUpdateBanner(data);
     renderUpdatePill(data);
+    announceUpdate(data);
   } catch (error) {
     // Serveur indisponible (mise à jour en cours) : nouvel essai au cycle suivant.
   }
@@ -2725,6 +2741,10 @@ applyUiTheme();
 updateServerTitleAnimation();
 load();
 refreshUpdate();
+// La vérification du dépôt démarre avec le serveur : deux rappels rapides
+// font apparaître le bandeau sans attendre le cycle d'une minute.
+window.setTimeout(refreshUpdate, 4000);
+window.setTimeout(refreshUpdate, 15000);
 window.setInterval(updateScheduleNextRun, 30_000);
 window.setInterval(refreshScheduleState, 60_000);
 window.setInterval(() => refreshUpdate(), UPDATE_POLL_MS);

@@ -2425,6 +2425,10 @@ def start_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServ
     global SERVER, SERVER_HOST, SERVER_PORT
 
     _ensure_ready()
+    # Un marqueur d'installation présent au démarrage est périmé (l'interface
+    # tourne, donc aucun script ne s'exécute) : sans cela, une mise à jour
+    # terminée resterait affichée « en cours ».
+    updater.clear_apply()
     logger.info("Profil actif : %s", STATE["profile"])
     # Les erreurs de l'interface (lancement, réglages…) rejoignent le journal
     # du profil actif, comme celles du pipeline.
