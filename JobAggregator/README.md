@@ -68,6 +68,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.18` | mise à jour : la **console affiche la progression** (la sortie n'est plus redirigée vers `NUL`), le marqueur d'installation est **effacé au démarrage** (plus de bandeau « en cours » bloqué) et la page annonce **« mise à jour X installée »** ; détection toutes les minutes avec rappels juste après le chargement |
 | `v1.3.19` | pastille **Journal de débogage** : un clic ouvre le fichier et son dossier (fenêtres réutilisées, fichier rechargé s'il a changé), Maj+clic le désactive ; bandeau **vert de réussite** avec le bouton *Ok, je suis content* |
 | `v1.3.20` | console de mise à jour **réellement alimentée** (plus aucune redirection : le processus fils possède sa console) et notification **« Serveur démarré / redémarré »** avec la version au retour de la page |
+| `v1.3.21` | arrière-plan de la page principale : **lueur elliptique du header du manuel** (même dégradé, jeton `--page-glow-ellipse`, discret en thème clair), en couche fixe derrière le contenu |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans

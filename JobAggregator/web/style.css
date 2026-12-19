@@ -23,6 +23,12 @@
   --page-glow-size: 1200px 600px;
   --page-glow-position: 10% -10%;
   --page-glow-stop: 55%;
+  /* Lueur elliptique d'arrière-plan (même effet que le header du manuel) :
+     hauteur de l'ellipse et décalage vers le haut, en pixels. La couleur est
+     un jeton à part pour rester discrète en thème clair. */
+  --page-glow-ellipse-height: 520px;
+  --page-glow-ellipse-offset: 260px;
+  --page-glow-ellipse: var(--focus-ring);
   --topbar-blur: 8px;
   --topbar-gap: 16px;
   /* Header calé sur la hauteur du logo : pas d'espace vertical autour. */
@@ -217,6 +223,8 @@
   --warn-text: #ffffff;
   /* Pastilles d'avertissement : fond orange uni (le texte blanc reste lisible). */
   --warn-bg: #b8691d;
+  /* Lueur d'arrière-plan : blanc translucide sur le fond ardoise clair. */
+  --page-glow-ellipse: rgba(255, 255, 255, 0.16);
   --danger-soft-text: #a51f25;
   --danger-button-text: #a51f25;
   /* Titre « Serveur » : le libellé est bleu ardoise foncé sur la barre du haut
@@ -232,6 +240,23 @@ body {
   background: radial-gradient(var(--page-glow-size) at var(--page-glow-position), var(--page-glow) 0%, var(--bg) var(--page-glow-stop));
   color: var(--text);
   min-height: var(--page-min-height);
+}
+
+/* Lueur du header du manuel (ellipse très large), posée sur l'arrière-plan de
+   la page : couche fixe, derrière le contenu (z-index négatif), sans capture
+   de clic. Les couleurs suivent le thème via --focus-ring. */
+body::before {
+  content: "";
+  position: fixed;
+  top: calc(-1 * var(--page-glow-ellipse-offset));
+  left: 50%;
+  width: 100%;
+  height: var(--page-glow-ellipse-height);
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--page-glow-ellipse), transparent 72%);
+  pointer-events: none;
+  z-index: -1;
 }
 
 .topbar {
