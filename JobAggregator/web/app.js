@@ -1604,7 +1604,25 @@ function renderUpdateBanner(data) {
   );
   banner.hidden = !visible;
   if (!visible) return;
-  $("update-banner-text").textContent = updateBannerMessage(data);
+  const text = $("update-banner-text");
+  if (applying) {
+    // Pendant l'installation, les points clignotent l'un après l'autre : la
+    // page montre qu'elle travaille, même sans la console.
+    const version = data.remote || data.current || "";
+    const label = document.createElement("span");
+    label.textContent = `Mise à jour ${version} en cours`;
+    const dots = document.createElement("span");
+    dots.className = "update-dots";
+    for (let index = 0; index < 3; index += 1) {
+      const dot = document.createElement("span");
+      dot.textContent = ".";
+      dots.appendChild(dot);
+    }
+    text.textContent = "";
+    text.append(label, dots);
+  } else {
+    text.textContent = updateBannerMessage(data);
+  }
   $("update-install").hidden = applying;
   $("update-later").hidden = applying;
 }

@@ -46,6 +46,34 @@ def log(message: str) -> None:
         pass
 
 
+def ensure_console() -> None:
+    """Ouvre (ou réaffiche) une console dédiée et y branche les sorties.
+
+    Un parent sans console (``pythonw``) peut transmettre des descripteurs
+    invalides : on ouvre donc notre propre console et on rebranche
+    ``stdout``/``stderr`` sur ``CONOUT$``, ce qui garantit que les lignes
+    s'affichent, quel que soit le mode de lancement.
+    """
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        if not kernel32.GetConsoleWindow():
+            kernel32.AllocConsole()
+        handle = kernel32.GetConsoleWindow()
+        if handle:
+            ctypes.windll.user32.ShowWindow(handle, 5)  # SW_SHOW
+            ctypes.windll.user32.SetWindowTextW(
+                handle, "GalliJobs Search - mise a jour"
+            )
+        sys.stdout = open("CONOUT$", "w", encoding="utf-8", buffering=1)
+        sys.stderr = open("CONOUT$", "w", encoding="utf-8", buffering=1)
+        sys.stdin = open("CONIN$", "r", encoding="utf-8")
+    except (AttributeError, OSError, ValueError):
+        # Pas de console disponible : les journaux prennent le relais.
+        pass
+
+
 def say(message: str) -> None:
     """Ligne visible dans la console de mise à jour, et dans les journaux."""
     try:
@@ -351,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--marker", default="")
     args = parser.parse_args(argv)
     dev_log.setup()
+    ensure_console()
     dev_log.log(f"update_helper demarre (version {args.version}).")
     return run(
         Path(args.installer),

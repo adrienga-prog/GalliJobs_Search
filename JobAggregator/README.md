@@ -69,6 +69,7 @@ mineur, un correctif le numéro de patch.
 | `v1.3.19` | pastille **Journal de débogage** : un clic ouvre le fichier et son dossier (fenêtres réutilisées, fichier rechargé s'il a changé), Maj+clic le désactive ; bandeau **vert de réussite** avec le bouton *Ok, je suis content* |
 | `v1.3.20` | console de mise à jour **réellement alimentée** (plus aucune redirection : le processus fils possède sa console) et notification **« Serveur démarré / redémarré »** avec la version au retour de la page |
 | `v1.3.21` | arrière-plan de la page principale : **lueur elliptique du header du manuel** (même dégradé, jeton `--page-glow-ellipse`, discret en thème clair), en couche fixe derrière le contenu |
+| `v1.3.22` | console de mise à jour garantie : le processus ouvre/réaffiche sa console et rebranche `stdout`/`stderr` sur `CONOUT$` ; pendant l'installation, la page affiche « Mise à jour X en cours » avec trois points qui clignotent à tour de rôle |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans

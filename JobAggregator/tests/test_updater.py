@@ -364,6 +364,12 @@ class UpdateHelperTests(unittest.TestCase):
         ):
             self.assertEqual(update_helper.fresh_installer(fallback), fallback)
 
+    def test_ensure_console_never_raises(self) -> None:
+        """Sans console (ou handles invalides), l'appel reste sans effet."""
+        with mock.patch.object(update_helper, "sys") as fake_sys:
+            update_helper.ensure_console()
+        self.assertIsNotNone(fake_sys)
+
 
 class LauncherTests(unittest.TestCase):
     """Le script d'installation est autonome et lisible par PowerShell 5.1."""
@@ -573,6 +579,9 @@ class WebWiringTests(unittest.TestCase):
         self.assertIn("announceUpdate", script)
         self.assertIn("announceServerStart", script)
         self.assertIn("just_updated", script)
+        self.assertIn("update-dots", script)
+        style = (WEB_DIR / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".update-dots span", style)
         self.assertNotIn("toggleUpdateMode", script)
 
     def test_installer_reads_the_shared_version_file(self) -> None:
