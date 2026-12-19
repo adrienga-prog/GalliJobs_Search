@@ -182,8 +182,8 @@ function renderDebugStatus(status) {
   const enabled = Boolean(status?.enabled);
   button.setAttribute("aria-pressed", enabled ? "true" : "false");
   button.title = enabled
-    ? "Journal détaillé activé (logs/debug.log). Cliquez pour le désactiver."
-    : "Écrit un journal détaillé dans logs/debug.log";
+    ? "Ouvrir le journal (fichier + dossier). Maj+clic : désactiver le journal."
+    : "Ouvrir le journal (fichier + dossier) et l'activer.";
   link.hidden = !enabled;
   if (status?.path) {
     link.title = `Télécharger le journal : ${status.path}`;
@@ -208,15 +208,32 @@ async function saveDebugStatus(enabled) {
     });
     renderDebugStatus(status);
     toast(
-      enabled
-        ? "Journal de débogage activé. Il sera pris en compte au prochain lancement."
-        : "Journal de débogage désactivé."
+      enabled ? "Journal de débogage activé." : "Journal de débogage désactivé."
     );
   } catch (error) {
     renderDebugStatus({ enabled: !enabled });
     toast(error.message, "error");
   } finally {
     button.disabled = false;
+  }
+}
+
+async function openDebugJournal() {
+  const button = $("debug-toggle");
+  if (button) button.disabled = true;
+  try {
+    // Le journal doit exister : on l'active si nécessaire avant de l'ouvrir.
+    if (!button || button.getAttribute("aria-pressed") !== "true") {
+      await saveDebugStatus(true);
+    }
+    await api("/api/debug/open", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -1499,19 +1516,46 @@ const UPDATE_POLL_MS = 60_000;
 let updateState = null;
 
 function announceUpdate(data) {
-  // Message de victoire : la mise à jour vient de s'installer (drapeau écrit
-  // par le processus d'installation, lisible dix minutes).
-  if (!data || !data.just_updated) return;
-  const version = data.just_updated.version || "";
-  const key = `galliJobsUpdateSeen:${version}`;
-  try {
-    if (window.sessionStorage.getItem(key)) return;
-    window.sessionStorage.setItem(key, "1");
-  } catch (error) {
-    // Stockage indisponible : le message s'affichera à chaque chargement.
+  // Bandeau de victoire : la mise à jour vient de s'installer (drapeau écrit
+  // par le processus d'installation, lisible dix minutes). Il reste affiché
+  // jusqu'au clic sur « Ok, je suis content » (mémorisé par version).
+  const banner = $("update-success");
+  if (!banner) return;
+  const done = data && data.just_updated;
+  if (!done || !done.version) {
+    banner.hidden = true;
+    return;
   }
-  toast(`Mise à jour ${version} installée : interface relancée.`);
+  const key = `galliJobsUpdateAck:${done.version}`;
+  let acknowledged = false;
+  try {
+    acknowledged = window.localStorage.getItem(key) === "1";
+  } catch (error) {
+    // Stockage indisponible : le message reste visible.
+  }
+  if (acknowledged) {
+    banner.hidden = true;
+    return;
+  }
+  $("update-success-text").textContent =
+    `Mise à jour ${done.version} installée : l'interface a été relancée.`;
+  banner.hidden = false;
 }
+
+function acknowledgeUpdate() {
+  const version = (updateState && updateState.just_updated?.version) || "";
+  if (version) {
+    try {
+      window.localStorage.setItem(`galliJobsUpdateAck:${version}`, "1");
+    } catch (error) {
+      // Stockage indisponible : le bandeau sera masqué pour cette visite.
+    }
+  }
+  const banner = $("update-success");
+  if (banner) banner.hidden = true;
+}
+
+$("update-success-ok").addEventListener("click", acknowledgeUpdate);
 
 function updateBannerMessage(data) {
   const version = data.remote || data.current || "";
@@ -2601,9 +2645,13 @@ $("reset-seen-all").addEventListener("click", async () => {
   }
 });
 
-$("debug-toggle").addEventListener("click", () => {
-  const button = $("debug-toggle");
-  saveDebugStatus(button.getAttribute("aria-pressed") !== "true");
+$("debug-toggle").addEventListener("click", (event) => {
+  // Clic : ouvrir le journal (fichier + dossier). Maj+clic : le désactiver.
+  if (event.shiftKey) {
+    saveDebugStatus(false);
+    return;
+  }
+  openDebugJournal();
 });
 
 $("activity-refresh").addEventListener("click", () => {

@@ -234,8 +234,9 @@ sans webhook, la collecte continue sans envoi.
 - **Journal d'activité** (en bas des réglages) : propre au profil, 500 dernières
   entrées (annonces, envois Discord, erreurs). Cliquez sur une ligne pour le
   détail ; **Supprimer (ce journal)** vide le profil courant.
-- **Journal de débogage** (pastille en haut) : messages détaillés dans
-  `logs/debug.log`, à désactiver après le diagnostic.
+- **Journal de débogage** (pastille en haut) : un clic **ouvre le fichier et
+  son dossier** (fenêtres réutilisées, le fichier est rechargé s'il a changé) ;
+  **Maj+clic** désactive le journal. Messages détaillés dans `logs/debug.log`.
 
 ## Backoffice
 

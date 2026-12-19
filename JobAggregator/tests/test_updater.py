@@ -562,6 +562,8 @@ class WebWiringTests(unittest.TestCase):
         self.assertIn('id="update-banner"', html)
         self.assertIn('id="update-install"', html)
         self.assertIn('id="update-check"', html)
+        self.assertIn('id="update-success"', html)
+        self.assertIn("Ok, je suis content", html)
         # Aucune installation automatique : pas de réglage de mode à l'écran.
         self.assertNotIn('id="update-mode"', html)
         script = (WEB_DIR / "app.js").read_text(encoding="utf-8")

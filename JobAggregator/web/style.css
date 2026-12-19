@@ -1030,6 +1030,30 @@ form { display: grid; gap: var(--space-card); }
 }
 #update-check:disabled { opacity: 0.6; cursor: progress; }
 
+/* Bandeau de réussite : la mise à jour vient d'être installée. Il reste jusqu'à
+   ce que l'utilisateur clique sur « Ok, je suis content » (mémorisé par
+   version dans le navigateur). */
+.update-success {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  border: var(--border-width) solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: var(--font-label);
+  font-weight: 600;
+}
+.update-success[hidden] { display: none; }
+.update-success button {
+  padding: var(--button-padding-compact);
+  font-size: var(--font-small);
+}
+
 .update-banner {
   display: flex;
   flex-wrap: wrap;

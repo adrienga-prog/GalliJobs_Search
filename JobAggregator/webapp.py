@@ -351,6 +351,42 @@ def import_profile(bundle: object) -> tuple[str | None, list[str]]:
     return slug, []
 
 
+def _open_debug_journal() -> dict:
+    """Ouvre le journal de débogage (fichier) et son dossier, sans doublon.
+
+    Le script PowerShell réutilise la fenêtre du dossier déjà ouverte, réactive
+    celle du fichier et la recharge si le journal a changé (Notepad).
+    """
+    path = debug_log.ensure_log()
+    script = BASE_DIR / "Ouvrir_journal.ps1"
+    if script.is_file():
+        try:
+            subprocess.Popen(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-File",
+                    str(script),
+                    "-Path",
+                    str(path),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=CREATE_NO_WINDOW,
+            )
+        except OSError as exc:
+            logger.warning("Ouverture du journal impossible : %s", exc)
+    else:
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    logger.info("Journal de débogage ouvert : %s", path)
+    return {"ok": True, "path": str(path)}
+
+
 def status_payload() -> dict:
     """État des fichiers et du webhook (sans jamais exposer l'URL)."""
     webhook_configured = bool(os.environ.get("DISCORD_WEBHOOK_URL", "").strip())
@@ -1625,6 +1661,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
             if enabled:
                 logger.info("Journal de débogage actif : %s", debug_log.LOG_FILE)
             self._send_json(state)
+            return
+
+        if self.path == "/api/debug/open":
+            self._send_json(_open_debug_journal())
             return
 
         if self.path == "/api/update":
