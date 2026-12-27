@@ -459,7 +459,12 @@ class ShippedTemplateTests(unittest.TestCase):
             "description_reject_keywords",
         ):
             self.assertTrue(data["filters"][key], key)
-        for key in ("title_scores", "description_scores", "penalty_scores"):
+        for key in (
+            "title_scores",
+            "description_scores",
+            "title_penalty_scores",
+            "description_penalty_scores",
+        ):
             self.assertTrue(data["scoring"][key], key)
 
     def test_example_template_keywords_are_normalised(self) -> None:
@@ -472,7 +477,8 @@ class ShippedTemplateTests(unittest.TestCase):
             + list(data["filters"]["description_reject_keywords"])
             + list(data["scoring"]["title_scores"])
             + list(data["scoring"]["description_scores"])
-            + list(data["scoring"]["penalty_scores"])
+            + list(data["scoring"]["title_penalty_scores"])
+            + list(data["scoring"]["description_penalty_scores"])
         )
         for keyword in keywords:
             self.assertEqual(keyword, dedup.normalize_text(keyword), keyword)
@@ -483,8 +489,9 @@ class ShippedTemplateTests(unittest.TestCase):
         for key in ("title_scores", "description_scores"):
             for keyword, points in scoring[key].items():
                 self.assertGreater(points, 0, keyword)
-        for keyword, points in scoring["penalty_scores"].items():
-            self.assertLess(points, 0, keyword)
+        for key in ("title_penalty_scores", "description_penalty_scores"):
+            for keyword, points in scoring[key].items():
+                self.assertLess(points, 0, keyword)
 
 
 if __name__ == "__main__":

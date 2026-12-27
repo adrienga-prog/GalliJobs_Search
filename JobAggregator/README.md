@@ -410,9 +410,10 @@ Le profil livré :
 
 - **`exemple`** : recherche type **boulanger** au premier démarrage — termes
   (`Boulanger`, `Boulangerie`, `Ouvrier boulanger`, `Responsable de fournil`),
-  mots-clés autorisés (fournil, pétrissage, levain…), mots-clés interdits
-  (vendeur, caissier, libre service…), malus (industriel, surgelé, snacking…)
-  et scoring titre/description. Réglages : Indeed, HelloWork, APEC et Jooble,
+  mots-clés autorisés et interdits (listes titre et description : fournil,
+  pétrissage, levain… / vendeur, caissier, libre service…), malus titre et
+  malus description (industriel, surgelé, snacking…) et scoring
+  titre/description. Réglages : Indeed, HelloWork, APEC et Jooble,
   France, rayon de 30 km autour de Paris, CDI/CDD/intérim, présentiel,
   fréquence 24 h. Aucun webhook (à renseigner dans l'interface). Il sert de
   point de départ et peut être supprimé : il n'est pas recréé ensuite.
@@ -630,14 +631,16 @@ Elle permet de régler :
   **Ignorer international** (0 à 3 cases maximum ; la Corse est traitée
   séparément de la métropole). Un pays autre que la France
   désactive les exclusions françaises ;
-- **Filtre de pertinence** : les **termes de recherche** sont toujours utilisés
-  comme mots-clés autorisés et affichés en gris (inutile de les recopier),
-  avec une liste de **mots-clés autorisés supplémentaires** et une liste de
-  **mots-clés interdits** (titre, entreprise et description). Les termes de
+- **Filtre de pertinence** (bloc facultatif) : les **termes de recherche** sont
+  toujours utilisés comme mots-clés autorisés et affichés en gris (inutile de
+  les recopier), puis viennent deux listes de **mots-clés supplémentaires**
+  (**Titre** et **description**) et deux listes de **mots-clés interdits**
+  (**Titre**, qui vise aussi l'entreprise, et description). Les termes de
   recherche servent à trouver des annonces ; les mots-clés autorisés décident
   ensuite lesquelles sont conservées ;
-- **Scoring** : barème de points propre à chaque profil, avec des lignes
-  `mot-clé: points` pour le titre, la description et les malus ;
+- **Scoring** (bloc facultatif) : barème de points propre à chaque profil, avec
+  des lignes `mot-clé: points` pour le titre, la description, les **malus
+  titre** et les **malus description** ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
   erreurs 429, 3 s par défaut) et nombre d'offres maximum par site/recherche
   (30 par défaut) sont des constantes de `config.py`, plus proposées dans
@@ -718,24 +721,28 @@ singulier), puis les complète avec deux sources locales :
   entreprise. Cette source reste muette tant que le profil n'a pas collecté
   d'offres ;
 - la liste déjà saisie n'est jamais effacée : le générateur **complète**
-  les mots-clés existants et n'ajoute que ceux qui manquent.
+  les mots-clés existants et n'ajoute que ceux qui manquent, chacun dans la
+  liste de son champ (titre ou description).
 
 Les propositions s'affichent ensuite en pastilles cliquables, groupées par
 origine : **intitulés proches** et **outils, permis, certifications** sont
 retenus d'office ; **métiers proches** et **repérés dans vos offres** restent
 en pointillés, car ils élargissent le filtre (un mot dans le titre suffit à
-accepter une annonce) : un clic les ajoute, un second les retire. Rien n'est
-imposé, et le bruit d'une famille voisine (CACES, FIMO, permis CE pour un
-livreur de pizza) n'entre jamais dans la liste sans validation.
+accepter une annonce) : un clic les ajoute, un second les retire. Chaque
+origine remplit sa liste : intitulés proches et métiers proches vont aux
+**mots-clés supplémentaires — Titre**, outils, permis, certifications et
+vocabulaire des annonces à **— description**. Rien n'est imposé, et le bruit
+d'une famille voisine (CACES, FIMO, permis CE pour un livreur de pizza)
+n'entre jamais dans la liste sans validation.
 
 Le même duo (lexique + offres) alimente le bouton **Générer un scoring** : les
 mots-clés trouvés valent 25 points en titre et 10 en description, contre 50 et
 15 pour les termes saisis, qui restent prioritaires.
 
-Le générateur ne remplit que la liste des **mots-clés autorisés** : il ne
-propose **jamais** de mots-clés interdits ni de malus, et ne modifie pas ces
-listes. Le filtrage reste donc entièrement sous votre contrôle, sans appel
-réseau, sans compte ni clé d'API.
+Le générateur ne remplit que les listes de **mots-clés autorisés** (titre et
+description) : il ne propose **jamais** de mots-clés interdits ni de malus, et
+ne modifie pas ces listes. Le filtrage reste donc entièrement sous votre
+contrôle, sans appel réseau, sans compte ni clé d'API.
 
 ## Backoffice (textes et couleurs)
 
@@ -911,9 +918,12 @@ meilleur au moins bon :
 - **titre** : bonus fort pour les intitulés de poste ;
 - **description** : bonus par outil ou compétence, **plafonné à 60 pts** pour
   que le titre reste déterminant ;
-- **malus** : points négatifs pour les termes hors sujet, cherchés dans le
-  titre et la description (modérés : une offre peut mentionner un terme
-  adjacent sans être hors sujet) ;
+- **malus** : points négatifs pour les termes hors sujet, avec **deux listes**
+  — malus titre (cherchés dans le titre) et malus description (cherchés dans
+  la description). Un mot-clé déjà sanctionné dans le titre n'est pas compté
+  une seconde fois en description ; un profil enregistré avant la séparation
+  garde son ancienne liste unique `penalty_scores`, reprise dans les deux
+  champs à la lecture ;
 - score plancher à 0 et pas de double comptage (« femme de ménage » n'ajoute
   pas « ménage »).
 
@@ -922,10 +932,12 @@ calcul, ex. `titre: femme de menage (50) | description: menage (15),
 nettoyage (12)`).
 
 **Aucun barème par défaut** : l'outil est généraliste (n'importe quel métier). Le barème vit dans le bloc `scoring` de
-`data/profiles/<profil>/settings.json` et se remplit de deux façons :
+`data/profiles/<profil>/settings.json` (`title_scores`, `description_scores`,
+`title_penalty_scores`, `description_penalty_scores`) et se remplit de deux
+façons :
 
 - **à la main** dans l'interface, une ligne `mot-clé: points` par entrée
-  (titre, description, malus) ;
+  (titre, description, malus titre, malus description) ;
 - **avec le bouton « Générer un scoring »** du bloc Scoring : le générateur
   (`scoring.generate_from_terms`) part des **termes de recherche** du profil
   et produit le barème titre + description — un terme vaut 50 pts dans le

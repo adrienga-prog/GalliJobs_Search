@@ -304,7 +304,10 @@ class KeywordFilterInterfaceTests(unittest.TestCase):
             html.index("Une offre est rejetée"),
             html.index('id="keywords"'),
         )
-        self.assertIn("Mots-clés autorisés supplémentaires (facultatif)", html)
+        self.assertIn("Mots-clés supplémentaires — Titre", html)
+        self.assertIn("Mots-clés supplémentaires — description", html)
+        self.assertIn("Mots-clés interdits — Titre", html)
+        self.assertIn("Mots-clés interdits — description", html)
         self.assertIn('id="generate-keywords"', html)
         self.assertLess(
             html.index('id="terms"'), html.index('id="search-term-keywords"')

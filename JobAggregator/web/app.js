@@ -554,12 +554,12 @@ function renderSearchTermKeywords() {
   });
 }
 
-function setKeywordLines(values) {
+function setKeywordLines(textarea, values) {
   const searchTermSet = new Set(
     lines($("terms")).map(normalizeSearchText).filter(Boolean)
   );
   setLines(
-    $("keywords"),
+    textarea,
     unique(values).filter(
       (value) => !searchTermSet.has(normalizeSearchText(value))
     )
@@ -567,23 +567,39 @@ function setKeywordLines(values) {
 }
 
 // Dernières propositions du générateur : affichées en pastilles cliquables.
-// Le textarea reste la seule source de vérité, une pastille ne fait que
-// l'ajouter ou la retirer.
+// Les deux listes (titre et description) restent la seule source de vérité :
+// une pastille ne fait que l'ajouter ou le retirer de la liste qui correspond
+// à son origine (`field` fourni par le serveur).
 let keywordGroupsState = [];
 
-function keywordLineSet() {
-  return new Set(lines($("keywords")).map(normalizeSearchText).filter(Boolean));
+function keywordTextareaFor(group) {
+  return (group && group.field) === "description"
+    ? $("description-keywords")
+    : $("keywords");
 }
 
-function toggleKeywordLine(keyword) {
-  const textarea = $("keywords");
+function keywordLineSetOf(textarea) {
+  return new Set(
+    lines(textarea).map(normalizeSearchText).filter(Boolean)
+  );
+}
+
+function keywordLineSet() {
+  return new Set([
+    ...keywordLineSetOf($("keywords")),
+    ...keywordLineSetOf($("description-keywords")),
+  ]);
+}
+
+function toggleKeywordLine(keyword, textarea) {
+  const target = textarea || $("keywords");
   const wanted = normalizeSearchText(keyword);
-  const current = lines(textarea);
+  const current = lines(target);
   const kept = current.filter((line) => normalizeSearchText(line) !== wanted);
   if (kept.length === current.length) {
     kept.push(keyword);
   }
-  setLines(textarea, kept);
+  setLines(target, kept);
   refreshSavedState();
 }
 
@@ -604,7 +620,6 @@ function renderKeywordSuggestions() {
     "retirer de la liste ci-dessous.";
   container.appendChild(caption);
 
-  const active = keywordLineSet();
   groups.forEach((group) => {
     const block = document.createElement("div");
     block.className = "keyword-group";
@@ -616,6 +631,10 @@ function renderKeywordSuggestions() {
 
     const tags = document.createElement("div");
     tags.className = "keyword-tags";
+    // L'état de la pastille est celui de la liste où elle s'ajoute : une
+    // proposition de titre n'est pas « active » parce qu'elle figure côté
+    // description.
+    const active = keywordLineSetOf(keywordTextareaFor(group));
     (group.keywords || []).forEach((keyword) => {
       const on = active.has(normalizeSearchText(keyword));
       const tag = document.createElement("button");
@@ -625,7 +644,7 @@ function renderKeywordSuggestions() {
       tag.setAttribute("aria-pressed", on ? "true" : "false");
       tag.textContent = keyword;
       tag.addEventListener("click", () => {
-        toggleKeywordLine(keyword);
+        toggleKeywordLine(keyword, keywordTextareaFor(group));
         renderKeywordSuggestions();
       });
       tags.appendChild(tag);
@@ -656,18 +675,17 @@ function fill(settings) {
 
   const filters = settings.filters;
   renderSearchTermKeywords();
-  setKeywordLines([
-    ...(filters.title_keywords || []),
-    ...(filters.description_keywords || []),
-  ]);
+  setKeywordLines($("keywords"), filters.title_keywords || []);
+  setKeywordLines(
+    $("description-keywords"),
+    filters.description_keywords || []
+  );
   keywordGroupsState = [];
   renderKeywordSuggestions();
+  setLines($("reject-keywords"), filters.reject_keywords || []);
   setLines(
-    $("reject-keywords"),
-    unique([
-      ...(filters.reject_keywords || []),
-      ...(filters.description_reject_keywords || []),
-    ])
+    $("description-reject-keywords"),
+    filters.description_reject_keywords || []
   );
   document.querySelectorAll('input[name="contract"]').forEach((checkbox) => {
     checkbox.checked = (filters.contract_types || []).includes(checkbox.value);
@@ -682,7 +700,14 @@ function fill(settings) {
   const scoringSettings = settings.scoring || {};
   setScoreLines($("title-scores"), scoringSettings.title_scores);
   setScoreLines($("description-scores"), scoringSettings.description_scores);
-  setScoreLines($("penalty-scores"), scoringSettings.penalty_scores);
+  setScoreLines(
+    $("title-penalty-scores"),
+    scoringSettings.title_penalty_scores
+  );
+  setScoreLines(
+    $("description-penalty-scores"),
+    scoringSettings.description_penalty_scores
+  );
 
   const discord = settings.discord;
   $("min-score").value = discord.min_score;
@@ -697,8 +722,6 @@ function fill(settings) {
 }
 
 function collect() {
-  const keywords = lines($("keywords"));
-  const rejectKeywords = lines($("reject-keywords"));
   // Le menu des pays est le seul champ géographique : son libellé sert de
   // localisation pour toutes les sources (« France » par défaut).
   const country = $("country").value;
@@ -721,10 +744,10 @@ function collect() {
       international: country !== "france",
     },
     filters: {
-      title_keywords: keywords,
-      description_keywords: keywords,
-      reject_keywords: rejectKeywords,
-      description_reject_keywords: rejectKeywords,
+      title_keywords: lines($("keywords")),
+      description_keywords: lines($("description-keywords")),
+      reject_keywords: lines($("reject-keywords")),
+      description_reject_keywords: lines($("description-reject-keywords")),
       contract_types: [
         ...document.querySelectorAll('input[name="contract"]:checked'),
       ].map((checkbox) => checkbox.value),
@@ -738,7 +761,8 @@ function collect() {
     scoring: {
       title_scores: $("title-scores").value,
       description_scores: $("description-scores").value,
-      penalty_scores: $("penalty-scores").value,
+      title_penalty_scores: $("title-penalty-scores").value,
+      description_penalty_scores: $("description-penalty-scores").value,
     },
     discord: {
       min_score: Number($("min-score").value),
@@ -2310,15 +2334,21 @@ $("generate-keywords").addEventListener("click", async () => {
       body: JSON.stringify({
         terms,
         current_keywords: lines($("keywords")),
+        current_description_keywords: lines($("description-keywords")),
       }),
     });
     const keywords = data.keywords || [];
-    setKeywordLines(keywords);
+    setKeywordLines($("keywords"), data.title_keywords || keywords);
+    setKeywordLines(
+      $("description-keywords"),
+      data.description_keywords || keywords
+    );
     keywordGroupsState = data.groups || [];
     renderKeywordSuggestions();
-    const added = lines($("keywords")).filter(
-      (keyword) => !before.has(normalizeSearchText(keyword))
-    ).length;
+    const added = [
+      ...lines($("keywords")),
+      ...lines($("description-keywords")),
+    ].filter((keyword) => !before.has(normalizeSearchText(keyword))).length;
     refreshSavedState();
     const sources = data.sources || {};
     const details = [];
@@ -2338,6 +2368,7 @@ $("generate-keywords").addEventListener("click", async () => {
 });
 
 $("keywords").addEventListener("input", renderKeywordSuggestions);
+$("description-keywords").addEventListener("input", renderKeywordSuggestions);
 
 $("generate-scoring").addEventListener("click", async () => {
   const terms = lines($("terms"));

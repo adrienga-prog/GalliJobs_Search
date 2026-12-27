@@ -306,5 +306,60 @@ class SearchTermsAsKeywordsTests(unittest.TestCase):
         self.assertEqual(filters.DESCRIPTION_KEYWORDS, ["archviz"])
 
 
+class SeparateKeywordListsTests(unittest.TestCase):
+    """Mots-clés autorisés et interdits : une liste par champ (titre / description)."""
+
+    def tearDown(self) -> None:
+        filters.reload_settings()
+
+    def _reload(self, filter_block: dict) -> None:
+        settings = {"search": {"search_terms": []}, "filters": filter_block}
+        with mock.patch.object(
+            filters.config, "load_settings", return_value=settings
+        ):
+            filters.reload_settings()
+
+    def test_title_and_description_lists_are_kept_separate(self) -> None:
+        self._reload(
+            {
+                "title_keywords": ["graphiste"],
+                "description_keywords": ["Photoshop", "InDesign"],
+                "reject_keywords": ["Stage"],
+                "description_reject_keywords": ["Bénévolat"],
+            }
+        )
+
+        self.assertEqual(filters.TITLE_KEYWORDS, ["graphiste"])
+        self.assertEqual(filters.DESCRIPTION_KEYWORDS, ["photoshop", "indesign"])
+        self.assertEqual(filters.TITLE_REJECT_KEYWORDS, ["stage"])
+        self.assertEqual(filters.DESCRIPTION_REJECT_KEYWORDS, ["benevolat"])
+
+    def test_reject_lists_each_check_their_own_field(self) -> None:
+        self._reload(
+            {
+                "title_keywords": ["graphiste"],
+                "description_keywords": [],
+                "reject_keywords": ["stage"],
+                "description_reject_keywords": ["benevolat"],
+            }
+        )
+
+        # Un mot de la liste description ne rejette pas une offre dont le titre
+        # est reconnu (et inversement).
+        keep, reason = filters.evaluate_job(
+            make_row(
+                title="Graphiste",
+                description="Mission bénévole en association.",
+            )
+        )
+        self.assertTrue(keep, reason)
+
+        keep, reason = filters.evaluate_job(
+            make_row(title="Graphiste", description="Bénévolat et graphisme.")
+        )
+        self.assertFalse(keep)
+        self.assertIn("description hors sujet", reason)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,10 +17,16 @@ class DefaultsTests(unittest.TestCase):
     def test_defaults_are_empty(self) -> None:
         self.assertEqual(scoring.DEFAULT_TITLE_SCORES, {})
         self.assertEqual(scoring.DEFAULT_DESCRIPTION_SCORES, {})
-        self.assertEqual(scoring.DEFAULT_PENALTY_SCORES, {})
+        self.assertEqual(scoring.DEFAULT_TITLE_PENALTY_SCORES, {})
+        self.assertEqual(scoring.DEFAULT_DESCRIPTION_PENALTY_SCORES, {})
         self.assertEqual(
             scoring.default_settings(),
-            {"title_scores": {}, "description_scores": {}, "penalty_scores": {}},
+            {
+                "title_scores": {},
+                "description_scores": {},
+                "title_penalty_scores": {},
+                "description_penalty_scores": {},
+            },
         )
 
     def test_clean_scores_accepts_empty(self) -> None:
@@ -89,21 +95,24 @@ class GeneratedBaremeTests(unittest.TestCase):
         self._saved = (
             scoring.TITLE_SCORES,
             scoring.DESCRIPTION_SCORES,
-            scoring.NEGATIVE_SCORES,
+            scoring.TITLE_PENALTY_SCORES,
+            scoring.DESCRIPTION_PENALTY_SCORES,
         )
 
     def tearDown(self) -> None:
         (
             scoring.TITLE_SCORES,
             scoring.DESCRIPTION_SCORES,
-            scoring.NEGATIVE_SCORES,
+            scoring.TITLE_PENALTY_SCORES,
+            scoring.DESCRIPTION_PENALTY_SCORES,
         ) = self._saved
 
     def _apply(self, terms: list[str]) -> None:
         generated = scoring.generate_from_terms(terms)
         scoring.TITLE_SCORES = generated["title_scores"]
         scoring.DESCRIPTION_SCORES = generated["description_scores"]
-        scoring.NEGATIVE_SCORES = {}
+        scoring.TITLE_PENALTY_SCORES = {}
+        scoring.DESCRIPTION_PENALTY_SCORES = {}
 
     def test_matching_offer_is_scored(self) -> None:
         self._apply(["femme de ménage", "technicien de surface"])
@@ -186,6 +195,88 @@ class ExtraKeywordsTests(unittest.TestCase):
             ["livreur"], extra_title=["chef d equipe"], extra_description=["adr"]
         )
         self.assertEqual(set(generated), {"title_scores", "description_scores"})
+
+
+class SplitPenaltyTests(unittest.TestCase):
+    """Malus séparés : une liste pour le titre, une pour la description."""
+
+    def setUp(self) -> None:
+        self._saved = (
+            scoring.TITLE_SCORES,
+            scoring.DESCRIPTION_SCORES,
+            scoring.TITLE_PENALTY_SCORES,
+            scoring.DESCRIPTION_PENALTY_SCORES,
+        )
+        scoring.TITLE_SCORES = {"livreur": 100}
+        scoring.DESCRIPTION_SCORES = {}
+        scoring.TITLE_PENALTY_SCORES = {"taxi": -30}
+        scoring.DESCRIPTION_PENALTY_SCORES = {"vtc": -20}
+
+    def tearDown(self) -> None:
+        (
+            scoring.TITLE_SCORES,
+            scoring.DESCRIPTION_SCORES,
+            scoring.TITLE_PENALTY_SCORES,
+            scoring.DESCRIPTION_PENALTY_SCORES,
+        ) = self._saved
+
+    def _score(self, title: str, description: str) -> tuple[int, str]:
+        return scoring.evaluate_score(
+            pd.Series({"title": title, "description": description})
+        )
+
+    def test_title_penalty_ignores_the_description(self) -> None:
+        score, detail = self._score("Livreur", "Permis taxi exigé.")
+
+        self.assertEqual(score, 100)
+        self.assertNotIn("malus", detail)
+
+    def test_description_penalty_ignores_the_title(self) -> None:
+        score, detail = self._score("Livreur VTC", "Tournées de livraison.")
+
+        self.assertEqual(score, 100)
+        self.assertNotIn("malus", detail)
+
+    def test_each_penalty_applies_to_its_own_field(self) -> None:
+        score, detail = self._score("Livreur taxi", "Conduite VTC.")
+
+        self.assertEqual(score, 50)
+        self.assertIn("malus titre: taxi (-30)", detail)
+        self.assertIn("malus description: vtc (-20)", detail)
+
+    def test_same_keyword_in_both_lists_counts_once(self) -> None:
+        scoring.TITLE_PENALTY_SCORES = {"taxi": -30}
+        scoring.DESCRIPTION_PENALTY_SCORES = {"taxi": -30}
+
+        score, detail = self._score("Livreur taxi", "Ancien taxi.")
+
+        self.assertEqual(score, 70)
+        self.assertIn("malus titre: taxi (-30)", detail)
+        self.assertNotIn("malus description", detail)
+
+
+class LegacyPenaltyMigrationTests(unittest.TestCase):
+    """L'ancienne liste unique de malus est reprise dans les deux champs."""
+
+    def test_single_penalty_list_feeds_both_fields(self) -> None:
+        settings = scoring.normalize_settings(
+            {"title_scores": {"livreur": 50}, "penalty_scores": {"taxi": -30}}
+        )
+
+        self.assertEqual(settings["title_penalty_scores"], {"taxi": -30})
+        self.assertEqual(settings["description_penalty_scores"], {"taxi": -30})
+
+    def test_split_lists_win_over_the_legacy_list(self) -> None:
+        settings = scoring.normalize_settings(
+            {
+                "penalty_scores": {"taxi": -30},
+                "title_penalty_scores": {"vtc": -10},
+                "description_penalty_scores": {},
+            }
+        )
+
+        self.assertEqual(settings["title_penalty_scores"], {"vtc": -10})
+        self.assertEqual(settings["description_penalty_scores"], {})
 
 
 if __name__ == "__main__":

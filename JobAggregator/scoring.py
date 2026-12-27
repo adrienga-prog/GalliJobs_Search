@@ -7,7 +7,11 @@ Barème (propre à chaque profil, bloc `scoring` de settings.json) :
     - TITRE : bonus fort pour les intitulés de poste ;
     - DESCRIPTION : bonus par outil ou compétence, plafonné à 60 points pour
       que le titre reste déterminant ;
-    - MALUS : mots-clés hors sujet rencontrés dans le titre ou la description.
+    - MALUS : mots-clés hors sujet, avec une liste pour le titre et une liste
+      pour la description : chacun ne cherche que dans son champ. Un mot-clé
+      sanctionné dans le titre n'est pas compté une seconde fois en
+      description (un profil qui déclare la même liste des deux côtés garde
+      le comportement d'avant la séparation).
 
 Aucun barème n'est fourni par défaut : l'outil est généraliste, chaque profil
 définit le sien, de deux façons :
@@ -128,23 +132,17 @@ DESCRIPTION_SCORES: dict[str, int] = {}
 # Plafond du bonus de description (le titre doit rester déterminant).
 DESCRIPTION_SCORE_CAP = 60
 
-# Malus (cherchés dans le titre + la description).
-NEGATIVE_SCORES: dict[str, int] = {}
+# Malus du TITRE et de la DESCRIPTION : chaque liste ne cherche que dans son
+# champ (points négatifs).
+TITLE_PENALTY_SCORES: dict[str, int] = {}
+DESCRIPTION_PENALTY_SCORES: dict[str, int] = {}
 
 # Barème par défaut : aucun. L'outil est généraliste, chaque profil définit le
 # sien (à la main ou via generate_from_terms).
 DEFAULT_TITLE_SCORES: dict[str, int] = {}
 DEFAULT_DESCRIPTION_SCORES: dict[str, int] = {}
-DEFAULT_PENALTY_SCORES: dict[str, int] = {}
-
-
-def default_settings() -> dict:
-    """Barème par défaut d'un profil neuf (vide), pour l'interface web."""
-    return {
-        "title_scores": dict(DEFAULT_TITLE_SCORES),
-        "description_scores": dict(DEFAULT_DESCRIPTION_SCORES),
-        "penalty_scores": dict(DEFAULT_PENALTY_SCORES),
-    }
+DEFAULT_TITLE_PENALTY_SCORES: dict[str, int] = {}
+DEFAULT_DESCRIPTION_PENALTY_SCORES: dict[str, int] = {}
 
 
 def _clean_scores(raw: object, defaults: dict[str, int]) -> dict[str, int]:
@@ -176,21 +174,63 @@ def _clean_scores(raw: object, defaults: dict[str, int]) -> dict[str, int]:
     return scores or dict(defaults)
 
 
+def _penalty_scores(
+    block: dict, key: str, defaults: dict[str, int]
+) -> dict[str, int]:
+    """Malus d'un champ (titre ou description).
+
+    Les profils enregistrés avant la séparation des malus n'ont qu'une seule
+    liste `penalty_scores` : elle vaut alors pour les deux champs, ce qui
+    reproduit exactement l'ancien calcul (voir `evaluate_score`).
+    """
+    if key in block:
+        return _clean_scores(block.get(key), defaults)
+    legacy = block.get("penalty_scores")
+    if legacy is not None:
+        return _clean_scores(legacy, defaults)
+    return dict(defaults)
+
+
+def normalize_settings(block: object) -> dict[str, dict[str, int]]:
+    """Bloc `scoring` complet : titre, description et malus séparés.
+
+    Sert aux valeurs par défaut, à la lecture de settings.json et à
+    l'enregistrement depuis l'interface : l'ancienne liste unique de malus
+    `penalty_scores` est reprise dans les deux champs pour ne rien perdre.
+    """
+    values = block if isinstance(block, dict) else {}
+    return {
+        "title_scores": _clean_scores(
+            values.get("title_scores"), DEFAULT_TITLE_SCORES
+        ),
+        "description_scores": _clean_scores(
+            values.get("description_scores"), DEFAULT_DESCRIPTION_SCORES
+        ),
+        "title_penalty_scores": _penalty_scores(
+            values, "title_penalty_scores", DEFAULT_TITLE_PENALTY_SCORES
+        ),
+        "description_penalty_scores": _penalty_scores(
+            values,
+            "description_penalty_scores",
+            DEFAULT_DESCRIPTION_PENALTY_SCORES,
+        ),
+    }
+
+
+def default_settings() -> dict:
+    """Barème par défaut d'un profil neuf (vide), pour l'interface web."""
+    return normalize_settings({})
+
+
 def reload_settings() -> None:
     """Recharge le barème du profil actif depuis settings.json."""
-    global TITLE_SCORES, DESCRIPTION_SCORES, NEGATIVE_SCORES
-    block = config.load_settings().get("scoring")
-    if not isinstance(block, dict):
-        block = {}
-    TITLE_SCORES = _clean_scores(
-        block.get("title_scores"), DEFAULT_TITLE_SCORES
-    )
-    DESCRIPTION_SCORES = _clean_scores(
-        block.get("description_scores"), DEFAULT_DESCRIPTION_SCORES
-    )
-    NEGATIVE_SCORES = _clean_scores(
-        block.get("penalty_scores"), DEFAULT_PENALTY_SCORES
-    )
+    global TITLE_SCORES, DESCRIPTION_SCORES
+    global TITLE_PENALTY_SCORES, DESCRIPTION_PENALTY_SCORES
+    block = normalize_settings(config.load_settings().get("scoring"))
+    TITLE_SCORES = block["title_scores"]
+    DESCRIPTION_SCORES = block["description_scores"]
+    TITLE_PENALTY_SCORES = block["title_penalty_scores"]
+    DESCRIPTION_PENALTY_SCORES = block["description_penalty_scores"]
 
 
 reload_settings()
@@ -321,7 +361,6 @@ def evaluate_score(row: pd.Series) -> tuple[int, str]:
     """
     title = normalize_text(row.get("title"))
     description = normalize_text(row.get("description"))
-    full_text = f"{title} {description}".strip()
 
     title_hits = matched_keywords(title, TITLE_SCORES)
     title_points = sum(TITLE_SCORES[keyword] for keyword in title_hits)
@@ -332,8 +371,21 @@ def evaluate_score(row: pd.Series) -> tuple[int, str]:
         DESCRIPTION_SCORE_CAP,
     )
 
-    malus_hits = matched_keywords(full_text, NEGATIVE_SCORES)
-    malus_points = sum(NEGATIVE_SCORES[keyword] for keyword in malus_hits)
+    title_malus_hits = matched_keywords(title, TITLE_PENALTY_SCORES)
+    # Un mot-clé déjà sanctionné dans le titre n'est pas compté une seconde
+    # fois en description : un profil qui déclare la même liste des deux côtés
+    # (ou un ancien profil à liste unique, voir _penalty_scores) garde le
+    # calcul d'avant la séparation.
+    description_malus_hits = [
+        keyword
+        for keyword in matched_keywords(description, DESCRIPTION_PENALTY_SCORES)
+        if keyword not in title_malus_hits
+    ]
+    malus_points = sum(
+        TITLE_PENALTY_SCORES[keyword] for keyword in title_malus_hits
+    ) + sum(
+        DESCRIPTION_PENALTY_SCORES[keyword] for keyword in description_malus_hits
+    )
 
     score = max(0, title_points + description_points + malus_points)
 
@@ -354,11 +406,20 @@ def evaluate_score(row: pd.Series) -> tuple[int, str]:
                 for keyword in top_description
             )
         )
-    if malus_hits:
+    if title_malus_hits:
         parts.append(
-            "malus: "
+            "malus titre: "
             + ", ".join(
-                f"{keyword} ({NEGATIVE_SCORES[keyword]})" for keyword in malus_hits
+                f"{keyword} ({TITLE_PENALTY_SCORES[keyword]})"
+                for keyword in title_malus_hits
+            )
+        )
+    if description_malus_hits:
+        parts.append(
+            "malus description: "
+            + ", ".join(
+                f"{keyword} ({DESCRIPTION_PENALTY_SCORES[keyword]})"
+                for keyword in description_malus_hits
             )
         )
 

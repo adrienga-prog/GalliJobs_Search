@@ -109,6 +109,34 @@ class SettingsCartouchesTests(unittest.TestCase):
         self.assertIn(".cartouche-toggle[hidden] { display: none; }", self.css)
 
 
+class OptionalCardMarkerTests(unittest.TestCase):
+    """« (Facultatif) » en italique après le titre des blocs optionnels."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        web = config.BASE_DIR / "web"
+        cls.html = (web / "settings.html").read_text(encoding="utf-8")
+        cls.css = (web / "style.css").read_text(encoding="utf-8")
+
+    def test_titles_carry_the_marker_instead_of_the_field_labels(self) -> None:
+        self.assertEqual(self.html.count("(Facultatif)"), 2)
+        self.assertIn(
+            'Filtre de pertinence <em class="card-optional">(Facultatif)</em>',
+            self.html,
+        )
+        self.assertIn(
+            'Scoring <em class="card-optional">(Facultatif)</em>', self.html
+        )
+        # Plus de « (facultatif) » dans les libellés des champs.
+        self.assertNotIn("(facultatif)", self.html)
+
+    def test_marker_is_italic_and_muted(self) -> None:
+        self.assertIn(".card-optional {", self.css)
+        rule = self.css.split(".card-optional {", 1)[1].split("}", 1)[0]
+        self.assertIn("font-style: italic;", rule)
+        self.assertIn("color: var(--muted);", rule)
+
+
 class CardActionsTests(unittest.TestCase):
     """Boutons de suppression : en haut à droite du bloc, libellés explicites."""
 

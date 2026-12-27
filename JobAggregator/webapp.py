@@ -948,10 +948,13 @@ def current_settings() -> dict:
     }
 
     saved = config.load_settings()
-    for section in ("search", "filters", "scoring", "discord"):
+    for section in ("search", "filters", "discord"):
         values = saved.get(section)
         if isinstance(values, dict):
             base[section].update(values)
+    # Le barème est normalisé (et l'éventuelle ancienne liste unique de malus
+    # reprise dans les deux champs titre / description).
+    base["scoring"] = scoring.normalize_settings(saved.get("scoring"))
 
     # Limite les exclusions aux zones reconnues et à trois cases cochées.
     base["search"]["geo_exclusions"] = config._as_geo_exclusions(
@@ -1038,38 +1041,70 @@ KEYWORD_GROUPS = (
 )
 SELECTED_KEYWORD_GROUPS = frozenset({"titre", "description"})
 
+# Champ de mots-clés autorisés où s'ajoute une proposition : les intitulés (et
+# les métiers proches) dans le titre, les outils, permis et le vocabulaire des
+# annonces dans la description.
+KEYWORD_GROUP_FIELDS = {
+    "titre": "title",
+    "voisins": "title",
+    "description": "description",
+    "offres": "description",
+}
 
-def generate_keywords(terms: list[str], existing: object = None) -> dict:
+
+def generate_keywords(
+    terms: list[str],
+    existing: object = None,
+    existing_description: object = None,
+) -> dict:
     """Mots-clés autorisés du profil : lexique métier + offres déjà vues.
 
     Aucun réglage, aucun appel réseau : le générateur s'appuie uniquement sur
     le lexique métier embarqué et sur les offres déjà collectées du profil.
-    Renvoie {"keywords", "groups", "reject_keywords", "source", "warnings",
-    "sources"} ; `groups` liste les propositions par origine, avec la
-    sélection par défaut de chacune (`selected`).
-    Les mots-clés déjà saisis (`existing`) sont toujours conservés : le
-    générateur complète la liste, il ne l'écrase pas.
+    Renvoie {"keywords", "title_keywords", "description_keywords", "groups",
+    "reject_keywords", "source", "warnings", "sources"} ; `keywords` est la
+    fusion des deux listes, et chaque groupe de `groups` indique son champ
+    d'accueil (`field` : « title » ou « description »), avec la sélection par
+    défaut de chacune (`selected`).
+    Les mots-clés déjà saisis (`existing` pour le titre, `existing_description`
+    pour la description) sont toujours conservés : le générateur complète les
+    listes, il ne les écrase pas.
     Seuls les mots-clés autorisés sont produits : « reject_keywords » reste
     toujours vide et les malus ne sont jamais touchés (listes manuelles).
     Lève ValueError quand aucune liste exploitable n'est produite.
     """
     related = keyword_suggestions(terms)
-    local = scoring.generate_keywords_from_terms(terms)
+    local = scoring.generate_from_terms(terms)
     groups = [
         {
             "key": key,
             "label": label,
+            "field": KEYWORD_GROUP_FIELDS.get(key, "title"),
             "selected": key in SELECTED_KEYWORD_GROUPS,
             "keywords": related[key],
         }
         for key, label in KEYWORD_GROUPS
         if related[key]
     ]
-    keep = merge_keywords(
-        local,
-        *[group["keywords"] for group in groups if group["selected"]],
+    title = merge_keywords(
+        list(local["title_scores"]),
+        *[
+            group["keywords"]
+            for group in groups
+            if group["selected"] and group["field"] == "title"
+        ],
         existing,
     )
+    description = merge_keywords(
+        list(local["description_scores"]),
+        *[
+            group["keywords"]
+            for group in groups
+            if group["selected"] and group["field"] == "description"
+        ],
+        existing_description,
+    )
+    keep = merge_keywords(title, description)
     if not keep:
         raise ValueError(
             "Les termes de recherche ne contiennent aucun mot exploitable "
@@ -1077,6 +1112,8 @@ def generate_keywords(terms: list[str], existing: object = None) -> dict:
         )
     return {
         "keywords": keep,
+        "title_keywords": title,
+        "description_keywords": description,
         "groups": groups,
         "reject_keywords": [],
         "source": "local",
@@ -1269,20 +1306,7 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
                 10,
             ),
         },
-        "scoring": {
-            "title_scores": scoring._clean_scores(
-                scoring_values.get("title_scores"),
-                scoring.DEFAULT_TITLE_SCORES,
-            ),
-            "description_scores": scoring._clean_scores(
-                scoring_values.get("description_scores"),
-                scoring.DEFAULT_DESCRIPTION_SCORES,
-            ),
-            "penalty_scores": scoring._clean_scores(
-                scoring_values.get("penalty_scores"),
-                scoring.DEFAULT_PENALTY_SCORES,
-            ),
-        },
+        "scoring": scoring.normalize_settings(scoring_values),
         "discord": {
             "min_score": _clamp_int(discord.get("min_score"), 30, 0, 500),
             "delay_seconds": _clamp_float(
@@ -2153,6 +2177,9 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 result = generate_keywords(
                     terms,
                     existing=payload.get("current_keywords"),
+                    existing_description=payload.get(
+                        "current_description_keywords"
+                    ),
                 )
             except ValueError as exc:
                 self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)

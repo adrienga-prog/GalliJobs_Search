@@ -159,17 +159,26 @@ adapter ou à supprimer.
 
 Les termes trouvent les annonces ; les **mots-clés** filtrent ensuite les
 annonces collectées (titre, entreprise et description). Les termes sont
-toujours autorisés et affichés en gris : inutile de les recopier.
+toujours autorisés et affichés en gris : inutile de les recopier. Les blocs
+**Filtre de pertinence** et **Scoring** sont facultatifs : un profil neuf
+démarre avec des listes vides.
 
-- **Mots-clés autorisés supplémentaires** : un par ligne (la liste peut rester
-  vide). **Générer les mots-clés** propose des variantes à partir des termes et
-  des offres déjà collectées, sans connexion Internet.
-- **Mots-clés interdits** : rejettent une offre dès qu'un mot apparaît.
+- **Mots-clés supplémentaires** : un par ligne (la liste peut rester vide), en
+  deux exemplaires — **Titre** et **description**. Un mot-clé trouvé dans le
+  titre suffit à garder l'offre ; dans la description, il en faut au moins
+  deux. **Générer les mots-clés** propose des variantes à partir des termes et
+  des offres déjà collectées, sans connexion Internet : les intitulés vont au
+  titre, les outils, permis et le vocabulaire des annonces à la description.
+- **Mots-clés interdits** : rejettent une offre dès qu'un mot apparaît, avec
+  une liste pour le **Titre** (elle vise aussi l'entreprise) et une pour la
+  description.
 - **Contrat, durée, télétravail** : filtres indulgents — une offre sans mention
   est conservée.
 - **Scoring** : une ligne `mot-clé: points` par critère, dans le titre, la
-  description ou en malus (`nucléaire: -50`). **Générer un scoring** remplit le
-  barème à partir des termes ; les malus restent à saisir à la main.
+  description ou en malus (`nucléaire: -50`). Les malus ont eux aussi leur
+  liste **titre** et leur liste **description**, chacune ne cherche que dans
+  son champ. **Générer un scoring** remplit le barème à partir des termes ; les
+  malus restent à saisir à la main.
 
 ## Planification
 

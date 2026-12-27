@@ -925,6 +925,14 @@ form { display: grid; gap: var(--space-card); }
   margin-bottom: var(--space-title);
 }
 .card-head h2 { margin: 0; }
+/* Mention « (Facultatif) » des blocs entièrement optionnels (filtre de
+   pertinence, scoring) : en italique, discrète, à la suite du titre. */
+.card-optional {
+  color: var(--muted);
+  font-size: var(--font-label);
+  font-style: italic;
+  font-weight: normal;
+}
 .hint { color: var(--muted); font-size: var(--font-label); margin: var(--space-hint) 0; }
 .status-line {
   display: flex;

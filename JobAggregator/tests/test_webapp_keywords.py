@@ -101,6 +101,44 @@ class KeywordGroupTests(KeywordTestCase):
         self.assertGreater(result["sources"]["voisins"], 0)
 
 
+class SplitKeywordListsTests(KeywordTestCase):
+    """Le générateur remplit séparément les listes titre et description."""
+
+    def test_groups_carry_their_target_field(self) -> None:
+        result = webapp.generate_keywords(["Archviz"])
+
+        fields = {group["key"]: group["field"] for group in result["groups"]}
+        self.assertEqual(fields["titre"], "title")
+        self.assertEqual(fields["description"], "description")
+        self.assertEqual(fields.get("voisins", "title"), "title")
+        self.assertEqual(fields.get("offres", "description"), "description")
+
+    def test_title_and_description_keywords_are_split(self) -> None:
+        result = webapp.generate_keywords(["Archviz"])
+
+        title = result["title_keywords"]
+        description = result["description_keywords"]
+        self.assertTrue(title)
+        self.assertTrue(description)
+        self.assertEqual(
+            set(result["keywords"]), set(title) | set(description)
+        )
+        groups = {group["key"]: group for group in result["groups"]}
+        self.assertIn(groups["titre"]["keywords"][0], title)
+        self.assertIn(groups["description"]["keywords"][0], description)
+
+    def test_existing_keywords_are_kept_in_their_list(self) -> None:
+        result = webapp.generate_keywords(
+            ["Archviz"],
+            existing=["indesign"],
+            existing_description=["permis b"],
+        )
+
+        self.assertIn("indesign", result["title_keywords"])
+        self.assertIn("permis b", result["description_keywords"])
+        self.assertNotIn("permis b", result["title_keywords"])
+
+
 class ScoringGeneratorTests(KeywordTestCase):
     def test_scoring_generator_never_produces_penalty_scores(self) -> None:
         generated = scoring.generate_from_terms(["3D Artist", "Archviz"])

@@ -180,6 +180,45 @@ class FilterSettingsTests(unittest.TestCase):
         self.assertIsNone(saved)
         self.assertTrue(errors)
 
+    def test_split_penalty_lists_are_saved(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["scoring"] = {
+            "title_scores": "boulanger: 50",
+            "description_scores": "fournil: 10",
+            "title_penalty_scores": "Vente: -20",
+            "description_penalty_scores": "Surgele: -25",
+        }
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(
+            written["scoring"],
+            {
+                "title_scores": {"boulanger": 50},
+                "description_scores": {"fournil": 10},
+                "title_penalty_scores": {"vente": -20},
+                "description_penalty_scores": {"surgele": -25},
+            },
+        )
+
+    def test_legacy_penalty_list_is_split_in_both_fields(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["scoring"] = {"penalty_scores": {"vente": -20}}
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(
+            written["scoring"]["title_penalty_scores"], {"vente": -20}
+        )
+        self.assertEqual(
+            written["scoring"]["description_penalty_scores"], {"vente": -20}
+        )
+        self.assertNotIn("penalty_scores", written["scoring"])
+
 
 if __name__ == "__main__":
     unittest.main()

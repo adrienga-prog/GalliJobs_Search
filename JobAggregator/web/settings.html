@@ -284,7 +284,7 @@
 
       <section class="card">
         <div class="card-head">
-          <h2><span class="card-icon" aria-hidden="true">✂&#xFE0E;</span> Filtre de pertinence</h2>
+          <h2><span class="card-icon" aria-hidden="true">✂&#xFE0E;</span> Filtre de pertinence <em class="card-optional">(Facultatif)</em></h2>
           <div class="inline-actions">
             <button type="button" id="generate-keywords">Générer les mots-clés</button>
             <button type="button" class="cartouche-toggle" data-cartouche-toggle="pertinence" aria-controls="cartouche-pertinence" aria-expanded="false" aria-label="Afficher l'explication du filtre de pertinence" title="Afficher l'explication" hidden>ⓘ</button>
@@ -306,31 +306,49 @@
             Vous pouvez également ajouter des mots-clés interdits : dès que l’un
             d’eux est détecté, l’annonce est rejetée. Cet outil est très utile
             pour filtrer et ne doit pas être négligé (exemple pour notre
-            livreur : taxi, Amazon, VTC). Les deux listes sont normalisées
+            livreur : taxi, Amazon, VTC). Toutes les listes sont normalisées
             automatiquement : minuscules, sans accents.
+          </p>
+          <p>
+            Chaque liste existe en deux exemplaires : un pour le titre, un pour
+            la description. Un mot-clé autorisé dans le titre suffit à garder
+            l’annonce ; dans la description, il en faut au moins deux. Côté
+            interdits, la liste titre vise aussi l’entreprise, la liste
+            description ne vise que la description.
           </p>
           <p class="cartouche-warning">
             ATTENTION : Une offre est rejetée dès qu’un mot interdit apparaît
-            dans son titre, son entreprise ou sa description.
+            dans le champ où il est déclaré : titre (et entreprise) ou
+            description.
           </p>
         </aside>
         <div id="keyword-suggestions" class="keyword-suggestions" aria-live="polite" hidden></div>
         <div id="search-term-keywords" class="keyword-tags" aria-label="Termes de recherche déjà autorisés" hidden></div>
         <div class="grid">
           <label class="field">
-            <span>Mots-clés autorisés supplémentaires (facultatif)</span>
+            <span>Mots-clés supplémentaires — Titre</span>
             <textarea id="keywords" rows="12" spellcheck="false"></textarea>
           </label>
           <label class="field">
-            <span>Mots-clés interdits</span>
-            <textarea id="reject-keywords" rows="12" spellcheck="false"></textarea>
+            <span>Mots-clés supplémentaires — description</span>
+            <textarea id="description-keywords" rows="12" spellcheck="false"></textarea>
+          </label>
+        </div>
+        <div class="grid">
+          <label class="field">
+            <span>Mots-clés interdits — Titre</span>
+            <textarea id="reject-keywords" rows="8" spellcheck="false"></textarea>
+          </label>
+          <label class="field">
+            <span>Mots-clés interdits — description</span>
+            <textarea id="description-reject-keywords" rows="8" spellcheck="false"></textarea>
           </label>
         </div>
       </section>
 
       <section class="card">
         <div class="card-head">
-          <h2><span class="card-icon" aria-hidden="true">🎯&#xFE0E;</span> Scoring</h2>
+          <h2><span class="card-icon" aria-hidden="true">🎯&#xFE0E;</span> Scoring <em class="card-optional">(Facultatif)</em></h2>
           <div class="inline-actions">
             <button type="button" id="generate-scoring">Générer un scoring</button>
             <button type="button" class="cartouche-toggle" data-cartouche-toggle="scoring" aria-controls="cartouche-scoring" aria-expanded="false" aria-label="Afficher l'explication du scoring" title="Afficher l'explication" hidden>ⓘ</button>
@@ -352,7 +370,9 @@
             Vous pouvez aussi appliquer des malus à des mots que vous ne pouvez
             pas interdire — ils pourraient vous faire rater une annonce — mais
             qui ne sont pour autant pas pertinents (exemple avec Jo : Contrôle de
-            police −30).
+            police −30). Comme pour les bonus, il y a une liste de malus pour le
+            titre et une pour la description : chacune ne cherche que dans son
+            champ.
           </p>
           <p class="cartouche-warning">
             ⚠️ Le générateur s’appuie sur les termes de recherche :
@@ -371,10 +391,16 @@
             <textarea id="description-scores" rows="10" spellcheck="false"></textarea>
           </label>
         </div>
-        <label class="field">
-          <span>Malus (titre et description)</span>
-          <textarea id="penalty-scores" rows="8" spellcheck="false"></textarea>
-        </label>
+        <div class="grid">
+          <label class="field">
+            <span>Malus dans le titre</span>
+            <textarea id="title-penalty-scores" rows="8" spellcheck="false"></textarea>
+          </label>
+          <label class="field">
+            <span>Malus dans la description</span>
+            <textarea id="description-penalty-scores" rows="8" spellcheck="false"></textarea>
+          </label>
+        </div>
       </section>
 
       <section class="card">

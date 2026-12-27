@@ -107,10 +107,14 @@
       "travail de nuit": 6,
       "recette": 5
     },
-    "penalty_scores": {
+    "title_penalty_scores": {
       "vente": -20,
+      "vendeur": -25,
       "caisse": -15,
       "grande surface": -20,
+      "snacking": -25
+    },
+    "description_penalty_scores": {
       "industriel": -30,
       "surgele": -25,
       "snacking": -25,
