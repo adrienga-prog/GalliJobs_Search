@@ -33,6 +33,7 @@ Appelé par main.py après filters.py.
 from __future__ import annotations
 
 import logging
+import re
 
 import pandas as pd
 
@@ -145,22 +146,83 @@ DEFAULT_TITLE_PENALTY_SCORES: dict[str, int] = {}
 DEFAULT_DESCRIPTION_PENALTY_SCORES: dict[str, int] = {}
 
 
+# Signes moins et tirets typographiques : l'explication du scoring écrit
+# « Contrôle de police −30 » (moins U+2212) et une copie depuis un traitement
+# de texte amène souvent un tiret demi-cadratin. Sans cette normalisation, la
+# ligne n'était pas lue et le bloc se vidait à l'enregistrement.
+_DASHES = str.maketrans(
+    {
+        "\u2212": "-",  # − moins
+        "\u2012": "-",  # ‒ figure dash
+        "\u2013": "-",  # – tiret demi-cadratin
+        "\u2014": "-",  # — tiret cadratin
+        "\u2015": "-",  # ― tiret horizontal
+        "\u2010": "-",  # ‐ trait d'union
+        "\u2011": "-",  # ‑ trait d'union insécable
+    }
+)
+
+# Forme sans deux-points, telle qu'elle apparaît dans l'explication du scoring
+# (« Contrôle de police -30 »). Seul un nombre **négatif** est reconnu, pour ne
+# pas lire un mot-clé qui se termine par un nombre (« covid 19 »).
+_INLINE_PENALTY = re.compile(r"^(?P<keyword>.+?)\s*(?P<value>-\s*\d+(?:[.,]\d+)?)$")
+
+
+def _parse_score_line(line: str) -> tuple[str, int] | None:
+    """Lit une ligne de barème : « mot-clé: points » ou « mot-clé -30 ».
+
+    Tolère le signe moins typographique et la virgule décimale. Renvoie
+    (mot-clé normalisé, points), ou None quand la ligne est illisible.
+    """
+    text = line.translate(_DASHES).strip()
+    if not text:
+        return None
+    # Deux-points attendu ; un « = » ou une tabulation recopiés depuis un
+    # tableur sont acceptés de la même façon.
+    separator = ":" if ":" in text else ("=" if "=" in text else "")
+    if separator:
+        keyword, value = text.rsplit(separator, 1)
+    else:
+        match = _INLINE_PENALTY.match(text)
+        if match is None:
+            return None
+        keyword, value = match.group("keyword"), match.group("value")
+    keyword = normalize_text(keyword)
+    if not keyword:
+        return None
+    number = value.strip().replace(",", ".").replace(" ", "")
+    try:
+        points = int(float(number))
+    except (TypeError, ValueError):
+        return None
+    return keyword, max(-500, min(500, points))
+
+
+def invalid_score_lines(raw: object) -> list[str]:
+    """Lignes non vides d'un barème texte qui n'ont pas pu être lues.
+
+    L'interface s'en sert pour prévenir au lieu de laisser le bloc se vider
+    en silence à l'enregistrement.
+    """
+    if not isinstance(raw, str):
+        return []
+    return [
+        line.strip()
+        for line in raw.splitlines()
+        if line.strip() and _parse_score_line(line) is None
+    ]
+
+
 def _clean_scores(raw: object, defaults: dict[str, int]) -> dict[str, int]:
     """Normalise un dictionnaire de points ou un texte « mot-clé: points »."""
     scores: dict[str, int] = {}
     if isinstance(raw, str):
         for line in raw.splitlines():
-            if ":" not in line:
+            parsed = _parse_score_line(line)
+            if parsed is None:
                 continue
-            keyword, value = line.rsplit(":", 1)
-            keyword = normalize_text(keyword)
-            if not keyword:
-                continue
-            try:
-                points = int(float(value.strip()))
-            except (TypeError, ValueError):
-                continue
-            scores[keyword] = max(-500, min(500, points))
+            keyword, points = parsed
+            scores[keyword] = points
     elif isinstance(raw, dict):
         for keyword, value in raw.items():
             key = normalize_text(keyword)

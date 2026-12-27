@@ -175,10 +175,13 @@ démarre avec des listes vides.
 - **Contrat, durée, télétravail** : filtres indulgents — une offre sans mention
   est conservée.
 - **Scoring** : une ligne `mot-clé: points` par critère, dans le titre, la
-  description ou en malus (`nucléaire: -50`). Les malus ont eux aussi leur
-  liste **titre** et leur liste **description**, chacune ne cherche que dans
-  son champ. **Générer un scoring** remplit le barème à partir des termes ; les
-  malus restent à saisir à la main.
+  description ou en malus (`nucléaire: -50`). Un malus s'écrit avec un signe
+  moins ; la forme sans deux-points (`nucléaire -50`) et le moins
+  typographique des exemples (`−50`) sont lus de la même façon. Les malus ont
+  eux aussi leur liste **titre** et leur liste **description**, chacune ne
+  cherche que dans son champ. **Générer un scoring** remplit le barème à
+  partir des termes ; les malus restent à saisir à la main. Une ligne
+  illisible est signalée à l'enregistrement : rien n'est effacé.
 
 ## Planification
 

@@ -73,6 +73,7 @@ mineur, un correctif le numéro de patch.
 | `v1.4.0` | **refonte du backoffice** : couleurs **séparées sombre/clair**, clic sur une zone qui modifie la variable réelle (lue dans les règles CSS, états de survol inclus) et familles découplées (pastilles, puces de mots-clés, boutons, bouton rouge, Relancer, Activité, filet du favori) ; header en **verre dépoli** (flou 26 px) et dégradé discret en thème clair ; **export de plusieurs profils** par tableau de sélection ; parallaxe du halo d'arrière-plan ; pastille **Journal de débogage** unique qui télécharge le fichier ; **navigateur au choix** pour APEC/Jooble (navigateur par défaut, repli Edge/Chrome/Opera/Chromium/Firefox) avec étape facultative dans l'installateur ; pictos des blocs monochromes |
 | `v1.4.1` | bouton **Plus tard** du bloc de mise à jour : sans fond et contour vert (le vert de « Installer maintenant ») en thème sombre ; le thème clair est inchangé |
 | `v1.5.0` | **mots-clés et malus séparés titre / description** : le filtre de pertinence expose deux listes de mots-clés supplémentaires (**Titre**, **description**) et deux listes de mots-clés interdits (Titre, qui vise aussi l'entreprise, et description) ; le scoring reçoit un **malus titre** et un **malus description** (`title_penalty_scores` / `description_penalty_scores`), l'ancienne liste unique `penalty_scores` étant reprise dans les deux champs à la lecture ; **Générer les mots-clés** remplit chaque liste selon l'origine des propositions ; libellés « Mots-clés supplémentaires — Titre » et « Mots-clés interdits — Titre », mention **(Facultatif)** en italique après les titres des blocs Filtre de pertinence et Scoring |
+| `v1.5.1` | **malus titre et malus description réellement enregistrés** : une ligne sans deux-points (`vente -20`) et le signe moins typographique des exemples (`−30`) sont lus comme `vente: -20`, de même que le `=` et la tabulation recopiés d'un tableur ; une ligne illisible est signalée à l'enregistrement (champ et ligne fautive) au lieu de vider le bloc ; l'interface prévient quand le serveur tourne encore une version antérieure à la séparation des malus (processus non relancé après la mise à jour) ; exemples de format en filigrane dans les quatre zones de scoring |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -641,7 +642,8 @@ Elle permet de régler :
   ensuite lesquelles sont conservées ;
 - **Scoring** (bloc facultatif) : barème de points propre à chaque profil, avec
   des lignes `mot-clé: points` pour le titre, la description, les **malus
-  titre** et les **malus description** ;
+  titre** et les **malus description** (un malus porte un signe moins :
+  `vente: -20`, ou `vente -20` sans deux-points) ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
   erreurs 429, 3 s par défaut) et nombre d'offres maximum par site/recherche
   (30 par défaut) sont des constantes de `config.py`, plus proposées dans
@@ -938,7 +940,10 @@ nettoyage (12)`).
 façons :
 
 - **à la main** dans l'interface, une ligne `mot-clé: points` par entrée
-  (titre, description, malus titre, malus description) ;
+  (titre, description, malus titre, malus description) ; la forme sans
+  deux-points des exemples (`nucléaire -50`) et le moins typographique
+  (`−50`) sont lus de la même façon (`scoring._parse_score_line`) et une
+  ligne illisible est signalée à l'enregistrement au lieu d'être ignorée ;
 - **avec le bouton « Générer un scoring »** du bloc Scoring : le générateur
   (`scoring.generate_from_terms`) part des **termes de recherche** du profil
   et produit le barème titre + description — un terme vaut 50 pts dans le

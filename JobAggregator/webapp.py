@@ -1138,6 +1138,16 @@ def _clamp_float(value: object, default: float, minimum: float, maximum: float) 
     return max(minimum, min(maximum, number))
 
 
+# Champs du barème, tels que l'interface les envoie, avec leur libellé : sert
+# à signaler la ligne fautive quand un bloc ne peut pas être lu.
+SCORING_FIELD_LABELS = (
+    ("title_scores", "Points dans le titre"),
+    ("description_scores", "Points dans la description"),
+    ("title_penalty_scores", "Malus dans le titre"),
+    ("description_penalty_scores", "Malus dans la description"),
+)
+
+
 def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     """Valide et enregistre les réglages. Renvoie (réglages, erreurs)."""
     errors: list[str] = []
@@ -1146,6 +1156,21 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
     scoring_values = _as_dict(payload.get("scoring"))
     discord = _as_dict(payload.get("discord"))
     schedule_block = _as_dict(payload.get("schedule"))
+
+    # Une ligne de barème illisible était ignorée en silence : le bloc
+    # concerné se vidait à l'enregistrement. On nomme la ligne fautive et
+    # l'enregistrement est refusé, pour que la saisie ne soit jamais perdue.
+    for key, label in SCORING_FIELD_LABELS:
+        unreadable = scoring.invalid_score_lines(scoring_values.get(key))
+        if not unreadable:
+            continue
+        errors.append(
+            f"{label} : "
+            + ", ".join(f"« {line} »" for line in unreadable)
+            + " illisible(s) — une ligne par critère, au format "
+            "« mot-clé: points » (exemple : vente: -20)."
+        )
+
     schedule_values = scheduling.load()
     previous_interval = schedule_values["interval_hours"]
     if schedule_block:

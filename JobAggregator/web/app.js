@@ -698,6 +698,23 @@ function fill(settings) {
   });
 
   const scoringSettings = settings.scoring || {};
+  // Un serveur resté sur une version antérieure à la séparation des malus
+  // (processus non relancé après la mise à jour) ne renvoie que
+  // `penalty_scores` : les deux blocs de malus paraîtraient vides et
+  // l'enregistrement écraserait la saisie. On le signale au lieu de laisser
+  // croire à une perte de données.
+  if (
+    scoringSettings.title_scores !== undefined &&
+    (scoringSettings.title_penalty_scores === undefined ||
+      scoringSettings.description_penalty_scores === undefined)
+  ) {
+    toast(
+      "Le serveur tourne encore une ancienne version : cliquez sur " +
+        "« Relancer » (ou relancez GalliJobs Search) avant de modifier le " +
+        "scoring, sinon les malus ne seront pas enregistrés.",
+      "error"
+    );
+  }
   setScoreLines($("title-scores"), scoringSettings.title_scores);
   setScoreLines($("description-scores"), scoringSettings.description_scores);
   setScoreLines(

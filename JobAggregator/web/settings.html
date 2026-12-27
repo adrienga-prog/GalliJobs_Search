@@ -366,6 +366,11 @@
             Un mot-clé par ligne, au format <code>mot-clé: points</code> ; ces
             valeurs sont propres au profil sélectionné.
           </p>
+          <p class="hint">
+            Un malus porte un signe moins : <code>vente: -20</code> — la forme
+            sans deux-points des exemples ci-dessous (<code>vente -20</code>)
+            est aussi acceptée.
+          </p>
           <p>
             Vous pouvez aussi appliquer des malus à des mots que vous ne pouvez
             pas interdire — ils pourraient vous faire rater une annonce — mais
@@ -384,21 +389,21 @@
         <div class="grid">
           <label class="field">
             <span>Points dans le titre</span>
-            <textarea id="title-scores" rows="10" spellcheck="false"></textarea>
+            <textarea id="title-scores" rows="10" spellcheck="false" placeholder="mot-clé: 30"></textarea>
           </label>
           <label class="field">
             <span>Points dans la description</span>
-            <textarea id="description-scores" rows="10" spellcheck="false"></textarea>
+            <textarea id="description-scores" rows="10" spellcheck="false" placeholder="mot-clé: 10"></textarea>
           </label>
         </div>
         <div class="grid">
           <label class="field">
             <span>Malus dans le titre</span>
-            <textarea id="title-penalty-scores" rows="8" spellcheck="false"></textarea>
+            <textarea id="title-penalty-scores" rows="8" spellcheck="false" placeholder="mot-clé: -30"></textarea>
           </label>
           <label class="field">
             <span>Malus dans la description</span>
-            <textarea id="description-penalty-scores" rows="8" spellcheck="false"></textarea>
+            <textarea id="description-penalty-scores" rows="8" spellcheck="false" placeholder="mot-clé: -30"></textarea>
           </label>
         </div>
       </section>

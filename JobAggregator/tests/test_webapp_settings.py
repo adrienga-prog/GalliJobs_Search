@@ -219,6 +219,50 @@ class FilterSettingsTests(unittest.TestCase):
         )
         self.assertNotIn("penalty_scores", written["scoring"])
 
+    def test_penalty_lines_without_colon_are_saved(self) -> None:
+        # Saisie telle qu'elle apparaît dans l'explication du scoring
+        # (« Contrôle de police −30 ») : elle était ignorée et les deux blocs
+        # de malus se vidaient à l'enregistrement.
+        payload = make_payload(title_keywords=[])
+        payload["scoring"] = {
+            "title_scores": "boulanger: 50",
+            "description_scores": "fournil: 10",
+            "title_penalty_scores": "Contrôle de police \u221230",
+            "description_penalty_scores": "Surgele -25",
+        }
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        assert saved is not None
+        self.assertEqual(
+            saved["scoring"]["title_penalty_scores"],
+            {"controle de police": -30},
+        )
+        self.assertEqual(
+            saved["scoring"]["description_penalty_scores"], {"surgele": -25}
+        )
+        self.assertEqual(
+            written["scoring"]["title_penalty_scores"],
+            {"controle de police": -30},
+        )
+
+    def test_unreadable_score_line_is_refused_instead_of_being_dropped(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["scoring"] = {
+            "title_scores": "boulanger: 50",
+            "title_penalty_scores": "vente: beaucoup",
+        }
+
+        written, saved, errors = self._save(payload)
+
+        self.assertIsNone(saved)
+        self.assertEqual(written, {})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Malus dans le titre", errors[0])
+        self.assertIn("vente: beaucoup", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()

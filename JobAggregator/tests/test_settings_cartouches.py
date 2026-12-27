@@ -175,5 +175,39 @@ class CardActionsTests(unittest.TestCase):
         self.assertNotIn("Effacer le journal d'activité", self.app_js)
 
 
+class ScoringServerVersionGuardTests(unittest.TestCase):
+    """L'interface prévient si le serveur n'a pas la séparation des malus.
+
+    Un processus d'interface non relancé après la mise à jour renvoie encore
+    l'ancienne clé `penalty_scores` : les blocs « Malus dans le titre » et
+    « Malus dans la description » paraîtraient vides et l'enregistrement
+    écraserait la saisie.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        web = config.BASE_DIR / "web"
+        cls.app_js = (web / "app.js").read_text(encoding="utf-8")
+
+    def test_fill_warns_when_the_server_lacks_split_penalties(self) -> None:
+        fill = self.app_js.split("function fill(settings)", 1)[1]
+        self.assertIn("scoringSettings.title_penalty_scores === undefined", fill)
+        self.assertIn(
+            "scoringSettings.description_penalty_scores === undefined", fill
+        )
+        self.assertIn("Le serveur tourne encore une ancienne version", fill)
+        # L'avertissement est affiché avant que les blocs ne soient remplis.
+        warning = fill.index("Le serveur tourne encore une ancienne version")
+        self.assertLess(warning, fill.index('setScoreLines($("title-scores")'))
+
+    def test_placeholders_show_the_penalty_format(self) -> None:
+        html = (config.BASE_DIR / "web" / "settings.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(html.count('placeholder="mot-clé: -30"'), 2)
+        self.assertEqual(html.count('placeholder="mot-clé: 30"'), 1)
+        self.assertEqual(html.count('placeholder="mot-clé: 10"'), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

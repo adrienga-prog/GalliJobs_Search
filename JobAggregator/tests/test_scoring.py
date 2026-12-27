@@ -35,6 +35,62 @@ class DefaultsTests(unittest.TestCase):
         self.assertEqual(scoring._clean_scores("sans deux-points", {}), {})
 
 
+class ScoreLineParsingTests(unittest.TestCase):
+    """Formes de ligne acceptées dans les blocs de scoring (malus compris)."""
+
+    def test_colon_form(self) -> None:
+        self.assertEqual(scoring._clean_scores("vente: -20", {}), {"vente": -20})
+        self.assertEqual(scoring._clean_scores("Vente : -20", {}), {"vente": -20})
+        self.assertEqual(
+            scoring._clean_scores("boulanger: 50\nvente: -20", {}),
+            {"boulanger": 50, "vente": -20},
+        )
+
+    def test_form_without_colon_is_read(self) -> None:
+        # Exemple affiché dans l'explication du scoring : « Contrôle de police
+        # -30 ». Sans deux-points, la ligne était ignorée en silence et le bloc
+        # se vidait à l'enregistrement.
+        self.assertEqual(scoring._clean_scores("vente -20", {}), {"vente": -20})
+        self.assertEqual(
+            scoring._clean_scores("Contrôle de police -30", {}),
+            {"controle de police": -30},
+        )
+
+    def test_typographic_minus_is_read(self) -> None:
+        # Le moins U+2212 des exemples (« −30 ») et les tirets copiés depuis un
+        # traitement de texte valent le signe moins du clavier.
+        for line in (
+            "vente: \u221220",
+            "vente \u221220",
+            "vente: \u201320",
+            "vente: \u201420",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    scoring._clean_scores(line, {}), {"vente": -20}
+                )
+
+    def test_other_separators_from_a_spreadsheet_are_read(self) -> None:
+        self.assertEqual(scoring._clean_scores("vente = -20", {}), {"vente": -20})
+        self.assertEqual(scoring._clean_scores("vente\t-20", {}), {"vente": -20})
+
+    def test_decimal_comma_is_accepted(self) -> None:
+        self.assertEqual(scoring._clean_scores("vente: -2,5", {}), {"vente": -2})
+
+    def test_keyword_ending_with_a_number_is_not_a_score(self) -> None:
+        # « covid 19 » n'est pas « covid » à 19 points : sans deux-points, seul
+        # un nombre négatif termine une ligne de barème.
+        self.assertEqual(scoring._clean_scores("covid 19", {}), {})
+
+    def test_invalid_lines_are_reported(self) -> None:
+        self.assertEqual(scoring.invalid_score_lines("vente: abc"), ["vente: abc"])
+        self.assertEqual(scoring.invalid_score_lines("vente -20"), [])
+        self.assertEqual(scoring.invalid_score_lines("vente: -20"), [])
+        self.assertEqual(scoring.invalid_score_lines("\n  \nvente: -20\n"), [])
+        self.assertEqual(scoring.invalid_score_lines(None), [])
+        self.assertEqual(scoring.invalid_score_lines({"vente": -20}), [])
+
+
 class GeneratorTests(unittest.TestCase):
     def test_single_word(self) -> None:
         generated = scoring.generate_from_terms(["ménage"])
