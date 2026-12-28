@@ -74,6 +74,7 @@ mineur, un correctif le numéro de patch.
 | `v1.4.1` | bouton **Plus tard** du bloc de mise à jour : sans fond et contour vert (le vert de « Installer maintenant ») en thème sombre ; le thème clair est inchangé |
 | `v1.5.0` | **mots-clés et malus séparés titre / description** : le filtre de pertinence expose deux listes de mots-clés supplémentaires (**Titre**, **description**) et deux listes de mots-clés interdits (Titre, qui vise aussi l'entreprise, et description) ; le scoring reçoit un **malus titre** et un **malus description** (`title_penalty_scores` / `description_penalty_scores`), l'ancienne liste unique `penalty_scores` étant reprise dans les deux champs à la lecture ; **Générer les mots-clés** remplit chaque liste selon l'origine des propositions ; libellés « Mots-clés supplémentaires — Titre » et « Mots-clés interdits — Titre », mention **(Facultatif)** en italique après les titres des blocs Filtre de pertinence et Scoring |
 | `v1.5.1` | **malus titre et malus description réellement enregistrés** : une ligne sans deux-points (`vente -20`) et le signe moins typographique des exemples (`−30`) sont lus comme `vente: -20`, de même que le `=` et la tabulation recopiés d'un tableur ; une ligne illisible est signalée à l'enregistrement (champ et ligne fautive) au lieu de vider le bloc ; l'interface prévient quand le serveur tourne encore une version antérieure à la séparation des malus (processus non relancé après la mise à jour) ; exemples de format en filigrane dans les quatre zones de scoring |
+| `v1.6.0` | **expressions complètes par champ** : une case *Expressions complètes uniquement* sous chacune des quatre listes de mots-clés et des quatre listes de scoring ; cochée, elle ignore les mots-clés et les lignes de scoring qui ne sont qu'un morceau d'un terme de recherche (`operateur` ne vaut plus quand le profil recherche `Opérateur drone`) et empêche les générateurs de mots-clés et de scoring de découper une expression en mots isolés ; une expression de plusieurs mots est cherchée en entier, dans l'ordre, **articles définis, partitifs et contractés ignorés** (`pilote de drone` reconnaît `pilote drone`, `operateur drone` reconnaît `operateurs drones`) ; **ligatures translittérées** dans toute la normalisation (`cœur` vaut `coeur`, `Straße` vaut `strasse`) ; cases collées sous leur champ (6 px au lieu de 42 px) |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -639,11 +640,20 @@ Elle permet de régler :
   (**Titre** et **description**) et deux listes de **mots-clés interdits**
   (**Titre**, qui vise aussi l'entreprise, et description). Les termes de
   recherche servent à trouver des annonces ; les mots-clés autorisés décident
-  ensuite lesquelles sont conservées ;
+  ensuite lesquelles sont conservées. Une ligne de plusieurs mots est une
+  **expression complète** : c'est la suite entière qui doit figurer dans le
+  titre ou l'annonce, jamais un de ses mots seul, les articles définis,
+  partitifs et contractés étant ignorés (« pilote de drone » vaut
+  « pilote drone »). Chaque liste (mots-clés Titre, mots-clés description,
+  interdits Titre, interdits description) a sa case **« Expressions complètes
+  uniquement »** : cochée, elle ignore en plus les mots-clés qui ne sont qu'un
+  morceau d'un terme de recherche, et les générateurs ne découpent plus les
+  expressions du champ (voir ci-dessous) ;
 - **Scoring** (bloc facultatif) : barème de points propre à chaque profil, avec
   des lignes `mot-clé: points` pour le titre, la description, les **malus
   titre** et les **malus description** (un malus porte un signe moins :
-  `vente: -20`, ou `vente -20` sans deux-points) ;
+  `vente: -20`, ou `vente -20` sans deux-points) ; chaque liste a sa case
+  **« Expressions complètes uniquement »** ;
 - **Collecte et délais** : pause entre deux requêtes (pour limiter les
   erreurs 429, 3 s par défaut) et nombre d'offres maximum par site/recherche
   (30 par défaut) sont des constantes de `config.py`, plus proposées dans
@@ -723,9 +733,19 @@ singulier), puis les complète avec deux sources locales :
   dans plus de 60 % des annonces et les intitulés propres à une seule
   entreprise. Cette source reste muette tant que le profil n'a pas collecté
   d'offres ;
-- la liste déjà saisie n'est jamais effacée : le générateur **complète**
-  les mots-clés existants et n'ajoute que ceux qui manquent, chacun dans la
-  liste de son champ (titre ou description).
+- la liste déjà saisie n'est jamais effacée : le générateur **complète** les
+  mots-clés existants et n'ajoute que ceux qui manquent, chacun dans la liste
+  de son champ (titre ou description).
+
+Avec les cases **« Expressions complètes uniquement »** (une par liste de
+mots-clés, sous chaque champ), une expression de plusieurs mots reste entière
+dans le champ coché : ses mots ne sont pas ajoutés séparément (« opérateur
+drone » ne produit ni « opérateur » ni « drone »), les variantes de genre
+restent des expressions (« opératrice drone »), et un mot-clé déjà saisi qui
+n'est qu'un morceau d'un terme de recherche est retiré de la liste à la
+génération : le terme est l'expression complète, le mot ne vaut pas seul. Un
+mot-clé d'un seul mot qui n'appartient à aucun terme de recherche reste cherché
+séparément.
 
 Les propositions s'affichent ensuite en pastilles cliquables, groupées par
 origine : **intitulés proches** et **outils, permis, certifications** sont
@@ -844,6 +864,18 @@ Règles, dans l'ordre (`filters.py`) :
    disponible, le filtre métier est désactivé et toutes les offres passent
    (outil généraliste).
 
+Un mot-clé de plusieurs mots est une **expression complète** : la suite doit
+figurer dans le texte, dans l'ordre, chaque mot acceptant un « s » final
+(`operateur drone` correspond à `operateurs drones`, jamais à `operateur`
+seul). Les articles définis, partitifs et contractés sont ignorés :
+`pilote de drone` correspond à `pilote drone` comme à `pilotes de drones`. La
+comparaison respecte les limites de mots : `3d` ne correspond pas à
+`3DEXPERIENCE`. Chaque liste (mots-clés Titre, mots-clés description, interdits
+Titre, interdits description) a sa case **« Expressions complètes uniquement »**
+(`filters.whole_expressions`) : cochée, elle ignore en plus les mots-clés qui ne
+sont qu'un morceau d'un terme de recherche de plusieurs mots (`operateur` ne
+vaut plus quand le profil recherche `Opérateur drone`).
+
 **Détection des critères 3 à 5** (aucune donnée fiable n'existe côté
 plateformes) :
 
@@ -863,10 +895,11 @@ Ces trois critères sont **fail-open** : une offre dont le critère est
 inconnu est conservée. Ils n'écartent que ce qui est explicitement hors
 critères.
 
-Les mots-clés interdits et métier sont normalisés (minuscules, sans accents)
-et comparés en **limites de mots** : `3d` ne correspond pas à `3DEXPERIENCE`,
-`intern` ne correspond pas à `international`. Une colonne `match_reason` indique
-pourquoi chaque offre est retenue (`titre : graphiste`,
+Les mots-clés interdits et métier sont normalisés (minuscules, sans accents,
+ligatures écrites en toutes lettres : `cœur` vaut `coeur`) et comparés en
+**limites de mots** : `3d` ne correspond pas à `3DEXPERIENCE`, `intern` ne
+correspond pas à `international`. Une colonne `match_reason` indique pourquoi
+chaque offre est retenue (`titre : graphiste`,
 `aucun mot-clé métier (filtre désactivé)`...).
 
 ### Filtre de distance (étape 3b)
@@ -928,7 +961,12 @@ meilleur au moins bon :
   garde son ancienne liste unique `penalty_scores`, reprise dans les deux
   champs à la lecture ;
 - score plancher à 0 et pas de double comptage (« femme de ménage » n'ajoute
-  pas « ménage »).
+  pas « ménage ») ;
+- rapprochement : un mot-clé d'un seul mot est cherché par sous-chaîne
+  (`drone` trouve `drones`, `geni` trouve `génie`) ; une expression de
+  plusieurs mots est cherchée en entier, dans l'ordre, les articles définis,
+  partitifs et contractés ignorés (`pilote de drone` correspond à
+  `pilote drone`).
 
 Deux colonnes sont ajoutées : `score` (entier) et `score_details` (détail du
 calcul, ex. `titre: femme de menage (50) | description: menage (15),
@@ -956,6 +994,15 @@ façons :
   sont pas générés (ils restent à la main) et **les termes de recherche
   doivent être renseignés** pour que le générateur travaille : sinon
   l'interface affiche un avertissement et rien n'est modifié.
+
+Avec les cases **« Expressions complètes uniquement »** du bloc Scoring (une
+par liste de points), le générateur ne découpe plus une expression dans le champ
+coché : « opérateur drone » ne donne ni « opérateur » ni « drone », et un
+mot-clé venu d'ailleurs qui n'est qu'un morceau d'un terme de recherche est
+écarté. Les variantes de genre restent entières (« opératrice drone »). Au
+chargement du barème, chaque champ coché ignore les lignes qui ne sont qu'un
+morceau d'un terme de recherche : un malus ou un bonus « opérateur » ne
+s'applique plus quand le profil recherche « opérateur drone ».
 
 Exemple : pour les termes `ménage`, `femme de ménage`, `technicien de
 surface`, le générateur produit `femme de menage: 50`, `menage: 50`,

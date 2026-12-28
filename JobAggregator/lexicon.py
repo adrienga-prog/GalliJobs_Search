@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from functools import lru_cache
 from pathlib import Path
 
 from dedup import normalize_text
@@ -161,6 +163,52 @@ def contains_phrase(phrase: str, haystack: str) -> bool:
     return False
 
 
+def is_fragment(keyword: str, expressions: list[str]) -> bool:
+    """Vrai si `keyword` n'est qu'un morceau d'une autre expression de la liste.
+
+    Les mots doivent être identiques : « operateur » est un morceau de
+    « operateur drone », mais « droniste » n'est pas un morceau de « drone ».
+    """
+    padded = f" {keyword} "
+    return any(keyword != other and padded in f" {other} " for other in expressions)
+
+
+# Articles définis, partitifs et contractés : ils ne comptent pas dans une
+# expression, « pilote de drone » vaut « pilote drone ». Les textes sont
+# normalisés (« d'opérateur » devient « d operateur »).
+EXPRESSION_ARTICLES = frozenset(
+    {"au", "aux", "d", "de", "des", "du", "l", "la", "le", "les"}
+)
+
+
+@lru_cache(maxsize=1024)
+def expression_pattern(keyword: str) -> re.Pattern[str]:
+    """Motif d'un mot-clé : expression complète, articles ignorés, pluriels tolérés.
+
+    Les mots d'une expression doivent figurer dans l'ordre, en entier, chaque
+    mot acceptant un « s » final. Entre deux mots, les articles définis,
+    partitifs et contractés sont ignorés : « pilote de drone » correspond à
+    « pilote drone » et à « pilotes de drones ». Un mot-clé d'un seul mot
+    reste cherché comme mot entier (« 3d » trouve « 3ds » mais pas
+    « 3DEXPERIENCE »).
+    """
+    words = keyword.split()
+    if not words:
+        return re.compile(r"(?!)")
+    significant = (
+        words
+        if len(words) == 1
+        else [word for word in words if word not in EXPRESSION_ARTICLES]
+    )
+    if not significant:
+        # Expression faite uniquement d'articles : cherchée telle quelle.
+        significant = words
+    gap = r"\s+(?:(?:" + "|".join(sorted(EXPRESSION_ARTICLES)) + r")\s+)*"
+    return re.compile(
+        r"\b" + gap.join(re.escape(word) + r"s?" for word in significant) + r"\b"
+    )
+
+
 def variants(word: str) -> list[str]:
     """Variantes masculin/féminin d'un mot (« chauffeur » → « chauffeuse »)."""
     word = " ".join(normalize_text(word).split())
@@ -217,7 +265,11 @@ def matched_families(terms: list[str], profile_dir: Path | None = None) -> list[
     ]
 
 
-def suggestions(terms: list[str], profile_dir: Path | None = None) -> dict:
+def suggestions(
+    terms: list[str],
+    profile_dir: Path | None = None,
+    whole_expressions: bool = False,
+) -> dict:
     """Mots-clés complémentaires tirés du lexique.
 
     Renvoie {"titre", "description", "voisins", "familles"}.
@@ -227,6 +279,10 @@ def suggestions(terms: list[str], profile_dir: Path | None = None) -> dict:
     Les métiers proches (`voisins`) sont renvoyés dans leur propre liste :
     ils élargissent le filtre, donc l'interface les propose sans les retenir
     d'office.
+
+    `whole_expressions` : les variantes de genre d'une expression de plusieurs
+    mots restent des expressions (« operateur drone » → « operatrice drone »)
+    au lieu d'être ajoutées comme mots isolés.
     """
     haystack = _term_haystack(terms)
     familles = matched_families(terms, profile_dir)
@@ -252,7 +308,21 @@ def suggestions(terms: list[str], profile_dir: Path | None = None) -> dict:
     # Le féminin (ou le masculin) de chaque mot saisi : « chauffeur » et
     # « chauffeuse » ne se déduisent pas l'un de l'autre par sous-chaîne.
     for term in terms:
-        for word in normalize_text(str(term)).split():
+        words = normalize_text(str(term)).split()
+        if whole_expressions and len(words) > 1:
+            # Une expression reste entière : ses variantes de genre aussi.
+            for index, word in enumerate(words):
+                for variant in variants(word):
+                    add(
+                        titre,
+                        [
+                            " ".join(
+                                [*words[:index], variant, *words[index + 1 :]]
+                            )
+                        ],
+                    )
+            continue
+        for word in words:
             add(titre, variants(word))
 
     return {

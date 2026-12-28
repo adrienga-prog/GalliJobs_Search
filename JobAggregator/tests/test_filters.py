@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 
 import filters
+from dedup import normalize_text
 
 
 def make_row(**overrides: object) -> pd.Series:
@@ -70,6 +71,71 @@ class KeywordMatchingTests(unittest.TestCase):
         self.assertEqual(
             filters.find_keywords_word("intern program", ["intern"]),
             ["intern"],
+        )
+
+    def test_expression_requires_every_word(self) -> None:
+        # Une expression complète n'est jamais reconnue par un seul de ses
+        # mots : « operateur » seul ne vaut pas « operateur drone ».
+        self.assertEqual(
+            filters.find_keywords_word("operateur de saisie", ["operateur drone"]),
+            [],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("drone photographe", ["operateur drone"]),
+            [],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("operateur drone", ["operateur drone"]),
+            ["operateur drone"],
+        )
+
+    def test_expression_accepts_a_plural_on_each_word(self) -> None:
+        self.assertEqual(
+            filters.find_keywords_word("operateurs drones", ["operateur drone"]),
+            ["operateur drone"],
+        )
+        self.assertEqual(
+            filters.find_keywords_word(
+                "prise de vues aeriennes", ["prise de vue aerienne"]
+            ),
+            ["prise de vue aerienne"],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("operateur video", ["operateur drone"]),
+            [],
+        )
+
+    def test_expression_ignores_articles(self) -> None:
+        # Articles définis, partitifs et contractés : « pilote de drone »
+        # vaut « pilote drone ».
+        for text in (
+            "pilote drone",
+            "pilote de drone",
+            "pilote du drone",
+            "pilotes de drones",
+            "pilote des drones",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    filters.find_keywords_word(text, ["pilote de drone"]),
+                    ["pilote de drone"],
+                )
+        self.assertEqual(
+            filters.find_keywords_word("pilote drone", ["pilote de drone"]),
+            ["pilote de drone"],
+        )
+        self.assertEqual(
+            filters.find_keywords_word("pilote video drone", ["pilote de drone"]),
+            [],
+        )
+
+    def test_ligatures_match_plain_letters(self) -> None:
+        # « cœur » et « coeur » donnent le même texte normalisé.
+        self.assertEqual(
+            filters.find_keywords_word(
+                normalize_text("Cœur de métier"), ["coeur de metier"]
+            ),
+            ["coeur de metier"],
         )
 
 
@@ -304,6 +370,62 @@ class SearchTermsAsKeywordsTests(unittest.TestCase):
 
         self.assertEqual(filters.TITLE_KEYWORDS, ["archviz"])
         self.assertEqual(filters.DESCRIPTION_KEYWORDS, ["archviz"])
+
+    def test_whole_expressions_ignores_fragments_of_search_terms(self) -> None:
+        # « Expressions complètes uniquement » dans le titre : « operateur »
+        # n'est qu'un morceau du terme « Opérateur drone » et ne vaut pas seul.
+        self._reload(
+            {
+                "title_keywords": ["operateur", "lightroom"],
+                "description_keywords": ["drone", "photoshop"],
+                "whole_expressions": {"title_keywords": True},
+            },
+            ["Opérateur drone"],
+        )
+
+        self.assertNotIn("operateur", filters.TITLE_KEYWORDS)
+        self.assertIn("operateur drone", filters.TITLE_KEYWORDS)
+        self.assertIn("lightroom", filters.TITLE_KEYWORDS)
+        # La description n'est pas cochée : ses mots-clés restent intacts.
+        self.assertIn("drone", filters.DESCRIPTION_KEYWORDS)
+        self.assertIn("photoshop", filters.DESCRIPTION_KEYWORDS)
+
+    def test_whole_expressions_reject_list_has_its_own_option(self) -> None:
+        self._reload(
+            {
+                "title_keywords": [],
+                "reject_keywords": ["inspection", "guerre"],
+                "description_reject_keywords": ["inspection"],
+                "whole_expressions": {
+                    "title_keywords": True,
+                    "reject_keywords": True,
+                },
+            },
+            ["Inspection drone"],
+        )
+
+        self.assertEqual(filters.TITLE_REJECT_KEYWORDS, ["guerre"])
+        self.assertEqual(filters.DESCRIPTION_REJECT_KEYWORDS, ["inspection"])
+
+    def test_whole_expressions_accepts_a_single_boolean(self) -> None:
+        self._reload(
+            {
+                "title_keywords": ["operateur"],
+                "description_keywords": ["drone"],
+                "whole_expressions": True,
+            },
+            ["Opérateur drone"],
+        )
+
+        self.assertNotIn("operateur", filters.TITLE_KEYWORDS)
+        self.assertNotIn("drone", filters.DESCRIPTION_KEYWORDS)
+
+    def test_fragments_are_kept_when_the_option_is_off(self) -> None:
+        self._reload(
+            {"title_keywords": ["operateur"]}, ["Opérateur drone"]
+        )
+
+        self.assertIn("operateur", filters.TITLE_KEYWORDS)
 
 
 class SeparateKeywordListsTests(unittest.TestCase):

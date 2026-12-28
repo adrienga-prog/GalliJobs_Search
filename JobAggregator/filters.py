@@ -31,7 +31,13 @@ reconnu doit rester, même si sa description parle d'autre chose.
 Les comparaisons sont accent-insensibles grâce à normalize_text()
 de dedup.py. Les mots-clés sont normalisés à la lecture des réglages et
 comparés en respectant les limites de mots : "3d" ne correspond pas à
-"3DEXPERIENCE".
+"3DEXPERIENCE". Un mot-clé de plusieurs mots est une expression complète :
+c'est la suite entière qui doit figurer dans le texte, dans l'ordre, jamais un
+de ses mots seul ; les articles définis, partitifs et contractés sont ignorés
+("pilote de drone" vaut "pilote drone"). Chaque liste (mots-clés Titre,
+mots-clés description, interdits Titre, interdits description) a son option
+« Expressions complètes uniquement » (bloc `filters` de settings.json) : elle
+ignore en plus les mots-clés qui ne sont qu'un morceau d'un terme de recherche.
 
 Appelé par main.py après dedup.py.
 """
@@ -39,13 +45,13 @@ Appelé par main.py après dedup.py.
 from __future__ import annotations
 
 import logging
-import re
 from collections import Counter
 from collections.abc import Sequence
 
 import pandas as pd
 
 import config
+import lexicon
 from dedup import normalize_text
 
 logger = logging.getLogger(__name__)
@@ -53,6 +59,22 @@ logger = logging.getLogger(__name__)
 # Nombre de mots-clés spécifiques exigés dans la description quand le
 # titre ne contient rien de reconnaissable.
 DEFAULT_MIN_DESCRIPTION_HITS = 2
+
+# Listes de mots-clés : chacune a son option « Expressions complètes
+# uniquement » (bloc `filters` de settings.json).
+KEYWORD_FIELDS: tuple[str, ...] = (
+    "title_keywords",
+    "description_keywords",
+    "reject_keywords",
+    "description_reject_keywords",
+)
+
+# Expressions complètes uniquement : un mot-clé qui n'est qu'un morceau d'un
+# terme de recherche de plusieurs mots est ignoré (le terme est l'expression
+# complète), et les générateurs ne découpent plus les expressions.
+DEFAULT_WHOLE_EXPRESSIONS: dict[str, bool] = {
+    field: False for field in KEYWORD_FIELDS
+}
 
 # Mots-clés cherchés dans le TITRE. Vide par défaut : l'outil est
 # généraliste, chaque profil renseigne son métier dans l'interface.
@@ -156,6 +178,7 @@ DESCRIPTION_KEYWORDS = list(DEFAULT_DESCRIPTION_KEYWORDS)
 TITLE_REJECT_KEYWORDS = list(DEFAULT_TITLE_REJECT_KEYWORDS)
 DESCRIPTION_REJECT_KEYWORDS = list(DEFAULT_DESCRIPTION_REJECT_KEYWORDS)
 MIN_DESCRIPTION_HITS = DEFAULT_MIN_DESCRIPTION_HITS
+WHOLE_EXPRESSIONS: dict[str, bool] = dict(DEFAULT_WHOLE_EXPRESSIONS)
 ALLOWED_CONTRACT_TYPES: list[str] = list(DEFAULT_CONTRACT_TYPES)
 ALLOWED_WORK_DURATIONS: list[str] = list(DEFAULT_WORK_DURATIONS)
 ALLOWED_REMOTE_MODES: list[str] = list(DEFAULT_REMOTE_MODES)
@@ -199,17 +222,41 @@ def _selection(
     return [value for value in cleaned if value in allowed]
 
 
+def normalize_whole_expressions(raw: object) -> dict[str, bool]:
+    """Options « Expressions complètes uniquement » des quatre listes.
+
+    Accepte un booléen (les quatre listes suivent la même valeur) ou un
+    dictionnaire par champ ; un champ absent vaut False.
+    """
+    if isinstance(raw, bool):
+        return {field: raw for field in KEYWORD_FIELDS}
+    if isinstance(raw, dict):
+        return {field: bool(raw.get(field, False)) for field in KEYWORD_FIELDS}
+    return {field: False for field in KEYWORD_FIELDS}
+
+
+def _without_fragments(keywords: list[str], references: list[str]) -> list[str]:
+    """Mots-clés sans ceux qui ne sont qu'un morceau d'une expression."""
+    return [
+        keyword
+        for keyword in keywords
+        if not lexicon.is_fragment(keyword, references)
+    ]
+
+
 def reload_settings() -> None:
     """Recharge les filtres du profil actif (main.py / filter_jobs)."""
     global TITLE_KEYWORDS, DESCRIPTION_KEYWORDS, TITLE_REJECT_KEYWORDS
     global DESCRIPTION_REJECT_KEYWORDS
-    global MIN_DESCRIPTION_HITS
+    global MIN_DESCRIPTION_HITS, WHOLE_EXPRESSIONS
     global ALLOWED_CONTRACT_TYPES, ALLOWED_WORK_DURATIONS, ALLOWED_REMOTE_MODES
 
     settings = config.load_settings()
     block = settings.get("filters")
     if not isinstance(block, dict):
         block = {}
+
+    WHOLE_EXPRESSIONS = normalize_whole_expressions(block.get("whole_expressions"))
 
     TITLE_KEYWORDS = _keywords(
         block, "title_keywords", DEFAULT_TITLE_KEYWORDS, allow_empty=True
@@ -239,6 +286,7 @@ def reload_settings() -> None:
         DESCRIPTION_KEYWORDS = list(
             dict.fromkeys(DESCRIPTION_KEYWORDS + search_keywords)
         )
+
     TITLE_REJECT_KEYWORDS = _keywords(
         block,
         "reject_keywords",
@@ -251,6 +299,25 @@ def reload_settings() -> None:
         DEFAULT_DESCRIPTION_REJECT_KEYWORDS,
         allow_empty=True,
     )
+
+    if search_keywords and any(WHOLE_EXPRESSIONS.values()):
+        # Un mot-clé qui n'est qu'un morceau d'un terme de recherche est
+        # ignoré : le terme est l'expression complète, le mot ne vaut pas
+        # seul. Champ par champ (« Expressions complètes uniquement »).
+        if WHOLE_EXPRESSIONS["title_keywords"]:
+            TITLE_KEYWORDS = _without_fragments(TITLE_KEYWORDS, search_keywords)
+        if WHOLE_EXPRESSIONS["description_keywords"]:
+            DESCRIPTION_KEYWORDS = _without_fragments(
+                DESCRIPTION_KEYWORDS, search_keywords
+            )
+        if WHOLE_EXPRESSIONS["reject_keywords"]:
+            TITLE_REJECT_KEYWORDS = _without_fragments(
+                TITLE_REJECT_KEYWORDS, search_keywords
+            )
+        if WHOLE_EXPRESSIONS["description_reject_keywords"]:
+            DESCRIPTION_REJECT_KEYWORDS = _without_fragments(
+                DESCRIPTION_REJECT_KEYWORDS, search_keywords
+            )
 
     try:
         MIN_DESCRIPTION_HITS = int(
@@ -290,11 +357,16 @@ def find_keywords_word(text: str, keywords: list[str]) -> list[str]:
     à « international » et « 3d » ne correspond pas à « 3DEXPERIENCE ». Un
     « s » final optionnel accepte les pluriels (« environment artists »,
     « games ») et permet à « 3d » de correspondre à « 3ds ».
+
+    Un mot-clé de plusieurs mots est une expression complète : il faut la
+    suite entière, dans l'ordre, mais les articles définis, partitifs et
+    contractés sont ignorés. « pilote de drone » correspond à « pilote drone »
+    et à « pilotes de drones », jamais à « pilote » seul.
     """
     return [
         keyword
         for keyword in keywords
-        if re.search(rf"\b{re.escape(keyword)}s?\b", text)
+        if lexicon.expression_pattern(keyword).search(text)
     ]
 
 

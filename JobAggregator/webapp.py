@@ -931,6 +931,7 @@ def current_settings() -> dict:
             "description_keywords": list(filters.DEFAULT_DESCRIPTION_KEYWORDS),
             "reject_keywords": list(filters.DEFAULT_TITLE_REJECT_KEYWORDS),
             "description_reject_keywords": [],
+            "whole_expressions": dict(filters.DEFAULT_WHOLE_EXPRESSIONS),
             "contract_types": list(filters.DEFAULT_CONTRACT_TYPES),
             "work_durations": list(filters.DEFAULT_WORK_DURATIONS),
             "remote_modes": list(filters.DEFAULT_REMOTE_MODES),
@@ -952,6 +953,11 @@ def current_settings() -> dict:
         values = saved.get(section)
         if isinstance(values, dict):
             base[section].update(values)
+    # Options « Expressions complètes uniquement » : un booléen enregistré
+    # par une version antérieure vaut pour les quatre listes.
+    base["filters"]["whole_expressions"] = filters.normalize_whole_expressions(
+        base["filters"].get("whole_expressions")
+    )
     # Le barème est normalisé (et l'éventuelle ancienne liste unique de malus
     # reprise dans les deux champs titre / description).
     base["scoring"] = scoring.normalize_settings(saved.get("scoring"))
@@ -991,6 +997,22 @@ def _payload_terms(payload: dict) -> list[str]:
     return [term for term in terms if term]
 
 
+def _payload_whole_expressions(
+    payload: dict, normalize: object, block_name: str
+) -> dict[str, bool]:
+    """Options « Expressions complètes uniquement » demandées par la page.
+
+    La case de la page prime ; sans elle, le réglage enregistré du profil
+    s'applique. `normalize` est `filters.normalize_whole_expressions` pour
+    les mots-clés, `scoring.normalize_whole_expressions` pour le barème.
+    """
+    if "whole_expressions" in payload:
+        return normalize(payload.get("whole_expressions"))  # type: ignore[operator]
+    block = config.load_settings().get(block_name)
+    raw = block.get("whole_expressions") if isinstance(block, dict) else None
+    return normalize(raw)  # type: ignore[operator]
+
+
 def merge_keywords(*groups: object) -> list[str]:
     """Fusionne des listes de mots-clés sans doublon, dans l'ordre reçu."""
     merged: list[str] = []
@@ -1005,7 +1027,9 @@ def merge_keywords(*groups: object) -> list[str]:
     return merged
 
 
-def keyword_suggestions(terms: list[str]) -> dict:
+def keyword_suggestions(
+    terms: list[str], whole_title: bool = False
+) -> dict:
     """Mots-clés complémentaires, sans configuration : lexique + vos offres.
 
     Le lexique métier est livré avec le programme ; les offres sont celles
@@ -1014,8 +1038,12 @@ def keyword_suggestions(terms: list[str]) -> dict:
     certifications), « voisins » (métiers proches) et « offres » (vocabulaire
     appris dans les annonces) — et `sources` donne les effectifs affichés par
     l'interface.
+
+    `whole_title` (« Expressions complètes uniquement » dans le titre) : les
+    variantes de genre d'une expression restent des expressions complètes
+    (« operateur drone » → « operatrice drone »).
     """
-    related = lexicon.suggestions(terms)
+    related = lexicon.suggestions(terms, whole_expressions=whole_title)
     from_corpus = corpus_keywords.suggestions(terms)
     return {
         "titre": related["titre"],
@@ -1050,12 +1078,19 @@ KEYWORD_GROUP_FIELDS = {
     "description": "description",
     "offres": "description",
 }
+# Origines qui remplissent chaque champ, pour les options par champ.
+KEYWORD_GROUPS_BY_FIELD = {
+    field: tuple(key for key, value in KEYWORD_GROUP_FIELDS.items() if value == field)
+    for field in ("title", "description")
+}
 
 
 def generate_keywords(
     terms: list[str],
     existing: object = None,
     existing_description: object = None,
+    whole_title: bool = False,
+    whole_description: bool = False,
 ) -> dict:
     """Mots-clés autorisés du profil : lexique métier + offres déjà vues.
 
@@ -1072,9 +1107,44 @@ def generate_keywords(
     Seuls les mots-clés autorisés sont produits : « reject_keywords » reste
     toujours vide et les malus ne sont jamais touchés (listes manuelles).
     Lève ValueError quand aucune liste exploitable n'est produite.
+
+    `whole_title` / `whole_description` (« Expressions complètes uniquement »
+    dans ce champ) : une expression de plusieurs mots reste entière. Ses mots
+    ne sont pas ajoutés séparément, une proposition qui n'est qu'un morceau
+    d'un terme de recherche est écartée, et un mot-clé déjà saisi qui n'est
+    qu'un morceau d'un terme de recherche est retiré de la liste : le terme
+    est l'expression complète, le mot ne vaut pas seul.
     """
-    related = keyword_suggestions(terms)
-    local = scoring.generate_from_terms(terms)
+    related = keyword_suggestions(terms, whole_title=whole_title)
+    local = scoring.generate_from_terms(
+        terms, whole_title=whole_title, whole_description=whole_description
+    )
+    if whole_title or whole_description:
+        reference = merge_keywords(terms)
+        if whole_title:
+            for key in KEYWORD_GROUPS_BY_FIELD["title"]:
+                related[key] = [
+                    keyword
+                    for keyword in related[key]
+                    if not lexicon.is_fragment(keyword, reference)
+                ]
+            existing = [
+                keyword
+                for keyword in merge_keywords(existing)
+                if not lexicon.is_fragment(keyword, reference)
+            ]
+        if whole_description:
+            for key in KEYWORD_GROUPS_BY_FIELD["description"]:
+                related[key] = [
+                    keyword
+                    for keyword in related[key]
+                    if not lexicon.is_fragment(keyword, reference)
+                ]
+            existing_description = [
+                keyword
+                for keyword in merge_keywords(existing_description)
+                if not lexicon.is_fragment(keyword, reference)
+            ]
     groups = [
         {
             "key": key,
@@ -1320,6 +1390,9 @@ def save_settings(payload: dict) -> tuple[dict | None, list[str]]:
             ),
             "description_reject_keywords": _clean_keywords(
                 filter_values.get("description_reject_keywords")
+            ),
+            "whole_expressions": filters.normalize_whole_expressions(
+                filter_values.get("whole_expressions")
             ),
             "contract_types": contract_types,
             "work_durations": work_durations,
@@ -2199,12 +2272,17 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 )
                 return
             try:
+                options = _payload_whole_expressions(
+                    payload, filters.normalize_whole_expressions, "filters"
+                )
                 result = generate_keywords(
                     terms,
                     existing=payload.get("current_keywords"),
                     existing_description=payload.get(
                         "current_description_keywords"
                     ),
+                    whole_title=options["title_keywords"],
+                    whole_description=options["description_keywords"],
                 )
             except ValueError as exc:
                 self._send_json({"errors": [str(exc)]}, HTTPStatus.BAD_REQUEST)
@@ -2236,13 +2314,20 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                 )
                 return
-            related = keyword_suggestions(terms)
+            options = _payload_whole_expressions(
+                payload, scoring.normalize_whole_expressions, "scoring"
+            )
+            related = keyword_suggestions(
+                terms, whole_title=options["title_scores"]
+            )
             generated = scoring.generate_from_terms(
                 terms,
                 # Le vocabulaire des annonces reste un appoint au barème :
                 # il ne prend jamais la place des termes saisis.
                 extra_title=merge_keywords(related["titre"], related["offres"]),
                 extra_description=related["description"],
+                whole_title=options["title_scores"],
+                whole_description=options["description_scores"],
             )
             if not generated["title_scores"]:
                 self._send_json(

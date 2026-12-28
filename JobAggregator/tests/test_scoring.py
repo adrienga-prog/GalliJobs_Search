@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -26,6 +27,12 @@ class DefaultsTests(unittest.TestCase):
                 "description_scores": {},
                 "title_penalty_scores": {},
                 "description_penalty_scores": {},
+                "whole_expressions": {
+                    "title_scores": False,
+                    "description_scores": False,
+                    "title_penalty_scores": False,
+                    "description_penalty_scores": False,
+                },
             },
         )
 
@@ -144,6 +151,51 @@ class GeneratorTests(unittest.TestCase):
     def test_word_plural_adds_its_singular(self) -> None:
         keywords = scoring.generate_keywords_from_terms(["storyboards 3d"])
         self.assertIn("storyboard", keywords)
+
+    def test_whole_expressions_keeps_the_expression_alone(self) -> None:
+        # « Expressions complètes uniquement » : « opérateur drone » ne
+        # produit ni « opérateur » ni « drone ».
+        generated = scoring.generate_from_terms(
+            ["Opérateur drone"], whole_title=True, whole_description=True
+        )
+        title = generated["title_scores"]
+        self.assertEqual(
+            title, {"operateur drone": scoring.TITLE_TERM_SCORE}
+        )
+        self.assertEqual(
+            generated["description_scores"],
+            {"operateur drone": scoring.DESCRIPTION_TERM_SCORE},
+        )
+
+    def test_whole_expression_is_chosen_per_field(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["Opérateur drone"], whole_title=True
+        )
+
+        self.assertNotIn("operateur", generated["title_scores"])
+        self.assertIn("operateur", generated["description_scores"])
+
+    def test_whole_expressions_keeps_a_single_word_term(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["Droniste", "Opérateur drone"],
+            whole_title=True,
+            whole_description=True,
+        )
+        title = generated["title_scores"]
+        self.assertIn("droniste", title)
+        self.assertIn("operateur drone", title)
+        self.assertNotIn("operateur", title)
+
+    def test_whole_expressions_drops_fragments_from_extra_keywords(self) -> None:
+        generated = scoring.generate_from_terms(
+            ["Opérateur drone"],
+            extra_title=["operateur", "drone", "pilote de drone"],
+            whole_title=True,
+        )
+        title = generated["title_scores"]
+        self.assertNotIn("operateur", title)
+        self.assertNotIn("drone", title)
+        self.assertIn("pilote de drone", title)
 
 
 class GeneratedBaremeTests(unittest.TestCase):
@@ -309,6 +361,85 @@ class SplitPenaltyTests(unittest.TestCase):
         self.assertEqual(score, 70)
         self.assertIn("malus titre: taxi (-30)", detail)
         self.assertNotIn("malus description", detail)
+
+
+class WholeExpressionsReloadTests(unittest.TestCase):
+    """Options « Expressions complètes uniquement » relues avec le barème."""
+
+    def tearDown(self) -> None:
+        scoring.reload_settings()
+
+    def _reload(self, whole_expressions: object) -> None:
+        settings = {
+            "search": {"search_terms": ["Opérateur drone"]},
+            "scoring": {
+                "title_scores": {
+                    "operateur drone": 50,
+                    "operateur": 25,
+                    "drone": 25,
+                    "photographe": 20,
+                },
+                "description_scores": {"operateur": 10, "lightroom": 10},
+                "title_penalty_scores": {"operateur": -30},
+                "description_penalty_scores": {},
+                "whole_expressions": whole_expressions,
+            },
+        }
+        with mock.patch.object(
+            scoring.config, "load_settings", return_value=settings
+        ):
+            scoring.reload_settings()
+
+    def test_fragments_are_ignored_when_the_option_is_on(self) -> None:
+        self._reload({"title_scores": True, "description_scores": True})
+
+        self.assertEqual(
+            scoring.TITLE_SCORES, {"operateur drone": 50, "photographe": 20}
+        )
+        self.assertEqual(scoring.DESCRIPTION_SCORES, {"lightroom": 10})
+        # Le malus titre n'est pas coché : sa ligne reste active.
+        self.assertEqual(scoring.TITLE_PENALTY_SCORES, {"operateur": -30})
+
+    def test_each_score_field_has_its_own_option(self) -> None:
+        self._reload({"title_penalty_scores": True})
+
+        self.assertIn("operateur", scoring.TITLE_SCORES)
+        self.assertIn("operateur", scoring.DESCRIPTION_SCORES)
+        self.assertEqual(scoring.TITLE_PENALTY_SCORES, {})
+
+    def test_fragments_are_kept_when_the_option_is_off(self) -> None:
+        self._reload(False)
+
+        self.assertIn("operateur", scoring.TITLE_SCORES)
+        self.assertEqual(scoring.TITLE_PENALTY_SCORES, {"operateur": -30})
+
+
+class ExpressionMatchingTests(unittest.TestCase):
+    """Expressions du barème : entières, articles ignorés, pluriels tolérés."""
+
+    def test_expression_ignores_articles(self) -> None:
+        scores = {"pilote de drone": 50}
+
+        for text in ("pilote drone", "pilotes de drones", "pilote du drone"):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    scoring.matched_keywords(text, scores), ["pilote de drone"]
+                )
+        self.assertEqual(scoring.matched_keywords("pilote video", scores), [])
+
+    def test_single_word_stays_a_substring(self) -> None:
+        # Un radical volontaire (« geni » pour « génie ») continue de marcher.
+        self.assertEqual(
+            scoring.matched_keywords("genie civil", {"geni": -20}), ["geni"]
+        )
+
+    def test_expression_suppresses_its_words(self) -> None:
+        scores = {"pilote de drone": 50, "pilote": 25, "drone": 25}
+
+        self.assertEqual(
+            scoring.matched_keywords("pilote drone", scores),
+            ["pilote de drone"],
+        )
 
 
 class LegacyPenaltyMigrationTests(unittest.TestCase):

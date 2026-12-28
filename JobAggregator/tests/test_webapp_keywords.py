@@ -14,6 +14,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config
+import filters
+import lexicon
 import scoring
 import webapp
 
@@ -149,6 +151,119 @@ class ScoringGeneratorTests(KeywordTestCase):
         )
 
 
+class WholeExpressionTests(KeywordTestCase):
+    """Options « Expressions complètes uniquement » du générateur."""
+
+    def test_expression_is_not_split_into_words(self) -> None:
+        result = webapp.generate_keywords(
+            ["Opérateur drone"], whole_title=True, whole_description=True
+        )
+
+        self.assertIn("operateur drone", result["title_keywords"])
+        self.assertIn("operateur drone", result["description_keywords"])
+        for keywords in (result["title_keywords"], result["description_keywords"]):
+            self.assertNotIn("operateur", keywords)
+            self.assertNotIn("drone", keywords)
+
+    def test_expression_is_chosen_per_field(self) -> None:
+        result = webapp.generate_keywords(["Opérateur drone"], whole_title=True)
+
+        self.assertIn("operateur drone", result["title_keywords"])
+        self.assertNotIn("operateur", result["title_keywords"])
+        self.assertIn("operateur", result["description_keywords"])
+
+    def test_words_are_still_added_by_default(self) -> None:
+        result = webapp.generate_keywords(["Opérateur drone"])
+
+        self.assertIn("operateur", result["title_keywords"])
+        self.assertIn("drone", result["title_keywords"])
+
+    def test_fragment_of_a_search_term_is_removed_from_existing(self) -> None:
+        result = webapp.generate_keywords(
+            ["Opérateur drone"],
+            existing=["operateur", "drone", "lightroom"],
+            whole_title=True,
+        )
+
+        self.assertNotIn("operateur", result["title_keywords"])
+        self.assertNotIn("drone", result["title_keywords"])
+        self.assertIn("lightroom", result["title_keywords"])
+
+    def test_description_list_keeps_its_words_when_its_option_is_off(self) -> None:
+        result = webapp.generate_keywords(
+            ["Opérateur drone"],
+            existing_description=["operateur"],
+            whole_title=True,
+            whole_description=False,
+        )
+
+        self.assertIn("operateur", result["description_keywords"])
+
+    def test_single_word_search_term_keeps_its_keywords(self) -> None:
+        # « droniste » n'est pas un morceau de « drone » : ses mots-clés
+        # restent intacts.
+        result = webapp.generate_keywords(
+            ["Droniste"],
+            existing=["droniste"],
+            whole_title=True,
+            whole_description=True,
+        )
+
+        self.assertIn("droniste", result["title_keywords"])
+
+    def test_gender_variant_stays_a_full_expression(self) -> None:
+        suggestions = lexicon.suggestions(["Opérateur drone"], whole_expressions=True)
+
+        self.assertIn("operatrice drone", suggestions["titre"])
+        self.assertNotIn("operatrice", suggestions["titre"])
+
+
+class WholeExpressionRequestTests(unittest.TestCase):
+    """Options demandées par la page, sinon réglage enregistré du profil."""
+
+    def test_page_options_win(self) -> None:
+        with mock.patch.object(
+            config,
+            "load_settings",
+            return_value={
+                "filters": {
+                    "whole_expressions": {"title_keywords": False}
+                }
+            },
+        ):
+            options = webapp._payload_whole_expressions(
+                {"whole_expressions": {"title_keywords": True}},
+                filters.normalize_whole_expressions,
+                "filters",
+            )
+
+        self.assertTrue(options["title_keywords"])
+        self.assertFalse(options["description_keywords"])
+
+    def test_saved_setting_is_the_fallback(self) -> None:
+        with mock.patch.object(
+            config,
+            "load_settings",
+            return_value={
+                "scoring": {"whole_expressions": {"title_scores": True}}
+            },
+        ):
+            options = webapp._payload_whole_expressions(
+                {}, scoring.normalize_whole_expressions, "scoring"
+            )
+
+        self.assertTrue(options["title_scores"])
+        self.assertFalse(options["description_scores"])
+
+    def test_without_any_setting_everything_is_off(self) -> None:
+        with mock.patch.object(config, "load_settings", return_value={}):
+            options = webapp._payload_whole_expressions(
+                {}, filters.normalize_whole_expressions, "filters"
+            )
+
+        self.assertFalse(any(options.values()))
+
+
 class PageWiringTests(unittest.TestCase):
     """La page des réglages doit exposer les propositions cliquables."""
 
@@ -158,6 +273,17 @@ class PageWiringTests(unittest.TestCase):
         )
 
         self.assertIn('id="keyword-suggestions"', html)
+        for checkbox in (
+            "whole-title-keywords",
+            "whole-description-keywords",
+            "whole-reject-keywords",
+            "whole-description-reject-keywords",
+            "whole-title-scores",
+            "whole-description-scores",
+            "whole-title-penalty-scores",
+            "whole-description-penalty-scores",
+        ):
+            self.assertIn(f'id="{checkbox}"', html, checkbox)
 
     def test_app_js_renders_clickable_suggestions(self) -> None:
         script = (config.BASE_DIR / "web" / "app.js").read_text(encoding="utf-8")
@@ -165,6 +291,7 @@ class PageWiringTests(unittest.TestCase):
         self.assertIn("renderKeywordSuggestions", script)
         self.assertIn("toggleKeywordLine", script)
         self.assertIn("keywordGroupsState", script)
+        self.assertIn("whole-title-keywords", script)
 
 
 if __name__ == "__main__":

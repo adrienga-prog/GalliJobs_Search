@@ -91,6 +91,54 @@ class FilterSettingsTests(unittest.TestCase):
         self.assertIsNotNone(saved)
         self.assertNotIn("filter_with_search_terms", written["filters"])
 
+    def test_whole_expressions_option_is_saved(self) -> None:
+        payload = make_payload(title_keywords=[])
+        payload["filters"]["whole_expressions"] = {"title_keywords": True}
+        payload["scoring"]["whole_expressions"] = {"title_penalty_scores": True}
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertEqual(
+            written["filters"]["whole_expressions"],
+            {
+                "title_keywords": True,
+                "description_keywords": False,
+                "reject_keywords": False,
+                "description_reject_keywords": False,
+            },
+        )
+        self.assertEqual(
+            written["scoring"]["whole_expressions"],
+            {
+                "title_scores": False,
+                "description_scores": False,
+                "title_penalty_scores": True,
+                "description_penalty_scores": False,
+            },
+        )
+
+    def test_whole_expressions_defaults_to_false(self) -> None:
+        written, saved, errors = self._save(make_payload(title_keywords=[]))
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertFalse(any(written["filters"]["whole_expressions"].values()))
+        self.assertFalse(any(written["scoring"]["whole_expressions"].values()))
+
+    def test_whole_expressions_boolean_applies_to_every_field(self) -> None:
+        # Un réglage enregistré sous forme de simple booléen (ou envoyé ainsi)
+        # vaut pour les quatre champs du bloc.
+        payload = make_payload(title_keywords=[])
+        payload["filters"]["whole_expressions"] = True
+
+        written, saved, errors = self._save(payload)
+
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(saved)
+        self.assertTrue(all(written["filters"]["whole_expressions"].values()))
+
     def test_collect_settings_fall_back_to_the_defaults(self) -> None:
         # Le formulaire n'envoie plus le délai ni les offres max : le serveur
         # applique ses valeurs par défaut (3 s / 30 offres).
@@ -200,6 +248,12 @@ class FilterSettingsTests(unittest.TestCase):
                 "description_scores": {"fournil": 10},
                 "title_penalty_scores": {"vente": -20},
                 "description_penalty_scores": {"surgele": -25},
+                "whole_expressions": {
+                    "title_scores": False,
+                    "description_scores": False,
+                    "title_penalty_scores": False,
+                    "description_penalty_scores": False,
+                },
             },
         )
 

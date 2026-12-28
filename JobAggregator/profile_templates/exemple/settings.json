@@ -67,6 +67,12 @@
       "mise en rayon",
       "libre service"
     ],
+    "whole_expressions": {
+      "title_keywords": false,
+      "description_keywords": false,
+      "reject_keywords": false,
+      "description_reject_keywords": false
+    },
     "contract_types": [
       "cdi",
       "cdd",
@@ -120,6 +126,12 @@
       "snacking": -25,
       "livraison": -20,
       "temps partiel": -10
+    },
+    "whole_expressions": {
+      "title_scores": false,
+      "description_scores": false,
+      "title_penalty_scores": false,
+      "description_penalty_scores": false
     }
   },
   "discord": {

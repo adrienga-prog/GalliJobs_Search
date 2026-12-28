@@ -18,9 +18,11 @@ définit le sien, de deux façons :
     - à la main dans l'interface (une ligne « mot-clé: points ») ;
     - avec le générateur `generate_from_terms()`, qui part des **termes de
       recherche** du profil (bouton « Générer un scoring ») : chaque terme
-      devient un mot-clé de titre, ses mots significatifs aussi, et les mêmes
-      termes valent moins de points en description. Les malus restent à la
-      main : le générateur ne peut pas deviner ce qui est hors sujet.
+      devient un mot-clé de titre, ses mots significatifs aussi
+      (`whole_expressions` désactive ce découpage : l'expression reste
+      entière), et les mêmes termes valent moins de points en description.
+      Les malus restent à la main : le générateur ne peut pas deviner ce qui
+      est hors sujet.
 
 On évite le double comptage : si "femme de menage" est trouvé, le mot-clé
 plus court "menage" n'est pas compté une seconde fois.
@@ -38,6 +40,7 @@ import re
 import pandas as pd
 
 import config
+import lexicon
 from dedup import normalize_text
 
 logger = logging.getLogger(__name__)
@@ -144,6 +147,15 @@ DEFAULT_TITLE_SCORES: dict[str, int] = {}
 DEFAULT_DESCRIPTION_SCORES: dict[str, int] = {}
 DEFAULT_TITLE_PENALTY_SCORES: dict[str, int] = {}
 DEFAULT_DESCRIPTION_PENALTY_SCORES: dict[str, int] = {}
+
+# Champs du barème : chacun a son option « Expressions complètes uniquement »
+# (bloc `scoring` de settings.json).
+SCORE_FIELDS: tuple[str, ...] = (
+    "title_scores",
+    "description_scores",
+    "title_penalty_scores",
+    "description_penalty_scores",
+)
 
 
 # Signes moins et tirets typographiques : l'explication du scoring écrit
@@ -253,7 +265,20 @@ def _penalty_scores(
     return dict(defaults)
 
 
-def normalize_settings(block: object) -> dict[str, dict[str, int]]:
+def normalize_whole_expressions(raw: object) -> dict[str, bool]:
+    """Options « Expressions complètes uniquement » des quatre champs.
+
+    Accepte un booléen (les quatre champs suivent la même valeur) ou un
+    dictionnaire par champ ; un champ absent vaut False.
+    """
+    if isinstance(raw, bool):
+        return {field: raw for field in SCORE_FIELDS}
+    if isinstance(raw, dict):
+        return {field: bool(raw.get(field, False)) for field in SCORE_FIELDS}
+    return {field: False for field in SCORE_FIELDS}
+
+
+def normalize_settings(block: object) -> dict:
     """Bloc `scoring` complet : titre, description et malus séparés.
 
     Sert aux valeurs par défaut, à la lecture de settings.json et à
@@ -276,6 +301,9 @@ def normalize_settings(block: object) -> dict[str, dict[str, int]]:
             "description_penalty_scores",
             DEFAULT_DESCRIPTION_PENALTY_SCORES,
         ),
+        "whole_expressions": normalize_whole_expressions(
+            values.get("whole_expressions")
+        ),
     }
 
 
@@ -284,15 +312,53 @@ def default_settings() -> dict:
     return normalize_settings({})
 
 
+def _search_terms(settings: dict) -> list[str]:
+    """Termes de recherche normalisés du profil : les expressions complètes."""
+    block = settings.get("search")
+    raw = block.get("search_terms") if isinstance(block, dict) else None
+    if not isinstance(raw, list):
+        raw = config.SEARCH_TERMS
+    terms = [" ".join(normalize_text(str(term)).split()) for term in raw]
+    return list(dict.fromkeys(term for term in terms if term))
+
+
+def _complete_scores(scores: dict[str, int], terms: list[str]) -> dict[str, int]:
+    """Barème sans les mots-clés qui ne sont qu'un morceau d'un terme."""
+    return {
+        keyword: points
+        for keyword, points in scores.items()
+        if not lexicon.is_fragment(keyword, terms)
+    }
+
+
 def reload_settings() -> None:
-    """Recharge le barème du profil actif depuis settings.json."""
+    """Recharge le barème du profil actif depuis settings.json.
+
+    Options « Expressions complètes uniquement » : pour chaque champ coché,
+    un mot-clé qui n'est qu'un morceau d'un terme de recherche est ignoré, le
+    terme est l'expression complète.
+    """
     global TITLE_SCORES, DESCRIPTION_SCORES
     global TITLE_PENALTY_SCORES, DESCRIPTION_PENALTY_SCORES
-    block = normalize_settings(config.load_settings().get("scoring"))
+    settings = config.load_settings()
+    block = normalize_settings(settings.get("scoring"))
     TITLE_SCORES = block["title_scores"]
     DESCRIPTION_SCORES = block["description_scores"]
     TITLE_PENALTY_SCORES = block["title_penalty_scores"]
     DESCRIPTION_PENALTY_SCORES = block["description_penalty_scores"]
+    options = block["whole_expressions"]
+    if any(options.values()):
+        terms = _search_terms(settings)
+        if options["title_scores"]:
+            TITLE_SCORES = _complete_scores(TITLE_SCORES, terms)
+        if options["description_scores"]:
+            DESCRIPTION_SCORES = _complete_scores(DESCRIPTION_SCORES, terms)
+        if options["title_penalty_scores"]:
+            TITLE_PENALTY_SCORES = _complete_scores(TITLE_PENALTY_SCORES, terms)
+        if options["description_penalty_scores"]:
+            DESCRIPTION_PENALTY_SCORES = _complete_scores(
+                DESCRIPTION_PENALTY_SCORES, terms
+            )
 
 
 reload_settings()
@@ -330,6 +396,8 @@ def generate_from_terms(
     terms: list[str],
     extra_title: object = (),
     extra_description: object = (),
+    whole_title: bool = False,
+    whole_description: bool = False,
 ) -> dict[str, dict[str, int]]:
     """Construit un barème titre + description à partir des termes de recherche.
 
@@ -343,6 +411,12 @@ def generate_from_terms(
     les mots significatifs d'un terme (25 et 10 pts), sans jamais dépasser
     les termes saisis eux-mêmes (50 et 15 pts).
 
+    `whole_title` / `whole_description` (« Expressions complètes
+    uniquement ») : dans ce champ, une expression de plusieurs mots reste
+    entière. Ses mots ne sont pas ajoutés séparément (« opérateur drone » ne
+    donne ni « opérateur » ni « drone »), et un mot-clé venu d'ailleurs qui
+    n'est qu'un morceau d'une expression saisie est écarté.
+
     Renvoie {"title_scores": {...}, "description_scores": {...}} triés par
     points décroissants. Les malus ne sont pas générés : le générateur ne
     peut pas deviner ce qui est hors sujet.
@@ -351,8 +425,21 @@ def generate_from_terms(
     def ordered(scores: dict[str, int]) -> dict[str, int]:
         return dict(sorted(scores.items(), key=lambda item: (-item[1], item[0])))
 
+    def add_words(
+        bucket: dict[str, int], term: str, words: list[str], points: int
+    ) -> None:
+        """Ajoute les mots significatifs d'un terme (et leur singulier)."""
+        for word in words:
+            if word == term:
+                continue
+            _add_score(bucket, word, points)
+            # « storyboards » doit aussi attraper « storyboard ».
+            if len(word) > 4 and word[-1] in {"s", "x"}:
+                _add_score(bucket, word[:-1], points)
+
     title: dict[str, int] = {}
     description: dict[str, int] = {}
+    expressions: list[str] = []
 
     for raw_term in terms:
         term, words = _term_keywords(raw_term)
@@ -360,26 +447,22 @@ def generate_from_terms(
             continue
         if all(token in GENERATOR_STOPWORDS for token in term.split()):
             continue
+        expressions.append(term)
         _add_score(title, term, TITLE_TERM_SCORE)
         _add_score(description, term, DESCRIPTION_TERM_SCORE)
         if len(term) > 4 and term[-1] in {"s", "x"}:
             _add_score(title, term[:-1], TITLE_TERM_SCORE)
             _add_score(description, term[:-1], DESCRIPTION_TERM_SCORE)
-        for word in words:
-            if word == term:
-                continue
-            _add_score(title, word, TITLE_WORD_SCORE)
-            _add_score(description, word, DESCRIPTION_WORD_SCORE)
-            # « storyboards » doit aussi attraper « storyboard ».
-            if len(word) > 4 and word[-1] in {"s", "x"}:
-                _add_score(title, word[:-1], TITLE_WORD_SCORE)
-                _add_score(description, word[:-1], DESCRIPTION_WORD_SCORE)
+        if not whole_title:
+            add_words(title, term, words, TITLE_WORD_SCORE)
+        if not whole_description:
+            add_words(description, term, words, DESCRIPTION_WORD_SCORE)
 
     # Mots-clés venus d'ailleurs (lexique métier, offres déjà collectées) :
     # ils complètent le barème sans prendre la place des termes saisis.
-    for source, bucket, points in (
-        (extra_title, title, TITLE_WORD_SCORE),
-        (extra_description, description, DESCRIPTION_WORD_SCORE),
+    for source, bucket, points, whole in (
+        (extra_title, title, TITLE_WORD_SCORE, whole_title),
+        (extra_description, description, DESCRIPTION_WORD_SCORE, whole_description),
     ):
         for raw_keyword in source if isinstance(source, (list, tuple, set)) else ():
             keyword = " ".join(normalize_text(raw_keyword).split())
@@ -389,6 +472,8 @@ def generate_from_terms(
             # « c ») marquerait toutes les annonces. Les expressions courtes
             # comme « permis b », « 3d » ou « rh » restent acceptées.
             if len(keyword) < 2:
+                continue
+            if whole and lexicon.is_fragment(keyword, expressions):
                 continue
             _add_score(bucket, keyword, points)
 
@@ -407,8 +492,21 @@ def matched_keywords(text: str, scores: dict[str, int]) -> list[str]:
     """Renvoie les mots-clés trouvés, sans compter les sous-chaînes.
 
     Exemple : si "character artist" est trouvé, "character" est ignoré.
+
+    Un mot-clé d'un seul mot reste cherché par sous-chaîne (« drone » trouve
+    « drones », « geni » trouve « génie »). Une expression de plusieurs mots
+    est cherchée en entier, dans l'ordre, les articles définis, partitifs et
+    contractés ignorés : « pilote de drone » correspond à « pilote drone ».
     """
-    found = [keyword for keyword in scores if keyword in text]
+    found = [
+        keyword
+        for keyword in scores
+        if (
+            lexicon.expression_pattern(keyword).search(text)
+            if len(keyword.split()) > 1
+            else keyword in text
+        )
+    ]
     return [
         keyword
         for keyword in found

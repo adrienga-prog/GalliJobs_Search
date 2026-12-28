@@ -169,6 +169,14 @@ démarre avec des listes vides.
   deux. **Générer les mots-clés** propose des variantes à partir des termes et
   des offres déjà collectées, sans connexion Internet : les intitulés vont au
   titre, les outils, permis et le vocabulaire des annonces à la description.
+  Une ligne de plusieurs mots est une **expression complète** : elle doit
+  figurer telle quelle dans l'annonce, jamais un de ses mots seul, les articles
+  définis, partitifs et contractés étant ignorés (« pilote de drone » vaut
+  « pilote drone »). Chaque liste de mots-clés et chaque liste de scoring a sa
+  case **Expressions complètes uniquement** : cochée, elle ignore les lignes
+  qui ne sont qu'un morceau d'un terme de recherche (« opérateur » ne vaut plus
+  sans « drone ») et empêche les générateurs de découper une expression en mots
+  isolés.
 - **Mots-clés interdits** : rejettent une offre dès qu'un mot apparaît, avec
   une liste pour le **Titre** (elle vise aussi l'entreprise) et une pour la
   description.

@@ -307,7 +307,8 @@
             d’eux est détecté, l’annonce est rejetée. Cet outil est très utile
             pour filtrer et ne doit pas être négligé (exemple pour notre
             livreur : taxi, Amazon, VTC). Toutes les listes sont normalisées
-            automatiquement : minuscules, sans accents.
+            automatiquement : minuscules, sans accents, ligatures écrites en
+            toutes lettres (« cœur » vaut « coeur »).
           </p>
           <p>
             Chaque liste existe en deux exemplaires : un pour le titre, un pour
@@ -315,6 +316,17 @@
             l’annonce ; dans la description, il en faut au moins deux. Côté
             interdits, la liste titre vise aussi l’entreprise, la liste
             description ne vise que la description.
+          </p>
+          <p>
+            <strong>Expressions complètes uniquement</strong> (une case par
+            champ) : une ligne de plusieurs mots (exemple :
+            <code>opérateur drone</code>) est un seul mot-clé, cherché en
+            entier et dans l’ordre, jamais mot par mot. Les articles définis,
+            partitifs et contractés sont ignorés : <code>pilote de drone</code>
+            reconnaît <code>pilote drone</code>. Coché, un mot-clé ou une ligne
+            de scoring qui n’est qu’un morceau d’un terme de recherche est
+            ignoré (« opérateur » ne vaut plus sans « drone ») et les
+            générateurs ne découpent plus une expression en mots isolés.
           </p>
           <p class="cartouche-warning">
             ATTENTION : Une offre est rejetée dès qu’un mot interdit apparaît
@@ -334,6 +346,16 @@
             <textarea id="description-keywords" rows="12" spellcheck="false"></textarea>
           </label>
         </div>
+        <div class="grid field-checks">
+          <label class="check">
+            <input id="whole-title-keywords" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+          <label class="check">
+            <input id="whole-description-keywords" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+        </div>
         <div class="grid">
           <label class="field">
             <span>Mots-clés interdits — Titre</span>
@@ -342,6 +364,16 @@
           <label class="field">
             <span>Mots-clés interdits — description</span>
             <textarea id="description-reject-keywords" rows="8" spellcheck="false"></textarea>
+          </label>
+        </div>
+        <div class="grid field-checks">
+          <label class="check">
+            <input id="whole-reject-keywords" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+          <label class="check">
+            <input id="whole-description-reject-keywords" type="checkbox">
+            Expressions complètes uniquement
           </label>
         </div>
       </section>
@@ -375,9 +407,13 @@
             Vous pouvez aussi appliquer des malus à des mots que vous ne pouvez
             pas interdire — ils pourraient vous faire rater une annonce — mais
             qui ne sont pour autant pas pertinents (exemple avec Jo : Contrôle de
-            police −30). Comme pour les bonus, il y a une liste de malus pour le
-            titre et une pour la description : chacune ne cherche que dans son
-            champ.
+            police −30).
+          </p>
+          <p>
+            Chaque liste a sa case <strong>Expressions complètes uniquement</strong> :
+            cochée, une expression de plusieurs mots (« pilote de drone ») est
+            cherchée en entier, articles ignorés (« pilote drone »), et un
+            mot-clé qui n’est qu’un morceau d’un terme de recherche est ignoré.
           </p>
           <p class="cartouche-warning">
             ⚠️ Le générateur s’appuie sur les termes de recherche :
@@ -396,6 +432,16 @@
             <textarea id="description-scores" rows="10" spellcheck="false" placeholder="mot-clé: 10"></textarea>
           </label>
         </div>
+        <div class="grid field-checks">
+          <label class="check">
+            <input id="whole-title-scores" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+          <label class="check">
+            <input id="whole-description-scores" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+        </div>
         <div class="grid">
           <label class="field">
             <span>Malus dans le titre</span>
@@ -404,6 +450,16 @@
           <label class="field">
             <span>Malus dans la description</span>
             <textarea id="description-penalty-scores" rows="8" spellcheck="false" placeholder="mot-clé: -30"></textarea>
+          </label>
+        </div>
+        <div class="grid field-checks">
+          <label class="check">
+            <input id="whole-title-penalty-scores" type="checkbox">
+            Expressions complètes uniquement
+          </label>
+          <label class="check">
+            <input id="whole-description-penalty-scores" type="checkbox">
+            Expressions complètes uniquement
           </label>
         </div>
       </section>

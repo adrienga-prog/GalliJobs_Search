@@ -1041,6 +1041,10 @@ form { display: grid; gap: var(--space-card); }
   margin-top: var(--space-group);
 }
 
+/* Cases d'un champ (ex. « Expressions complètes uniquement ») : collées sous
+   la liste qu'elles concernent, du même écart que son libellé au-dessus. */
+.card > .grid.field-checks { margin-top: var(--space-label); }
+
 .schedule-actions {
   display: grid;
   gap: var(--space-inline);

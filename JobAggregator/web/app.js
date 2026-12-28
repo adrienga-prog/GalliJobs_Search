@@ -687,6 +687,15 @@ function fill(settings) {
     $("description-reject-keywords"),
     filters.description_reject_keywords || []
   );
+  const wholeFilters = filters.whole_expressions || {};
+  $("whole-title-keywords").checked = Boolean(wholeFilters.title_keywords);
+  $("whole-description-keywords").checked = Boolean(
+    wholeFilters.description_keywords
+  );
+  $("whole-reject-keywords").checked = Boolean(wholeFilters.reject_keywords);
+  $("whole-description-reject-keywords").checked = Boolean(
+    wholeFilters.description_reject_keywords
+  );
   document.querySelectorAll('input[name="contract"]').forEach((checkbox) => {
     checkbox.checked = (filters.contract_types || []).includes(checkbox.value);
   });
@@ -724,6 +733,17 @@ function fill(settings) {
   setScoreLines(
     $("description-penalty-scores"),
     scoringSettings.description_penalty_scores
+  );
+  const wholeScoring = scoringSettings.whole_expressions || {};
+  $("whole-title-scores").checked = Boolean(wholeScoring.title_scores);
+  $("whole-description-scores").checked = Boolean(
+    wholeScoring.description_scores
+  );
+  $("whole-title-penalty-scores").checked = Boolean(
+    wholeScoring.title_penalty_scores
+  );
+  $("whole-description-penalty-scores").checked = Boolean(
+    wholeScoring.description_penalty_scores
   );
 
   const discord = settings.discord;
@@ -765,6 +785,13 @@ function collect() {
       description_keywords: lines($("description-keywords")),
       reject_keywords: lines($("reject-keywords")),
       description_reject_keywords: lines($("description-reject-keywords")),
+      whole_expressions: {
+        title_keywords: $("whole-title-keywords").checked,
+        description_keywords: $("whole-description-keywords").checked,
+        reject_keywords: $("whole-reject-keywords").checked,
+        description_reject_keywords: $("whole-description-reject-keywords")
+          .checked,
+      },
       contract_types: [
         ...document.querySelectorAll('input[name="contract"]:checked'),
       ].map((checkbox) => checkbox.value),
@@ -780,6 +807,13 @@ function collect() {
       description_scores: $("description-scores").value,
       title_penalty_scores: $("title-penalty-scores").value,
       description_penalty_scores: $("description-penalty-scores").value,
+      whole_expressions: {
+        title_scores: $("whole-title-scores").checked,
+        description_scores: $("whole-description-scores").checked,
+        title_penalty_scores: $("whole-title-penalty-scores").checked,
+        description_penalty_scores: $("whole-description-penalty-scores")
+          .checked,
+      },
     },
     discord: {
       min_score: Number($("min-score").value),
@@ -2352,6 +2386,10 @@ $("generate-keywords").addEventListener("click", async () => {
         terms,
         current_keywords: lines($("keywords")),
         current_description_keywords: lines($("description-keywords")),
+        whole_expressions: {
+          title_keywords: $("whole-title-keywords").checked,
+          description_keywords: $("whole-description-keywords").checked,
+        },
       }),
     });
     const keywords = data.keywords || [];
@@ -2404,7 +2442,13 @@ $("generate-scoring").addEventListener("click", async () => {
   try {
     const data = await api("/api/scoring/generate", {
       method: "POST",
-      body: JSON.stringify({ terms }),
+      body: JSON.stringify({
+        terms,
+        whole_expressions: {
+          title_scores: $("whole-title-scores").checked,
+          description_scores: $("whole-description-scores").checked,
+        },
+      }),
     });
     const generated = data.scoring || {};
     setScoreLines($("title-scores"), generated.title_scores);

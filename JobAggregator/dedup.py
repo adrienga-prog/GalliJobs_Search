@@ -42,18 +42,49 @@ NO_FILL_COLUMNS = {
     "description_len",
 }
 
+# Ligatures et lettres sans décomposition ASCII : sans cette table, elles
+# seraient supprimées et « cœur » (cur) ne reconnaîtrait pas « coeur ».
+_TRANSLITERATION = str.maketrans(
+    {
+        "œ": "oe",
+        "Œ": "oe",
+        "æ": "ae",
+        "Æ": "ae",
+        "ß": "ss",
+        "ẞ": "ss",
+        "ø": "o",
+        "Ø": "o",
+        "ł": "l",
+        "Ł": "l",
+        "đ": "d",
+        "Đ": "d",
+        "ð": "d",
+        "Ð": "d",
+        "ı": "i",
+        "þ": "th",
+        "Þ": "th",
+        "ħ": "h",
+        "Ħ": "h",
+        "ŋ": "n",
+        "Ŋ": "n",
+    }
+)
+
 
 def normalize_text(value: object) -> str:
     """Minuscules, sans accents, sans ponctuation.
 
-    "Ingénieur UNREAL & C++" devient "ingenieur unreal c".
+    "Ingénieur UNREAL & C++" devient "ingenieur unreal et c" ("&" vaut
+    "et"). Les ligatures et les lettres sans décomposition ASCII sont
+    translittérées : « cœur » devient « coeur », comme « coeur » écrit en
+    toutes lettres.
     """
     if not isinstance(value, str):
         return ""
 
     # Les plateformes écrivent parfois "&" et parfois "et" :
     # "UNREAL & C++" et "UNREAL et C++" doivent donner la même clé.
-    text = value.replace("&", " et ")
+    text = value.replace("&", " et ").translate(_TRANSLITERATION)
     text = (
         unicodedata.normalize("NFKD", text)
         .encode("ascii", "ignore")
