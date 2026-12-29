@@ -49,7 +49,7 @@ Chaque collecte suit le même chemin, sans intervention :
 
 ## Installation
 
-Double-cliquez sur `GalliJobs_Search_INSTALL.bat` (à la racine du dépôt) et
+Double-cliquez sur `GalliJobs_Search_INSTALL.exe` (à la racine du dépôt) et
 laissez-vous guider : l'installateur crée l'environnement Python isolé
 (`.venv`) et installe les dépendances.
 
@@ -61,7 +61,7 @@ laissez-vous guider : l'installateur crée l'environnement Python isolé
    
 3. Extrayez l'archive (clic droit → **Extraire tout…**), par exemple dans
    `C:\GalliJobs_Search`.
-4. Double-cliquez sur `GalliJobs_Search_INSTALL.bat` et suivez les étapes.
+4. Double-cliquez sur `GalliJobs_Search_INSTALL.exe` et suivez les étapes.
 
 Mise à jour : elle est **proposée**, pas imposée. L'interface lit le fichier
 `VERSION` du dépôt à chaque démarrage puis toutes les heures ; quand une
@@ -72,7 +72,7 @@ pastille **Mise à jour** du header affiche la version
 installée : un clic vérifie tout de suite le dépôt et dit si le programme est
 à jour, ou pourquoi la vérification a échoué. Aucune installation n'est
 automatique : c'est toujours toi qui cliques. Mise à jour manuelle équivalente :
-archive récente + son `GalliJobs_Search_INSTALL.bat` → **Mettre à jour**, ou
+archive récente + son `GalliJobs_Search_INSTALL.exe` → **Mettre à jour**, ou
 `git pull` dans une installation Git.
 
 ### Mises à jour
@@ -102,7 +102,7 @@ s'ouvre sur `http://127.0.0.1:8000`.
 
 Désinstallation : raccourci **Désinstaller GalliJobs Search** sur le Bureau,
 menu Démarrer → **GalliJobs Search** → **Désinstaller**, ou
-`GalliJobs_Search_UNINSTALL.bat`.
+`GalliJobs_Search_UNINSTALL.exe`.
 
 ## Démarrage
 

@@ -374,6 +374,7 @@ def main() -> None:
         "Filtrage métier",
         "Filtre de distance",
         "Descriptions LinkedIn manquantes",
+        "Filtrage après descriptions",
         "Scoring des offres",
         "Suivi des offres vues",
         "Envoi Discord",
@@ -455,7 +456,13 @@ def main() -> None:
     distance_jobs = geo_filter.apply_distance_filter(filtered_business_jobs)
 
     begin_step("Descriptions LinkedIn manquantes")
-    filtered_jobs = collector.enrich_missing_descriptions(distance_jobs)
+    enriched_jobs = collector.enrich_missing_descriptions(distance_jobs)
+
+    # Les descriptions (et le contrat) récupérés après coup peuvent révéler un
+    # critère exclu (stage, intérim...) ou un mot-clé hors sujet : on rejoue
+    # le filtre métier pour ne pas envoyer ces offres.
+    begin_step("Filtrage après descriptions")
+    filtered_jobs = filters.filter_jobs(enriched_jobs)
 
     begin_step("Scoring des offres")
     scored_jobs = scoring.score_jobs(filtered_jobs)

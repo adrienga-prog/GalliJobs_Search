@@ -90,6 +90,67 @@ class ScoreValueTests(unittest.TestCase):
         self.assertEqual(embeds[0]["color"], discord_sender.COLOR_HIGH)
 
 
+class WebhookIdTests(unittest.TestCase):
+    """L'identifiant du webhook est journalisé, jamais son jeton."""
+
+    def test_webhook_id_is_extracted(self) -> None:
+        url = "https://discord.com/api/webhooks/1582070832060964969/jeton-secret"
+        self.assertEqual(discord_sender.webhook_id(url), "1582070832060964969")
+        self.assertEqual(discord_sender.webhook_id("https://exemple.test/hook"), "")
+        self.assertEqual(discord_sender.webhook_id(None), "")
+
+    def test_load_logs_the_id_without_the_token(self) -> None:
+        url = "https://discord.com/api/webhooks/1582070832060964969/jeton-secret"
+        with mock.patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": url}):
+            with self.assertLogs("discord_sender", level="INFO") as captured:
+                self.assertEqual(discord_sender.load_webhook_url(), url)
+        joined = " ".join(captured.output)
+        self.assertIn("id 1582070832060964969", joined)
+        self.assertNotIn("jeton-secret", joined)
+
+
+class EmbedFooterTests(unittest.TestCase):
+    def test_footer_names_the_profile(self) -> None:
+        jobs = make_jobs(["nouvelle"], [60])
+        row = jobs.iloc[0].copy()
+        row["date_posted"] = "2026-12-26"
+        with mock.patch.object(config, "PROFILE_NAME", "jeux-video"):
+            embeds = discord_sender.build_embeds(row)
+        footer = embeds[0]["footer"]["text"]
+        self.assertIn("profil jeux-video", footer)
+        self.assertIn("publiée le 2026-12-26", footer)
+        self.assertTrue(footer.startswith("JobSpy"))
+
+
+class RemoteTextTests(unittest.TestCase):
+    """Affichage du télétravail, aligné sur la détection du filtre métier."""
+
+    def test_remote_text(self) -> None:
+        self.assertEqual(
+            discord_sender.remote_text(pd.Series({"work_from_home_type": "Remote"})),
+            "Oui",
+        )
+        self.assertEqual(
+            discord_sender.remote_text(pd.Series({"work_from_home_type": "Hybride"})),
+            "Partiel",
+        )
+        self.assertEqual(
+            discord_sender.remote_text(
+                pd.Series(
+                    {
+                        "description": "Stage intégralement en télétravail.",
+                        "is_remote": False,
+                    }
+                )
+            ),
+            "Oui",
+        )
+        self.assertEqual(
+            discord_sender.remote_text(pd.Series({"is_remote": False})), "Non"
+        )
+        self.assertEqual(discord_sender.remote_text(pd.Series({"title": "Graphiste"})), "NC")
+
+
 class SendNewJobsTests(unittest.TestCase):
     def setUp(self) -> None:
         self._min_score = config.DISCORD_MIN_SCORE

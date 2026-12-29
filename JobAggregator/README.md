@@ -31,9 +31,6 @@ Discord             ← étape 6, implémentée
 
 ## Versions
 
-Le projet est en version stable `1.x` : chaque livraison poussée sur `main`
-reçoit un tag (`v1.2.2`, `v1.2.3`, …) ; une nouveauté incrémente le numéro
-mineur, un correctif le numéro de patch.
 
 | Tag | Contenu |
 |---|---|
@@ -75,6 +72,7 @@ mineur, un correctif le numéro de patch.
 | `v1.5.0` | **mots-clés et malus séparés titre / description** : le filtre de pertinence expose deux listes de mots-clés supplémentaires (**Titre**, **description**) et deux listes de mots-clés interdits (Titre, qui vise aussi l'entreprise, et description) ; le scoring reçoit un **malus titre** et un **malus description** (`title_penalty_scores` / `description_penalty_scores`), l'ancienne liste unique `penalty_scores` étant reprise dans les deux champs à la lecture ; **Générer les mots-clés** remplit chaque liste selon l'origine des propositions ; libellés « Mots-clés supplémentaires — Titre » et « Mots-clés interdits — Titre », mention **(Facultatif)** en italique après les titres des blocs Filtre de pertinence et Scoring |
 | `v1.5.1` | **malus titre et malus description réellement enregistrés** : une ligne sans deux-points (`vente -20`) et le signe moins typographique des exemples (`−30`) sont lus comme `vente: -20`, de même que le `=` et la tabulation recopiés d'un tableur ; une ligne illisible est signalée à l'enregistrement (champ et ligne fautive) au lieu de vider le bloc ; l'interface prévient quand le serveur tourne encore une version antérieure à la séparation des malus (processus non relancé après la mise à jour) ; exemples de format en filigrane dans les quatre zones de scoring |
 | `v1.6.0` | **expressions complètes par champ** : une case *Expressions complètes uniquement* sous chacune des quatre listes de mots-clés et des quatre listes de scoring ; cochée, elle ignore les mots-clés et les lignes de scoring qui ne sont qu'un morceau d'un terme de recherche (`operateur` ne vaut plus quand le profil recherche `Opérateur drone`) et empêche les générateurs de mots-clés et de scoring de découper une expression en mots isolés ; une expression de plusieurs mots est cherchée en entier, dans l'ordre, **articles définis, partitifs et contractés ignorés** (`pilote de drone` reconnaît `pilote drone`, `operateur drone` reconnaît `operateurs drones`) ; **ligatures translittérées** dans toute la normalisation (`cœur` vaut `coeur`, `Straße` vaut `strasse`) ; cases collées sous leur champ (6 px au lieu de 42 px) |
+| `v1.6.1` | **contrats exclus réellement écartés** : `fulltime` n'est plus traduit en CDI quand la plateforme annonce un autre contrat (`temporary, fulltime` — mission d'intérim à temps plein de HelloWork — reste un intérim) et le **filtre métier est rejoué après la récupération des descriptions LinkedIn** (un stage ou un intérim dont le contrat n'est connu que par la description est rejeté avant l'envoi Discord) ; **champs LinkedIn complétés** : le type d'emploi est lu sur la fiche invitée (« Type d'emploi » : Stage / Alternance, Temps plein, Intérim, Contrat / Freelance...), un libellé combiné conservant toutes ses familles (`Stage / Alternance` → stage **et** alternance), le télétravail et le salaire sont déduits de la description quand elle les cite explicitement (« intégralement en télétravail » → Remote, « 2 200 € brut mensuel » → 2 200 EUR / monthly) ; l'affichage Discord du télétravail suit la détection du filtre métier (Oui / Partiel / Non / NC) ; **routage Discord traçable** : le pied de page de chaque annonce indique le profil (`JobSpy · profil jeux-video · publiée le 26/12`), le journal donne l'identifiant du webhook utilisé (jamais le jeton) et l'interface affiche « partagé avec <profils> » quand deux profils pointent vers la même URL ; **installation en un clic avec icône** : `GalliJobs_Search_INSTALL.exe` et `GalliJobs_Search_UNINSTALL.exe` (lanceurs compilés par `installer/build_launchers.ps1` avec les icônes des raccourcis Bureau, un `.bat` ne pouvant pas porter d'icône) remplacent les `.bat` de la racine |
 
 La version de référence est le fichier `VERSION`, à la racine du dépôt (un
 numéro par ligne). L'installateur le lit (`$script:Version`) et le copie dans
@@ -188,23 +186,36 @@ Fichiers à la racine du dépôt (au-dessus de `JobAggregator/`) :
 
 - `VERSION` : version publiée, lue par l'installateur et par `updater.py` ;
 - `Manual.html` : ouvre le manuel utilisateur dans le navigateur ;
-- `GalliJobs_Search_INSTALL.bat` (racine) et
+- `design/` : sources graphiques du logo et des icônes (`Clair.psd`,
+  `Logo.psd`) ; les images utilisées par le programme sont dans
+  `JobAggregator/Img/` ;
+- `GalliJobs_Search_INSTALL.exe` (racine) et
   `installer/GalliJobs_Search_INSTALL.ps1` : installateur et gestionnaire
-  (installation, mise à jour, réparation, désinstallation) ;
-- `GalliJobs_Search_UNINSTALL.bat` (racine) et
+  (installation, mise à jour, réparation, désinstallation). L'exécutable est
+  un **lanceur** qui appelle le script PowerShell : un `.bat` ne peut pas
+  porter d'icône personnalisée, l'exécutable porte celle du raccourci du
+  Bureau (`JobAggregator/Img/GalliJobs.ico`) ;
+- `GalliJobs_Search_UNINSTALL.exe` (racine) et
   `installer/GalliJobs_Search_UNINSTALL.ps1` : désinstallation complète
-  (icône rouge dans le menu Démarrer). Elle supprime le programme, les
+  (icône rouge dans le menu Démarrer, `GalliJobs_Uninstall.ico`). Elle
+  supprime le programme, les
   raccourcis, les tâches planifiées et **toutes les données**, sans sauvegarde.
   Une installation issue d'une archive (sans `.git`) voit son dossier supprimé
   entièrement ; un dossier versionné est conservé sauf `-RemoveSource`.
   Aucun script ne dépend du nom ni de l'emplacement du dossier : les chemins
   sont dérivés du fichier de script, de `JobAggregator/` et du marqueur
-  d'installation.
+  d'installation ;
+- `installer/launcher/GalliJobsLauncher.cs` et `installer/build_launchers.ps1` :
+  source des deux lanceurs et script de compilation (`csc.exe` de .NET
+  Framework 4, icônes `JobAggregator/Img/GalliJobs*.ico`). Les `.exe` sont
+  versionnés ; relancer le script les reconstruit après une modification du
+  source. Le lanceur transmet ses arguments au script, ajoute `-NoPause` à la
+  désinstallation et marque une pause finale sauf `-Silent` / `-NoPause`.
 
 ## Installation
 
 Le plus simple : à la racine du dépôt, **double-cliquez sur
-`GalliJobs_Search_INSTALL.bat`**.
+`GalliJobs_Search_INSTALL.exe`**.
 
 - **Aucune installation détectée** : il propose d'installer le programme,
   demande le dossier de destination (par défaut
@@ -234,7 +245,7 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
 - **Désinstallation complète** : raccourci **Desinstaller GalliJobs Search**
   (icône rouge) sur le Bureau, menu Démarrer → **GalliJobs Search** →
   **Desinstaller GalliJobs Search** (icône rouge), ou
-  `GalliJobs_Search_UNINSTALL.bat`. Elle supprime le programme, les raccourcis,
+  `GalliJobs_Search_UNINSTALL.exe`. Elle supprime le programme, les raccourcis,
   les tâches planifiées et **toutes les données**, sans sauvegarde. Si le
   programme est installé dans son dossier source, une question supplémentaire
   propose de supprimer aussi le code source et l'historique Git (par défaut,
@@ -243,7 +254,7 @@ Le plus simple : à la racine du dépôt, **double-cliquez sur
   `winget` ; sinon installez-le depuis python.org puis relancez.
 - Mise à jour d'une installation issue d'une archive ZIP : téléchargez la
   nouvelle archive, débloquez-la, puis lancez son
-  `GalliJobs_Search_INSTALL.bat` ; il détecte l'installation existante et
+  `GalliJobs_Search_INSTALL.exe` ; il détecte l'installation existante et
   propose **Mettre à jour**.
 
 `Manual.html` (racine du dépôt) ouvre le manuel utilisateur. Guide détaillé
@@ -883,17 +894,28 @@ plateformes) :
   `alternance`, `intérim`, `freelance`, `contrat à durée déterminée`...),
   puis de la **description** — mais seulement si elle ne cite **qu'un seul**
   contrat (une annonce qui liste « CDI, CDD, alternance » reste
-  indéterminée) ; en dernier recours le `job_type` JobSpy (`fulltime` → cdi,
-  `contract` → cdd, `temporary` → intérim, `internship` → stage) ;
+  indéterminée) ; en dernier recours le `job_type` JobSpy (`contract` → cdd,
+  `temporary` → intérim, `internship` → stage, `fulltime` → cdi). `fulltime`
+  n'étant qu'une **durée** de travail, il n'est traduit en CDI que si la
+  plateforme ne fournit **aucun contrat explicite** : `temporary, fulltime`
+  (mission d'intérim à temps plein, cas HelloWork) reste donc un intérim ;
 - durée : « temps plein », « temps partiel », « mi-temps », sinon le
   `job_type` (`fulltime` / `parttime`) ;
 - télétravail : `work_from_home_type` (hybride / remote), puis le texte
-  (« 100 % télétravail », « télétravail complet », « 2 jours de télétravail »,
-  « pas de télétravail »), puis `is_remote`.
+  (« 100 % télétravail », « télétravail complet », « intégralement en
+  télétravail », « 2 jours de télétravail », « pas de télétravail »), puis
+  `is_remote`.
 
 Ces trois critères sont **fail-open** : une offre dont le critère est
 inconnu est conservée. Ils n'écartent que ce qui est explicitement hors
 critères.
+
+Les offres LinkedIn n'exposent ni contrat, ni salaire, ni télétravail à la
+collecte : leur **description** est récupérée après le filtrage (voir
+« Remarques »). Le filtre métier est donc **rejoué derrière cette étape**
+(« Filtrage après descriptions ») : un stage ou un intérim dont le contrat
+n'est connu que par la description récupérée est rejeté à ce moment-là,
+avant l'envoi sur Discord.
 
 Les mots-clés interdits et métier sont normalisés (minuscules, sans accents,
 ligatures écrites en toutes lettres : `cœur` vaut `coeur`) et comparés en
@@ -1082,6 +1104,14 @@ métier...). Le webhook est un secret : il n'est
 jamais écrit dans le code, ni loggé en entier. S'il est exposé, supprimez-le
 dans Discord et créez-en un autre.
 
+Pour tracer le routage sans dévoiler le secret : le journal indique
+l'**identifiant** du webhook utilisé (`Discord : webhook chargé depuis
+discord_webhook.txt (id 1582070832060964969).`), jamais le jeton qui le
+suit. Quand deux profils partagent la même URL, l'interface le signale sous
+le champ du webhook : la pastille affiche **« partagé avec <profils> »** au
+lieu de « configuré » — deux profils sur le même webhook envoient leurs
+annonces dans le même salon.
+
 ### Mise en page
 
 **Un message par offre** :
@@ -1115,13 +1145,24 @@ Chaque information est sur **sa propre ligne** (pas en colonnes). Précisions :
   du CSV.
 - **Contrat** : les plateformes n'exposent pas CDI/CDD ; traduction depuis
   `job_type` (Temps plein, Temps partiel, Contrat / Freelance, Stage,
-  Intérim...). « Non précisé » si absent.
+  Intérim...). « Non précisé » si absent. Pour LinkedIn, le type est lu sur
+  la fiche (« Type d'emploi » : Stage / Alternance, Temps plein, Intérim...).
+- **Salaire** : montants fournis par la plateforme ; pour LinkedIn, la fiche
+  n'en donne pas, il est déduit de la description quand elle cite un montant
+  **avec sa période** (« 2 200 € brut mensuel », « 35 000 € / an »).
 - **Télétravail** : `Partiel` si un type hybride est fourni, `Oui` si
-  l'offre est marquée remote, `Non` sinon, `NC` si l'information manque.
+  l'offre est marquée remote ou que l'annonce cite un télétravail complet
+  (« 100 % télétravail », « intégralement en télétravail »), `Non` sinon,
+  `NC` si l'information manque. La détection est celle du filtre métier
+  (`filters.remote_mode_of`), l'affichage reste donc cohérent avec les
+  offres retenues.
 - **Lieu** : ville + région, sans code postal (non fourni par les sites ;
   Indeed renvoie un code interne, pas le département).
 - **Descriptif** : extrait nettoyé du markdown/HTML, tronqué à 380
   caractères.
+- **Pied de page** : `JobSpy · profil <profil> · publiée le <date>`. Le nom
+  du profil indique de quel univers vient l'annonce, même si plusieurs
+  profils postent dans le même salon.
 
 ### Règles d'envoi (`config.py`)
 
@@ -1396,6 +1437,21 @@ ne la relance pas. Chaque collecte envoie automatiquement sur Discord.
   5 s, réessayés après 6 s puis 15 s en cas de 429/999, et la série est
   abandonnée pour le passage en cours après deux offres bloquées d'affilée.
   Si LinkedIn bloque malgré tout, l'offre reste collectée sans description.
+  **Champs LinkedIn** : la fiche ne donne ni contrat, ni salaire, ni
+  télétravail au moment de la collecte. Le fallback lit donc sur la fiche
+  les critères « Type d'emploi » et en déduit le contrat : `Temps plein` →
+  temps plein, `Temps partiel` → temps partiel, `Contrat` → CDD, `Intérim`
+  → intérim, `Stage` → stage, `Freelance` → freelance. Un libellé **combiné**
+  garde toutes ses familles : `Stage / Alternance` → stage **et** alternance,
+  `Contrat / Freelance` → CDD **et** freelance ; l'offre est conservée dès
+  que l'une des deux est autorisée par le profil. Il complète aussi, depuis la
+  description récupérée, le **télétravail** (« intégralement en
+  télétravail » → `Remote`) et le **salaire** lorsqu'un montant est cité avec
+  sa période (`2 200 € brut mensuel` → 2 200 EUR / monthly). Un montant
+  isolé n'est jamais retenu. Comme ces informations arrivent après le
+  filtrage, le filtre métier est **rejoué** ensuite (« Filtrage après
+  descriptions ») : une offre dont la description révèle un stage ou un
+  intérim exclu est écartée avant l'envoi Discord.
   Indeed, Glassdoor, HelloWork, WTTJ, Profil Culture et AFJV fournissent les
   descriptions ; APEC fournit un extrait tronqué. Un 429 sur une recherche
   LinkedIn peut survenir **après** que JobSpy a déjà récupéré une partie des

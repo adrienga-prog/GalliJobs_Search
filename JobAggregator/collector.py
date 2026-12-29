@@ -27,6 +27,7 @@ from jobspy.util import description_fields
 import config
 import custom_sources
 import linkedin_probe
+from dedup import normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -392,11 +393,87 @@ def _linkedin_description_html(markup: str) -> str:
     return ""
 
 
-def _fetch_linkedin_description(job_url: str) -> tuple[str, bool]:
-    """Récupère la description d'une offre LinkedIn.
+def _linkedin_criteria(markup: str) -> dict[str, str]:
+    """Critères affichés sur une fiche LinkedIn (libellé normalisé -> valeur).
 
-    Renvoie (description, bloqué) : « bloqué » vaut True quand LinkedIn a
-    répondu 429/999 malgré les tentatives, pour arrêter la série d'appels.
+    La fiche invitée expose « Niveau hiérarchique », « Type d'emploi »,
+    « Secteurs » sous forme de liste. Les libellés sont normalisés
+    (minuscules, sans accents) pour être reconnus en français comme en
+    anglais (« Type d'emploi » / « Employment type »).
+    """
+    soup = BeautifulSoup(markup, "html.parser")
+    criteria: dict[str, str] = {}
+    for item in soup.select("li.description__job-criteria-item"):
+        label = item.find("h3")
+        value = item.find("span")
+        if label is None or value is None:
+            continue
+        key = normalize_text(label.get_text(" ", strip=True))
+        text = " ".join(value.get_text(" ", strip=True).split())
+        if key and text:
+            criteria[key] = text
+    return criteria
+
+
+# Libellés « Type d'emploi » d'une fiche LinkedIn -> valeurs job_type.
+# LinkedIn combine parfois deux contrats dans un seul libellé
+# (« Stage / Alternance », « Contrat / Freelance ») : toutes les familles
+# reconnues sont renvoyées, séparées par une virgule, pour que le filtre
+# accepte l'offre dès que l'une d'elles est autorisée.
+LINKEDIN_EMPLOYMENT_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("internship", ("stage", "stagiaire", "internship", "intern")),
+    ("alternance", ("alternance", "apprenti", "apprentissage", "apprenticeship")),
+    ("temporary", ("interim", "interimaire", "temporary", "travail temporaire")),
+    ("freelance", ("freelance", "independant", "auto entrepreneur")),
+    ("contract", ("cdd", "contract", "contrat", "contrat a duree determinee")),
+    ("fulltime", ("cdi", "permanent", "temps plein", "full time", "fulltime")),
+    ("parttime", ("temps partiel", "part time", "parttime", "mi temps")),
+    ("volunteer", ("benevolat", "volontariat", "service civique", "volunteer")),
+)
+
+
+def _linkedin_employment_types(label: object) -> str | None:
+    """Valeurs job_type d'un libellé LinkedIn : « Temps plein » -> fulltime.
+
+    Un libellé combiné renvoie toutes ses familles :
+    « Stage / Alternance » -> « internship, alternance ».
+    """
+    text = normalize_text(label)
+    if not text:
+        return None
+    values = [
+        job_type
+        for job_type, keywords in LINKEDIN_EMPLOYMENT_TYPES
+        if any(
+            re.search(rf"\b{re.escape(keyword)}\b", text) for keyword in keywords
+        )
+    ]
+    return ", ".join(values) or None
+
+
+def _linkedin_job_type(criteria: dict[str, str]) -> str | None:
+    """Type d'offre déduit du critère « Type d'emploi » de la fiche.
+
+    « Stage / Alternance » -> stage et alternance, « Temps plein » -> temps
+    plein, « Contrat / Freelance » -> contrat et freelance, « Intérim » ->
+    intérim. La fiche ne donne ni salaire ni télétravail : ces deux
+    informations sont déduites de la description quand elle les cite
+    explicitement.
+    """
+    for label, value in criteria.items():
+        if "emploi" not in label and "employment" not in label:
+            continue
+        return _linkedin_employment_types(value)
+    return None
+
+
+def _fetch_linkedin_details(job_url: str) -> tuple[dict[str, object], bool]:
+    """Récupère une fiche LinkedIn : description et critères (contrat).
+
+    Renvoie (champs, bloqué) : les champs contiennent « description » quand
+    elle a été trouvée et « job_type » quand la fiche affiche un type
+    d'emploi. « bloqué » vaut True quand LinkedIn a répondu 429/999 malgré
+    les tentatives, pour arrêter la série d'appels.
     """
     job_id = _linkedin_job_id(job_url)
     urls = [job_url]
@@ -438,9 +515,15 @@ def _fetch_linkedin_description(job_url: str) -> tuple[str, bool]:
                 )
                 break
 
+            fields: dict[str, object] = {}
             description = _format_description(_linkedin_description_html(response.text))
             if description:
-                return description, False
+                fields["description"] = description
+            job_type = _linkedin_job_type(_linkedin_criteria(response.text))
+            if job_type:
+                fields["job_type"] = job_type
+            if fields:
+                return fields, False
             logger.debug("LinkedIn : description introuvable dans la page | %s", url)
             break
 
@@ -456,17 +539,104 @@ def _fetch_linkedin_description(job_url: str) -> tuple[str, bool]:
             job_url,
             job_id or "inconnue",
         )
-    return "", rate_limited
+    return {}, rate_limited
+
+
+def _blank_value(value: object) -> bool:
+    """True si une cellule est vide (None, NaN ou chaîne blanche)."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    try:
+        return bool(pd.isna(value))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+
+
+# Colonnes que l'enrichissement LinkedIn peut être amené à écrire.
+LINKEDIN_FILL_COLUMNS = (
+    "job_type",
+    "work_from_home_type",
+    "min_amount",
+    "max_amount",
+    "currency",
+    "interval",
+    "salary_source",
+)
+
+
+def _as_object_columns(jobs: pd.DataFrame, columns: tuple[str, ...]) -> None:
+    """Passe des colonnes en texte pour pouvoir y écrire sans perte.
+
+    Une colonne entièrement vide arrive souvent en float (NaN) depuis
+    pandas : y écrire « internship » lèverait une erreur de type.
+    """
+    for column in columns:
+        if column in jobs.columns and jobs[column].dtype != object:
+            jobs[column] = jobs[column].astype("object")
+
+
+def _fill_linkedin_fields(
+    jobs: pd.DataFrame, index: object, fields: dict[str, object]
+) -> None:
+    """Complète les champs vides d'une offre LinkedIn (contrat, télétravail).
+
+    La fiche invitée donne le type d'emploi (« Type d'emploi ») ; le
+    télétravail et le salaire, absents de la fiche, sont déduits de la
+    description quand elle les cite explicitement.
+    """
+    _as_object_columns(jobs, LINKEDIN_FILL_COLUMNS)
+    if "job_type" in jobs.columns and _blank_value(jobs.at[index, "job_type"]):
+        job_type = fields.get("job_type")
+        if job_type:
+            jobs.at[index, "job_type"] = job_type
+
+    description = str(fields.get("description") or "")
+    if not description:
+        return
+
+    if "work_from_home_type" in jobs.columns and _blank_value(
+        jobs.at[index, "work_from_home_type"]
+    ):
+        _, wfh = custom_sources._remote_from_text(description)
+        if wfh:
+            jobs.at[index, "work_from_home_type"] = wfh
+
+    salary_columns = {"min_amount", "max_amount"} & set(jobs.columns)
+    if not salary_columns:
+        return
+    if not all(_blank_value(jobs.at[index, column]) for column in salary_columns):
+        return
+    minimum, maximum, currency, interval = custom_sources.salary_from_text(description)
+    if minimum is None and maximum is None:
+        return
+    jobs.at[index, "min_amount"] = minimum
+    jobs.at[index, "max_amount"] = maximum
+    if "currency" in jobs.columns:
+        jobs.at[index, "currency"] = currency
+    if "interval" in jobs.columns:
+        jobs.at[index, "interval"] = interval
+    if "salary_source" in jobs.columns:
+        jobs.at[index, "salary_source"] = "linkedin"
 
 
 def enrich_missing_descriptions(jobs: pd.DataFrame) -> pd.DataFrame:
-    """Complète les descriptions LinkedIn manquantes des offres retenues.
+    """Complète les offres LinkedIn : description, contrat, salaire, télétravail.
 
     JobSpy n'est pas utilisé pour LinkedIn car ses appels de détail sont
-    souvent bloqués par des 429. Ce fallback intervient après le filtrage,
-    donc uniquement sur les offres réellement retenues : il interroge la
-    fiche « invitée » (bloc « À propos de l'offre d'emploi ») en espaçant les
-    requêtes, réessaie quelques fois puis abandonne si LinkedIn limite l'IP.
+    souvent bloqués par des 429, et ses résultats ne portent ni type de
+    contrat, ni salaire, ni télétravail. Ce fallback intervient après le
+    filtrage, donc uniquement sur les offres réellement retenues : il
+    interroge la fiche « invitée » (bloc « À propos de l'offre d'emploi » et
+    critères « Type d'emploi ») en espaçant les requêtes, réessaie quelques
+    fois puis abandonne si LinkedIn limite l'IP. La description récupérée
+    sert aussi à déduire le télétravail et le salaire quand ils y sont cités
+    explicitement.
+
+    Comme ces informations arrivent après le filtrage métier, main.py rejoue
+    le filtre derrière cette étape : un stage ou un intérim dont le contrat
+    n'est connu que par la description est écarté avant l'envoi.
     """
     if jobs.empty or "description" not in jobs.columns:
         return jobs
@@ -484,7 +654,7 @@ def enrich_missing_descriptions(jobs: pd.DataFrame) -> pd.DataFrame:
         len(indexes),
     )
     result = jobs.copy()
-    result["description"] = result["description"].astype("object")
+    _as_object_columns(result, ("description", *LINKEDIN_FILL_COLUMNS))
     delay = max(0.0, float(config.SEARCH_DELAY_SECONDS), LINKEDIN_MIN_DELAY)
     recovered = 0
     blocked_streak = 0
@@ -495,7 +665,10 @@ def enrich_missing_descriptions(jobs: pd.DataFrame) -> pd.DataFrame:
         url = result.at[index, "job_url"]
         if not isinstance(url, str) or not url.startswith("http"):
             continue
-        description, rate_limited = _fetch_linkedin_description(url)
+        fields, rate_limited = _fetch_linkedin_details(url)
+        if fields:
+            _fill_linkedin_fields(result, index, fields)
+        description = str(fields.get("description") or "")
         if description:
             result.at[index, "description"] = description
             recovered += 1

@@ -200,6 +200,31 @@ def _read_webhook() -> str:
         return ""
 
 
+def _shared_webhook_profiles() -> list[str]:
+    """Autres profils qui utilisent la même URL de webhook que le profil actif.
+
+    Deux profils branchés sur le même webhook envoient leurs annonces dans le
+    même salon Discord, sans que le message dise d'où il vient : l'interface
+    le signale sous le champ du webhook.
+    """
+    current = _read_webhook()
+    if not current:
+        return []
+    shared: list[str] = []
+    for name in profiles.list_profiles():
+        if name == config.PROFILE_NAME:
+            continue
+        try:
+            other = (
+                profiles.profile_dir(name) / "discord_webhook.txt"
+            ).read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if other and other == current:
+            shared.append(name)
+    return shared
+
+
 def _read_apec_cookie() -> str:
     """Cookie APEC commun aux profils (chaîne vide si absent)."""
     try:
@@ -455,6 +480,7 @@ def status_payload() -> dict:
         "seen_file_exists": config.JOBS_SEEN_JSON.exists(),
         "history": _history_payload(profiles.slugify(STATE["profile"])),
         "webhook_configured": webhook_configured,
+        "webhook_shared_profiles": _shared_webhook_profiles(),
         "apec_cookie_configured": bool(
             _read_apec_cookie()
             or os.environ.get("APEC_COOKIE", "").strip()

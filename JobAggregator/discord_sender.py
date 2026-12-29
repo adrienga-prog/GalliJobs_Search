@@ -34,7 +34,7 @@ import requests
 
 import config
 import activity
-from dedup import normalize_text
+import filters
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,9 @@ WEBHOOK_PREFIXES = (
     "https://ptb.discord.com/api/webhooks/",
     "https://canary.discord.com/api/webhooks/",
 )
+# Identifiant du webhook : segment numérique qui suit /api/webhooks/.
+# Seul cet identifiant est journalisé, jamais le jeton qui le suit.
+WEBHOOK_ID_PATTERN = re.compile(r"/api/webhooks/(\d{5,})")
 
 SEND_STATUSES = ("nouvelle", "repostee")
 
@@ -55,6 +58,7 @@ JOB_TYPE_LABELS = {
     "contract": "Contrat / Freelance",
     "temporary": "Intérim",
     "internship": "Stage",
+    "alternance": "Alternance",
     "perdiem": "Vacations",
     "other": "Autre",
     "volunteer": "Bénévolat",
@@ -63,6 +67,13 @@ JOB_TYPE_LABELS = {
 COLOR_HIGH = 0x2ECC71  # vert : score >= 100
 COLOR_MEDIUM = 0x3498DB  # bleu : score >= 50
 COLOR_LOW = 0x95A5A6  # gris : score < 50
+
+# Mode de télétravail détecté (filters.remote_mode_of) -> libellé affiché.
+REMOTE_LABELS = {
+    "full": "Oui",
+    "partial": "Partiel",
+    "none": "Non",
+}
 
 # Noms lisibles des plateformes connues.
 SITE_LABELS = {
@@ -87,6 +98,15 @@ SITE_LABELS = {
 SCORE_DISPLAY_MAX = 160
 
 
+def webhook_id(url: object) -> str:
+    """Identifiant d'un webhook Discord ('…/api/webhooks/<id>/<jeton>').
+
+    Chaîne vide si l'URL n'en contient pas. Le jeton n'est jamais renvoyé.
+    """
+    match = WEBHOOK_ID_PATTERN.search(str(url or ""))
+    return match.group(1) if match else ""
+
+
 def load_webhook_url() -> str | None:
     """Lit l'URL du webhook (variable d'environnement puis fichier local)."""
     url = os.environ.get(WEBHOOK_ENV_VAR, "").strip()
@@ -109,7 +129,11 @@ def load_webhook_url() -> str | None:
         )
         return None
 
-    logger.info("Discord : webhook chargé depuis %s.", source)
+    logger.info(
+        "Discord : webhook chargé depuis %s (id %s).",
+        source,
+        webhook_id(url) or "inconnu",
+    )
     return url
 
 
@@ -220,27 +244,13 @@ def location_text(row: pd.Series) -> str:
 
 
 def remote_text(row: pd.Series) -> str:
-    """Télétravail : Oui / Non / Partiel / NC."""
-    wfh = row.get("work_from_home_type")
-    if has_value(wfh):
-        text = normalize_text(wfh)
-        if "hybrid" in text or "partiel" in text or "partial" in text:
-            return "Partiel"
-        if "remote" in text or "home" in text or "teletravail" in text:
-            return "Oui"
-        if "onsite" in text or "on site" in text or "office" in text:
-            return "Non"
+    """Télétravail : Oui / Non / Partiel / NC.
 
-    remote = row.get("is_remote")
-    if has_value(remote):
-        if isinstance(remote, str):
-            return "Oui" if remote.strip().lower() in {"true", "oui", "1"} else "Non"
-        try:
-            return "Oui" if bool(remote) else "Non"
-        except (TypeError, ValueError):
-            return "NC"
-
-    return "NC"
+    La détection est celle du filtre métier (filters.remote_mode_of) : type
+    fourni par la plateforme, puis texte de l'annonce, puis indicateur
+    `is_remote`. L'affichage reste ainsi cohérent avec les offres retenues.
+    """
+    return REMOTE_LABELS.get(filters.remote_mode_of(row), "NC")
 
 
 def source_text(row: pd.Series) -> str:
@@ -354,6 +364,9 @@ def build_embeds(row: pd.Series) -> list[dict]:
     first_chunk, rest = split_text(excerpt, first_limit)
 
     footer_parts = ["JobSpy"]
+    profile = str(getattr(config, "PROFILE_NAME", "") or "").strip()
+    if profile:
+        footer_parts.append(f"profil {profile}")
     if has_value(row.get("date_posted")):
         footer_parts.append(f"publiée le {shorten(row.get('date_posted'), 32)}")
 

@@ -500,8 +500,10 @@ function Copy-Application {
     foreach ($relative in @(
         "Manual.html",
         "VERSION",
+        "GalliJobs_Search_INSTALL.exe",
         "GalliJobs_Search_INSTALL.bat",
         "installer\GalliJobs_Search_INSTALL.ps1",
+        "GalliJobs_Search_UNINSTALL.exe",
         "GalliJobs_Search_UNINSTALL.bat",
         "installer\GalliJobs_Search_UNINSTALL.ps1",
         ".gitignore"
@@ -862,7 +864,10 @@ function New-AppShortcuts {
     $app = Join-Path $Dir "JobAggregator"
     $launcher = Join-Path $app "Demarrer_interface.bat"
     $manual = Join-Path $Dir "Manual.html"
-    $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.bat"
+    $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.exe"
+    if (-not (Test-Path -LiteralPath $manager)) {
+        $manager = Join-Path $Dir "GalliJobs_Search_INSTALL.bat"
+    }
     $uninstaller = Join-Path $Dir "GalliJobs_Search_UNINSTALL.ps1"
     if (-not (Test-Path -LiteralPath $launcher)) { return }
 
@@ -1029,7 +1034,7 @@ function Show-InstallInfo {
 function Install-NewInstallation {
     param([string]$Source, [string]$Destination)
     if (-not $Source) {
-        throw "Aucune source trouvee. Lancez GalliJobs_Search_INSTALL.bat depuis le dossier du projet (a cote de JobAggregator), ou indiquez -SourceZip ou -RepoUrl."
+        throw "Aucune source trouvee. Lancez GalliJobs_Search_INSTALL.exe depuis le dossier du projet (a cote de JobAggregator), ou indiquez -SourceZip ou -RepoUrl."
     }
     if ([string]::IsNullOrWhiteSpace($Destination)) {
         throw "Aucun dossier d'installation indique."
@@ -1120,7 +1125,7 @@ function Install-NewInstallation {
     Write-Host ""
     Write-Host "  Interface : JobAggregator\Demarrer_interface.bat"
     Write-Host "  Manuel    : Manual.html"
-    Write-Host "  Gestion   : GalliJobs_Search_INSTALL.bat"
+    Write-Host "  Gestion   : GalliJobs_Search_INSTALL.exe"
 }
 
 function Update-Installation {

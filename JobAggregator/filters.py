@@ -132,9 +132,12 @@ CONTRACT_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 # Type fourni par la plateforme quand le texte ne permet pas de le déduire.
+# « alternance » est une valeur ajoutée pour les fiches LinkedIn, qui
+# regroupent « Stage / Alternance » dans un même critère.
 JOB_TYPE_CONTRACT = {
     "internship": "stage",
     "intern": "stage",
+    "alternance": "alternance",
     "temporary": "interim",
     "contract": "cdd",
     "freelance": "freelance",
@@ -150,6 +153,9 @@ FULL_REMOTE_KEYWORDS = (
     "teletravail complet",
     "teletravail total",
     "teletravail integral",
+    "integralement en teletravail",
+    "entierement en teletravail",
+    "totalement en teletravail",
     "full remote",
     "remote total",
     "travail a distance",
@@ -399,6 +405,11 @@ def contract_types_of(row: pd.Series) -> set[str]:
     qu'un seul contrat : une annonce qui liste « CDI, CDD, alternance... »
     (agence d'intérim, annonce vitrine) reste indéterminée, donc conservée.
     Source finale : le type fourni par la plateforme (valeurs JobSpy).
+
+    « fulltime » n'est qu'une durée de travail : il n'est traduit en CDI que
+    si la plateforme ne fournit aucun contrat explicite. Une mission d'intérim
+    à temps plein (« temporary, fulltime », cas HelloWork) reste ainsi un
+    intérim et non un CDI.
     """
     title_families = _contract_families(normalize_text(row.get("title")))
     if title_families:
@@ -410,9 +421,17 @@ def contract_types_of(row: pd.Series) -> set[str]:
     if description_families:
         return set()
 
+    job_types = job_types_of(row)
+    explicit = {
+        JOB_TYPE_CONTRACT[value]
+        for value in job_types
+        if value in JOB_TYPE_CONTRACT and value != "fulltime"
+    }
+    if explicit:
+        return explicit
     return {
         JOB_TYPE_CONTRACT[value]
-        for value in job_types_of(row)
+        for value in job_types
         if value in JOB_TYPE_CONTRACT
     }
 

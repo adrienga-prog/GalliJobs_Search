@@ -875,8 +875,19 @@ function renderHistoryStatus(status) {
 function renderStatus(status) {
   renderHistoryStatus(status);
   const badge = $("webhook-badge");
-  badge.textContent = status.webhook_configured ? "configuré" : "absent";
-  badge.className = "badge " + (status.webhook_configured ? "ok" : "warn");
+  const shared = status.webhook_shared_profiles || [];
+  if (!status.webhook_configured) {
+    badge.textContent = "absent";
+    badge.className = "badge warn";
+  } else if (shared.length) {
+    // Même webhook que d'autres profils : les annonces arrivent dans le même
+    // salon, sans dire de quel univers elles viennent.
+    badge.textContent = "partagé avec " + shared.join(", ");
+    badge.className = "badge warn";
+  } else {
+    badge.textContent = "configuré";
+    badge.className = "badge ok";
+  }
 }
 
 async function refreshStatus() {

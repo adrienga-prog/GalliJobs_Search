@@ -217,6 +217,9 @@ def _remote_from_text(*values: object) -> tuple[bool | None, str | None]:
             "100 teletravail",
             "teletravail complet",
             "teletravail total",
+            "integralement en teletravail",
+            "entierement en teletravail",
+            "totalement en teletravail",
             "full remote",
             "remote complet",
             "full teletravail",
@@ -236,6 +239,65 @@ def _remote_from_text(*values: object) -> tuple[bool | None, str | None]:
     ):
         return False, "Hybride"
     return None, None
+
+
+# Salaire cité dans une description : « 2 200 € brut mensuel »,
+# « 35 000 € / an », « 12 € de l'heure ». Un montant isolé n'est jamais
+# retenu (il peut désigner une prime, un budget matériel, un prix...).
+SALARY_TEXT_PATTERN = re.compile(
+    r"(?P<min>\d{1,3}(?:[ \u202f\xa0]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)"
+    r"(?:\s*(?:-|–|—|à|et)\s*(?P<max>\d{1,3}(?:[ \u202f\xa0]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?))?"
+    r"\s*(?:€|eur\b|euros?\b)"
+    r"(?:\s*(?:brut|brute|bruts|brutes|net|nette|nets|nettes)\b)*"
+    r"(?:\s*(?:/|par\s+|de\s+l['’])\s*|\s+)"
+    r"(?P<period>h|heure|heures|horaire|horaires|hourly"
+    r"|mois|monthly|mensuel|mensuelle|mensuels|mensuelles"
+    r"|an|annee|annuel|annuelle|annuels|annuelles|yearly|annual)\b",
+    re.IGNORECASE,
+)
+
+
+def _parse_french_number(value: str) -> float | None:
+    """« 2 200 », « 2 200,50 », « 2200 » → nombre (None si illisible)."""
+    text = re.sub(r"[ \u202f\xa0]", "", value).replace(",", ".")
+    if text.count(".") > 1:
+        text = text.replace(".", "")
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _salary_interval(period: object) -> str | None:
+    """Intervalle JobSpy ('hourly', 'monthly', 'yearly') d'une période lue."""
+    text = normalize_text(period)
+    if not text:
+        return None
+    if text.startswith("h"):
+        return "hourly"
+    if text.startswith(("mois", "month", "mensuel")):
+        return "monthly"
+    if text.startswith("an"):
+        return "yearly"
+    return None
+
+
+def salary_from_text(
+    text: object,
+) -> tuple[float | None, float | None, str | None, str | None]:
+    """Montants, devise et intervalle d'un salaire cité dans une description."""
+    if not isinstance(text, str) or not text.strip():
+        return None, None, None, None
+    match = SALARY_TEXT_PATTERN.search(text)
+    if match is None:
+        return None, None, None, None
+    minimum = _parse_french_number(match.group("min"))
+    maximum = (
+        _parse_french_number(match.group("max")) if match.group("max") else None
+    )
+    if minimum is None and maximum is None:
+        return None, None, None, None
+    return minimum, maximum, "EUR", _salary_interval(match.group("period"))
 
 
 def _stem(word: str) -> str:

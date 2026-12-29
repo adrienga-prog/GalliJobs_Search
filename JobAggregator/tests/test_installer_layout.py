@@ -6,6 +6,7 @@ Lancer : python tests/test_installer_layout.py
 from __future__ import annotations
 
 import shutil
+import struct
 import subprocess
 import sys
 import unittest
@@ -29,17 +30,53 @@ class InstallerLayoutTests(unittest.TestCase):
             self.assertTrue((INSTALLER_DIR / name).is_file(), name)
             self.assertFalse((REPO_ROOT / name).exists(), name)
 
-    def test_root_batch_files_keep_a_fallback_to_the_root_script(self) -> None:
-        """Une installation existante garde ses scripts a la racine."""
-        for name, script in (
-            ("GalliJobs_Search_INSTALL.bat", "GalliJobs_Search_INSTALL.ps1"),
-            ("GalliJobs_Search_UNINSTALL.bat", "GalliJobs_Search_UNINSTALL.ps1"),
-        ):
-            content = (REPO_ROOT / name).read_text(encoding="utf-8")
+    def test_root_launchers_carry_the_shortcut_icons(self) -> None:
+        """Lanceurs .exe de la racine : icone des raccourcis et script associe."""
+        source = INSTALLER_DIR / "launcher" / "GalliJobsLauncher.cs"
+        builder = INSTALLER_DIR / "build_launchers.ps1"
+        self.assertTrue(source.is_file(), source)
+        self.assertTrue(builder.is_file(), builder)
 
-            self.assertIn(f"installer\\{script}", content)
-            self.assertIn('if not exist "%PS1%"', content)
-            self.assertIn(script, content)
+        targets = {
+            "GalliJobs_Search_INSTALL.exe": "GalliJobs_Search_INSTALL.ps1",
+            "GalliJobs_Search_UNINSTALL.exe": "GalliJobs_Search_UNINSTALL.ps1",
+        }
+        for name, script in targets.items():
+            launcher = REPO_ROOT / name
+            self.assertTrue(launcher.is_file(), name)
+            # Le script appele est le nom du lanceur (chaine UTF-16 dans l'exe).
+            self.assertIn(script.encode("utf-16-le"), launcher.read_bytes(), name)
+
+        content = builder.read_text(encoding="utf-8")
+        self.assertIn("GalliJobs.ico", content)
+        self.assertIn("GalliJobs_Uninstall.ico", content)
+        self.assertEqual([value for value in builder.read_bytes() if value > 127], [])
+
+        # Un .bat ne porte pas d'icone personnalisee : la racine n'en contient pas.
+        self.assertFalse((REPO_ROOT / "GalliJobs_Search_INSTALL.bat").exists())
+        self.assertFalse((REPO_ROOT / "GalliJobs_Search_UNINSTALL.bat").exists())
+
+    def test_launcher_icons_come_from_the_shortcut_icons(self) -> None:
+        """Chaque lanceur embarque l'icone de son raccourci du Bureau."""
+        pairs = {
+            "GalliJobs_Search_INSTALL.exe": (
+                REPO_ROOT / "JobAggregator" / "Img" / "GalliJobs.ico"
+            ),
+            "GalliJobs_Search_UNINSTALL.exe": (
+                REPO_ROOT / "JobAggregator" / "Img" / "GalliJobs_Uninstall.ico"
+            ),
+        }
+        for name, icon in pairs.items():
+            with self.subTest(name=name):
+                data = icon.read_bytes()
+                _, _, count = struct.unpack("<HHH", data[:6])
+                launcher = (REPO_ROOT / name).read_bytes()
+                self.assertGreater(count, 0)
+                for index in range(count):
+                    entry = data[6 + index * 16 : 6 + (index + 1) * 16]
+                    size, offset = struct.unpack("<II", entry[8:16])
+                    image = data[offset : offset + size]
+                    self.assertIn(image[:64], launcher, f"icone {index} absente")
 
     def test_installer_copies_the_scripts_to_the_installation_root(self) -> None:
         content = (INSTALLER_DIR / "GalliJobs_Search_INSTALL.ps1").read_text(
@@ -53,6 +90,9 @@ class InstallerLayoutTests(unittest.TestCase):
             self.assertIn(relative, content)
         # La source est dans installer/, la destination reste la racine.
         self.assertIn("Split-Path -Leaf $relative", content)
+        # Les lanceurs .exe de la racine voyagent avec l'installation.
+        self.assertIn("GalliJobs_Search_INSTALL.exe", content)
+        self.assertIn("GalliJobs_Search_UNINSTALL.exe", content)
         # Le projet peut aussi etre dans le dossier parent du script.
         self.assertIn('Join-Path $script:Root "JobAggregator\\main.py"', content)
 

@@ -179,6 +179,34 @@ class ContractDetectionTests(unittest.TestCase):
             set(),
         )
 
+    def test_fulltime_alone_does_not_hide_a_platform_contract(self) -> None:
+        """« temporary, fulltime » (HelloWork) est un intérim, pas un CDI."""
+        cases = {
+            "temporary, fulltime": {"interim"},
+            "internship, fulltime": {"stage"},
+            "contract, fulltime": {"cdd"},
+            "fulltime, parttime": {"cdi"},
+        }
+        for job_type, expected in cases.items():
+            with self.subTest(job_type=job_type):
+                row = make_row(title="Animateur commercial", job_type=job_type)
+                self.assertEqual(filters.contract_types_of(row), expected)
+
+    def test_interim_contract_is_rejected_even_with_fulltime(self) -> None:
+        saved = filters.ALLOWED_CONTRACT_TYPES
+        filters.ALLOWED_CONTRACT_TYPES = ["cdi", "cdd", "freelance"]
+        try:
+            keep, reason = filters.evaluate_job(
+                make_row(
+                    title="Animateur Commercial Jeux Vidéos H/F",
+                    job_type="temporary, fulltime",
+                )
+            )
+        finally:
+            filters.ALLOWED_CONTRACT_TYPES = saved
+        self.assertFalse(keep)
+        self.assertIn("contrat exclu : interim", reason)
+
     def test_contract_from_description(self) -> None:
         row = make_row(
             title="Graphiste",
@@ -221,6 +249,8 @@ class RemoteDetectionTests(unittest.TestCase):
         cases = {
             "100% télétravail": "full",
             "Télétravail complet possible": "full",
+            "Poste intégralement en télétravail": "full",
+            "Entièrement en télétravail (8 semaines)": "full",
             "2 jours de télétravail par semaine": "partial",
             "Poste en hybride": "partial",
             "Pas de télétravail": "none",
@@ -287,6 +317,31 @@ class CriteriaFilteringTests(unittest.TestCase):
             ALLOWED_REMOTE_MODES=["none"],
         )
         keep, _ = filters.evaluate_job(make_row(title="Graphiste"))
+        self.assertTrue(keep)
+
+    def test_stage_alternance_label_keeps_both_contracts(self) -> None:
+        """« Stage / Alternance » (LinkedIn) couvre les deux contrats."""
+        self._configure(
+            TITLE_KEYWORDS=["character artist"],
+            DESCRIPTION_KEYWORDS=[],
+            TITLE_REJECT_KEYWORDS=[],
+            DESCRIPTION_REJECT_KEYWORDS=[],
+            ALLOWED_CONTRACT_TYPES=["cdi", "cdd", "freelance"],
+            ALLOWED_WORK_DURATIONS=[],
+            ALLOWED_REMOTE_MODES=[],
+        )
+        row = make_row(
+            title="3D Character Artist", job_type="internship, alternance"
+        )
+        self.assertEqual(filters.contract_types_of(row), {"stage", "alternance"})
+        keep, reason = filters.evaluate_job(row)
+        self.assertFalse(keep)
+        self.assertIn("contrat exclu", reason)
+
+        # Si l'alternance est acceptée, l'offre revient : le libellé reste
+        # fidèle au critère LinkedIn au lieu d'être réduit au stage.
+        filters.ALLOWED_CONTRACT_TYPES = ["alternance"]
+        keep, _ = filters.evaluate_job(row)
         self.assertTrue(keep)
 
     def test_duration_and_remote_filters(self) -> None:

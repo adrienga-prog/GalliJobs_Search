@@ -39,6 +39,35 @@ class CustomSourceHelpersTests(unittest.TestCase):
         self.assertEqual(sources._remote_from_text("100% télétravail"), (True, "Remote"))
         self.assertEqual(sources._remote_from_text("Télétravail partiel"), (False, "Hybride"))
         self.assertEqual(sources._remote_from_text("Présentiel"), (None, None))
+        self.assertEqual(
+            sources._remote_from_text("stage intégralement en télétravail"),
+            (True, "Remote"),
+        )
+
+    def test_salary_from_text_requires_an_explicit_period(self) -> None:
+        self.assertEqual(
+            sources.salary_from_text("Salaire : 2 200 € brut mensuel."),
+            (2200.0, None, "EUR", "monthly"),
+        )
+        self.assertEqual(
+            sources.salary_from_text("Rémunération 35 000 € / an"),
+            (35000.0, None, "EUR", "yearly"),
+        )
+        self.assertEqual(
+            sources.salary_from_text("12 € de l'heure"),
+            (12.0, None, "EUR", "hourly"),
+        )
+        self.assertEqual(
+            sources.salary_from_text("Entre 2 000 et 2 500 € par mois"),
+            (2000.0, 2500.0, "EUR", "monthly"),
+        )
+        # Un montant isolé peut être une prime ou un budget : rien n'est déduit.
+        self.assertEqual(
+            sources.salary_from_text("Ce stage est non rémunéré (0 €)."),
+            (None, None, None, None),
+        )
+        self.assertEqual(sources.salary_from_text(""), (None, None, None, None))
+        self.assertEqual(sources.salary_from_text(None), (None, None, None, None))
 
     def test_search_term_matching(self) -> None:
         self.assertTrue(
